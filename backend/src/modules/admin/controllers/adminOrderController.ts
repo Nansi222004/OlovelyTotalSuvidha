@@ -541,12 +541,19 @@ export const updateOrderStatus = asyncHandler(
       updateData.deliveryBoyStatus = "Delivered";
     }
 
-    if (canonicalStatus === "Cancelled") {
-      if (["Delivered", "Cancelled", "Returned"].includes(existingOrder.status)) {
+    // Admin "Rejected" closes the order exactly like "Cancelled": the courier booking must be
+    // cancelled at the carrier (otherwise the pickup stays live and freight stays charged), items
+    // cancelled, stock restored, commissions cancelled and paid money refunded. Only the final
+    // order status differs (it stays "Rejected").
+    const isClosingOrder = canonicalStatus === "Cancelled" || canonicalStatus === "Rejected";
+    const closeVerb = canonicalStatus === "Rejected" ? "rejected" : "cancelled";
+
+    if (isClosingOrder) {
+      if (["Delivered", "Cancelled", "Rejected", "Returned"].includes(existingOrder.status)) {
         return res.status(400).json({
           success: false,
           code: "INVALID_STATUS_TRANSITION",
-          message: `Order cannot be cancelled as it is already ${existingOrder.status}`,
+          message: `Order cannot be ${closeVerb} as it is already ${existingOrder.status}`,
         });
       }
 
@@ -559,33 +566,36 @@ export const updateOrderStatus = asyncHandler(
         return res.status(400).json({
           success: false,
           code: "COURIER_ALREADY_PICKED_UP",
-          message: `Order cannot be cancelled: the courier has already picked up the shipment (Carrier Status: ${pickedUpGroup.thirdPartyOrderDetails?.status || pickedUpGroup.status})`,
+          message: `Order cannot be ${closeVerb}: the courier has already picked up the shipment (Carrier Status: ${pickedUpGroup.thirdPartyOrderDetails?.status || pickedUpGroup.status})`,
         });
       }
+      const closeReason = adminNotes || `Order ${closeVerb} by Admin`;
       const courierResults = await cancelCourierShipmentsForOrder(existingOrder._id.toString(), {
-        reason: adminNotes || "Order cancelled by Admin",
+        reason: closeReason,
       });
       const failedCourier = courierResults.find((r) => !r.success);
       if (failedCourier) {
         return res.status(400).json({
           success: false,
           code: "COURIER_CANCELLATION_FAILED",
-          message: `Admin cancellation stopped: the courier shipment could not be cancelled (${failedCourier.message}). Nothing was refunded.`,
+          message: `Order was not ${closeVerb}: the courier shipment could not be cancelled at the carrier (${failedCourier.message}). Nothing was changed or refunded.`,
         });
       }
 
+      // Cancels items, restores stock, cancels commissions and refunds paid money. It marks the
+      // order "Cancelled"; for a rejection the update below then sets the final status "Rejected".
       const { handleOnlineOrderCancellation } = await import(
         "../../../services/refundSettlementService"
       );
       const refundRes = await handleOnlineOrderCancellation(
         existingOrder._id.toString(),
-        adminNotes || "Order cancelled by Admin"
+        closeReason
       );
 
       if (!refundRes.success) {
         return res.status(400).json({
           success: false,
-          message: `Admin cancellation failed: ${refundRes.message}`,
+          message: `Admin ${closeVerb === "rejected" ? "rejection" : "cancellation"} failed: ${refundRes.message}`,
         });
       }
 
@@ -606,11 +616,11 @@ export const updateOrderStatus = asyncHandler(
             fgObj.status = "OutForDelivery";
           } else if (canonicalStatus === "Delivered") {
             fgObj.status = "Delivered";
-          } else if (canonicalStatus === "Cancelled") {
+          } else if (isClosingOrder) {
             fgObj.status = "Cancelled";
           }
         } else if (
-          canonicalStatus === "Cancelled" &&
+          isClosingOrder &&
           (fgObj.fulfillmentType === "COURIER_SHIPPING" || fgObj.fulfillmentType === "THIRD_PARTY_API")
         ) {
           // Courier bookings were cancelled with the carrier above; this array is written back
