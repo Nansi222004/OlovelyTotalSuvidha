@@ -174,6 +174,87 @@ export const fetchGatewayPaidAmount = async (
 };
 
 /**
+ * Does Razorpay hold ANY payment (authorized or captured) for this Olovely order?
+ * Used before switching an unpaid online order to COD, so a customer whose UPI/card payment
+ * went through (but the app never confirmed it) is never also asked for cash.
+ * Throws when Razorpay cannot be asked (fail closed) unless mock payments are allowed (dev).
+ */
+export const hasGatewayPaymentForOrder = async (orderId: string): Promise<boolean> => {
+    const existing = await Payment.findOne({ order: orderId, status: { $in: ['Completed', 'Refunded'] } }).select('_id').lean();
+    if (existing) return true;
+    let razorpay: any;
+    try {
+        razorpay = getRazorpayInstance();
+    } catch (cfgErr) {
+        if (isMockPaymentAllowed()) return false;
+        throw cfgErr;
+    }
+    try {
+        const list: any = await razorpay.orders.all({ receipt: String(orderId), count: 10 });
+        for (const rzpOrder of list?.items || []) {
+            if (Number(rzpOrder.amount_paid) > 0) return true;
+            const payments: any = await razorpay.orders.fetchPayments(rzpOrder.id);
+            if ((payments?.items || []).some((p: any) => p.status === 'captured' || p.status === 'authorized')) return true;
+        }
+        return false;
+    } catch (apiErr: any) {
+        if (isMockPaymentAllowed()) return false;
+        throw new Error(`Could not confirm payment status with Razorpay: ${apiErr?.error?.description || apiErr?.message || apiErr}`);
+    }
+};
+
+/**
+ * A payment arrived for an order that the customer already switched to Cash on Delivery
+ * (e.g. a slow UPI approval after they closed Razorpay). The order stays COD; the online
+ * money is refunded in full through the normal refund path so nobody pays twice.
+ * Idempotent per Razorpay payment id. Authorized-but-uncaptured payments are left alone:
+ * Razorpay releases them automatically.
+ */
+export const refundLatePaymentOnCodOrder = async (
+    order: any,
+    razorpayOrderId: string,
+    razorpayPaymentId: string,
+): Promise<{ refunded: boolean; message: string }> => {
+    if (isMockIdentifier(razorpayOrderId, razorpayPaymentId)) {
+        return { refunded: false, message: 'Mock payment ignored on COD order' };
+    }
+    const already: any = await Payment.findOne({ razorpayPaymentId });
+    if (already && (already.status === 'Refunded' || (already.refundAmount || 0) > 0)) {
+        return { refunded: true, message: 'Late payment already refunded' };
+    }
+    const razorpay = getRazorpayInstance();
+    let payDetails: any = await razorpay.payments.fetch(razorpayPaymentId);
+    if (payDetails?.order_id !== razorpayOrderId) throw new Error('Payment does not belong to this payment order');
+    if (payDetails.status !== 'captured') {
+        console.warn(`[COD switch] Payment ${razorpayPaymentId} for COD order ${order.orderNumber} is ${payDetails.status}; Razorpay will release it.`);
+        return { refunded: false, message: `Payment is ${payDetails.status}; not captured, nothing to refund` };
+    }
+    const amount = round2(Number(payDetails.amount) / 100);
+    const payment: any = already || await Payment.create({
+        order: order._id,
+        customer: order.customer,
+        paymentMethod: 'Online',
+        paymentGateway: 'Razorpay',
+        razorpayOrderId,
+        razorpayPaymentId,
+        amount,
+        currency: 'INR',
+        status: 'Completed',
+        paidAt: new Date(),
+        gatewayResponse: { success: true, message: 'Late payment on an order switched to COD — auto refund' },
+    });
+    const res = await processRefund(
+        String(payment._id),
+        amount,
+        'Order was switched to Cash on Delivery before this payment completed',
+        undefined,
+        `COD_SWITCH_LATE_${razorpayPaymentId}`,
+    );
+    console.error(`[COD switch] Late online payment ₹${amount} on COD order ${order.orderNumber} → refund ${res.success ? 'issued' : 'FAILED: ' + res.message}`);
+    return { refunded: res.success, message: res.message };
+};
+
+/**
  * Capture payment and update order
  */
 export const capturePayment = async (
@@ -200,6 +281,22 @@ export const capturePayment = async (
                 paymentId: existingOrder.paymentId,
                 orderId: existingOrder._id,
             },
+        };
+    }
+
+    // The customer switched this order to Cash on Delivery: never mark it paid online.
+    // If money was actually captured, refund it so the customer does not pay twice.
+    if (existingOrder.paymentMethod === 'COD') {
+        if (verifyPaymentSignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+            try {
+                await refundLatePaymentOnCodOrder(existingOrder, razorpayOrderId, razorpayPaymentId);
+            } catch (lateErr: any) {
+                console.error(`[COD switch] Could not refund late payment ${razorpayPaymentId} on ${existingOrder.orderNumber}:`, lateErr?.message || lateErr);
+            }
+        }
+        return {
+            success: false,
+            message: 'This order was changed to Cash on Delivery. Any online amount taken will be refunded.',
         };
     }
 
@@ -727,6 +824,12 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
         const order = await Order.findById(orderId);
         if (!order) {
             console.warn(`⚠️ [Webhook] Order not found for id ${orderId}`);
+            return;
+        }
+
+        // Order was switched to Cash on Delivery before this payment completed: refund it, keep COD.
+        if (order.paymentMethod === 'COD') {
+            await refundLatePaymentOnCodOrder(order, razorpayOrderId, razorpayPaymentId);
             return;
         }
 

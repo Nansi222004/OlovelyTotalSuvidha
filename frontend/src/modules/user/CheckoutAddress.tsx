@@ -363,9 +363,11 @@ export default function CheckoutAddress() {
       let finalLat: number | null = (coords.lat && coords.lat !== 0) ? coords.lat : null;
       let finalLng: number | null = (coords.lng && coords.lng !== 0) ? coords.lng : null;
 
-      // Flow B / Manual address adjustment: If user modified address text significantly after GPS fix,
-      // re-geocode the entered address to align coordinates with the delivery text
-      if (isAddressModifiedAfterPin && window.google?.maps?.Geocoder) {
+      // The map pin (GPS fix or manual drag) is the source of truth for delivery coordinates.
+      // Text edits must NOT move it: geocoding "street, city, pincode" usually resolves to a
+      // street/locality centroid hundreds of metres from the house. Only geocode the typed
+      // address as a fallback when no pin exists at all.
+      if ((finalLat === null || finalLng === null) && window.google?.maps?.Geocoder) {
         try {
           const geocoder = new window.google.maps.Geocoder();
           const query = `${formData.street}, ${formData.city}, ${formData.state} ${cleanPincode}`.trim();
@@ -546,7 +548,7 @@ export default function CheckoutAddress() {
               )}
               {isAddressModifiedAfterPin && (
                 <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
-                  Pin syncs on save
+                  Make sure the pin is on your house
                 </span>
               )}
             </div>

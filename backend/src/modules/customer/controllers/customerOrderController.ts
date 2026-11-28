@@ -14,6 +14,7 @@ import { generateDeliveryOtp } from "../../../services/deliveryOtpService";
 import AppSettings from "../../../models/AppSettings";
 import { getRoadDistances } from "../../../services/mapService";
 import { Server as SocketIOServer } from "socket.io";
+import { hasGatewayPaymentForOrder } from "../../../services/paymentService";
 import { getOrderItemCommissionRate } from "../../../services/commissionService";
 import DeliveryAssignment from "../../../models/DeliveryAssignment";
 import { hasActiveLocalDeliveryFulfillment } from "../../../utils/fulfillmentStatus";
@@ -1726,6 +1727,119 @@ export const refreshDeliveryOtp = async (req: Request, res: Response) => {
       message: "Failed to refresh delivery OTP",
       error: error.message,
     });
+  }
+};
+
+/**
+ * Switch an unpaid ONLINE order to Cash on Delivery (same order, no duplicate).
+ * Used when the customer closes / fails Razorpay and then chooses COD at checkout.
+ * Allowed only while the order is still Online + payment Pending + status Pending, and only
+ * after Razorpay confirms no payment exists for it. Then it runs exactly what a COD order runs
+ * at placement: coupon usage, courier booking, seller alert and customer notification.
+ */
+export const switchOrderToCod = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?.userId;
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid order id" });
+    }
+
+    const order: any = await Order.findOne({ _id: id, customer: userId });
+    if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+
+    const isOnline = order.paymentMethod === "Online" || order.paymentMethod === "razorpay";
+    if (!isOnline || order.paymentStatus !== "Pending" || order.status !== "Pending") {
+      return res.status(409).json({
+        success: false,
+        code: "ORDER_NOT_SWITCHABLE",
+        message: order.paymentStatus === "Paid"
+          ? "This order is already paid online."
+          : "This order can no longer be changed to Cash on Delivery.",
+      });
+    }
+
+    // Never ask for cash if the online payment actually went through.
+    let gatewayPaid = false;
+    try {
+      gatewayPaid = await hasGatewayPaymentForOrder(String(order._id));
+    } catch (gwErr: any) {
+      console.error(`[COD switch] Payment check failed for ${order.orderNumber}:`, gwErr?.message || gwErr);
+      return res.status(503).json({
+        success: false,
+        code: "PAYMENT_STATUS_UNKNOWN",
+        message: "We couldn't confirm your online payment status. Please wait a minute and check My Orders before paying again.",
+      });
+    }
+    if (gatewayPaid) {
+      return res.status(409).json({
+        success: false,
+        code: "ONLINE_PAYMENT_RECEIVED",
+        message: "Your online payment was received for this order. Please check My Orders — no cash is needed.",
+      });
+    }
+
+    const codAmountPending = Number(Math.max(0, (order.total || 0) - (order.walletAmountUsed || 0)).toFixed(2));
+    // Atomic: only one request can switch it, and never after a payment capture flipped it.
+    const switched: any = await Order.findOneAndUpdate(
+      { _id: order._id, customer: userId, paymentMethod: order.paymentMethod, paymentStatus: "Pending", status: "Pending" },
+      {
+        $set: {
+          paymentMethod: "COD",
+          status: "Received",
+          codAmountPending,
+          onlineAmountDue: 0,
+          onlineAmountPaid: 0,
+          paymentSwitchedToCodAt: new Date(),
+        },
+      },
+      { new: true },
+    );
+    if (!switched) {
+      return res.status(409).json({
+        success: false,
+        code: "ORDER_NOT_SWITCHABLE",
+        message: "This order changed while we were updating it. Please check My Orders.",
+      });
+    }
+    console.log(`[COD switch] Order ${switched.orderNumber} switched from Online to COD (₹${codAmountPending} to collect)`);
+
+    // Same post-placement steps as a COD order created directly.
+    if (switched.couponCode) {
+      try { await commitCouponUsage(switched); } catch (e) { console.error("[COD switch] coupon usage commit failed:", e); }
+    }
+    const ecomGroups = (switched.fulfillmentGroups || []).filter((g: any) => g.fulfillmentType === "COURIER_SHIPPING");
+    for (const ecomGroup of ecomGroups) {
+      try {
+        await createEcommerceShipment(switched._id.toString(), ecomGroup.groupId);
+      } catch (shipErr) {
+        console.error(`[COD switch] courier booking failed for group ${ecomGroup.groupId}:`, shipErr);
+        try {
+          const { notifyAdminsOfCourierEvent } = await import("../../../services/sellerNotificationService");
+          await notifyAdminsOfCourierEvent((req.app as any).get("io"), switched, "COURIER_BOOKING_FAILED",
+            `Courier booking failed for order #${switched.orderNumber}: ${(shipErr as any)?.message || shipErr}. Fix it, then retry the shipment from the order page.`);
+        } catch { /* best-effort alert */ }
+      }
+    }
+    try {
+      const io: SocketIOServer = req.app.get("io") as SocketIOServer;
+      if (io) notifySellersOfOrderUpdate(io, switched, "NEW_ORDER");
+      sendOrderStatusNotification(switched._id.toString(), userId, switched.status, io).catch((e) =>
+        console.error("[COD switch] customer notification failed:", e),
+      );
+    } catch (notifyErr) {
+      console.error("[COD switch] notifications failed:", notifyErr);
+    }
+
+    const fresh = await Order.findById(switched._id);
+    return res.status(200).json({
+      success: true,
+      message: "Order changed to Cash on Delivery",
+      data: fresh,
+    });
+  } catch (error: any) {
+    console.error("Error switching order to COD:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to change payment method" });
   }
 };
 

@@ -38,6 +38,8 @@ export interface IOrder extends Document {
   platformFee: number;
   /** Small cart fee charged because the Quick Commerce items were below the admin threshold (platform income). */
   smallCartFee?: number;
+  /** Set when the customer abandoned online payment and switched this same order to COD. */
+  paymentSwitchedToCodAt?: Date;
   discount: number;
   couponCode?: string;
   couponUsageCommitted?: boolean;
@@ -347,6 +349,9 @@ const OrderSchema = new Schema<IOrder>(
       type: Number,
       default: 0,
       min: [0, "Small cart fee cannot be negative"],
+    },
+    paymentSwitchedToCodAt: {
+      type: Date,
     },
     discount: {
       type: Number,

@@ -100,6 +100,15 @@ export const cancelOrder = async (id: string, reason: string): Promise<OrderResp
 };
 
 /**
+ * Change an unpaid online order (Razorpay closed / failed) to Cash on Delivery — same order.
+ * Errors carry `code`: ONLINE_PAYMENT_RECEIVED | PAYMENT_STATUS_UNKNOWN | ORDER_NOT_SWITCHABLE.
+ */
+export const switchOrderToCod = async (id: string): Promise<OrderResponse> => {
+    const response = await api.post<OrderResponse>(`/customer/orders/${id}/switch-to-cod`);
+    return response.data;
+};
+
+/**
  * Update order notes (instructions/special requests)
  */
 export const updateOrderNotes = async (id: string, data: { deliveryInstructions?: string; specialRequests?: string }): Promise<OrderResponse> => {

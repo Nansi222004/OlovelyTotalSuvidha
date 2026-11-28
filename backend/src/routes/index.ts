@@ -53,6 +53,7 @@ import {
   getMyOrders,
   getOrderById,
   cancelOrder,
+  switchOrderToCod,
   requestCustomerReturn,
   updateOrderNotes,
   refreshDeliveryOtp,
@@ -213,6 +214,7 @@ router.post(
 router.get("/customer/orders", authenticate, requireUserType("Customer"), getMyOrders);
 router.get("/customer/orders/:id", authenticate, requireUserType("Customer"), getOrderById);
 router.post("/customer/orders/:id/cancel", authenticate, requireUserType("Customer"), cancelOrder);
+router.post("/customer/orders/:id/switch-to-cod", authenticate, requireUserType("Customer"), switchOrderToCod);
 router.post("/customer/orders/:id/return", authenticate, requireUserType("Customer"), requestCustomerReturn);
 router.patch("/customer/orders/:id/notes", authenticate, requireUserType("Customer"), updateOrderNotes);
 router.post("/customer/orders/:id/refresh-otp", authenticate, requireUserType("Customer"), refreshDeliveryOtp);

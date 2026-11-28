@@ -38,6 +38,7 @@ import { getProducts } from "../../services/api/customerProductService";
 import { getProfile, updateProfile } from "../../services/api/customerService";
 import { calculateProductPrice } from "../../utils/priceUtils";
 import RazorpayCheckout from "../../components/RazorpayCheckout";
+import { switchOrderToCod } from "../../services/api/customerOrderService";
 import { getCustomerWalletBalance } from "../../services/api/customerWalletService";
 
 /** Highest tip per order; must match MAX_TIP_AMOUNT in backend couponService. */
@@ -166,6 +167,9 @@ export default function Checkout() {
 
   // Razorpay Payment State
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  // Unpaid online order left behind when Razorpay was closed / failed (reused instead of duplicating).
+  const [unpaidOnlineOrder, setUnpaidOnlineOrder] = useState<{ id: string; signature: string } | null>(null);
+  const pendingOrderSignatureRef = useRef<string>("");
   const [showRazorpayCheckout, setShowRazorpayCheckout] = useState(false);
 
   // Cart item removal feedback state
@@ -742,6 +746,26 @@ export default function Checkout() {
     }
   };
 
+  /**
+   * Fingerprint of what the customer is ordering. An unpaid online order is reused (switched
+   * to COD / payment retried) only when this is unchanged, so a changed cart never reuses an
+   * order with different items, address or totals.
+   */
+  const buildCheckoutSignature = () =>
+    JSON.stringify({
+      items: cart.items.map((item) => [
+        (item.product?.id || (item.product as any)?._id || "").toString(),
+        (typeof item.variant === "string" ? item.variant : item.variant?.id || (item.variant as any)?._id || item.variantTitle || "").toString(),
+        item.quantity || 0,
+        Boolean(item.isWholesale),
+      ]),
+      address: (selectedAddress as any)?.id || (selectedAddress as any)?._id || `${selectedAddress?.latitude},${selectedAddress?.longitude}`,
+      total: Number(grandTotal.toFixed(2)),
+      coupon: selectedCoupon?.code || "",
+      tip: finalTipAmount,
+      wallet: Number(walletDeduction.toFixed(2)),
+    });
+
   const handlePlaceOrder = async (arg?: any) => {
     // Only bypass if explicitly passed true (handles event objects from onClick)
     const bypassProfileCheck = arg === true;
@@ -891,6 +915,52 @@ export default function Checkout() {
       walletAmountUsed: walletDeduction,
     };
 
+    // Razorpay was closed / failed for an order with exactly this checkout: reuse that order
+    // (switch it to COD, or retry the online payment) instead of creating a duplicate.
+    const checkoutSignature = buildCheckoutSignature();
+    if (unpaidOnlineOrder && unpaidOnlineOrder.signature === checkoutSignature && finalPayable > 0) {
+      const existingId = unpaidOnlineOrder.id;
+      if (paymentMethod !== "COD") {
+        pendingOrderSignatureRef.current = checkoutSignature;
+        setPendingOrderId(existingId);
+        setShowRazorpayCheckout(true);
+        return;
+      }
+      setIsProcessingOrder(true);
+      try {
+        const res = await switchOrderToCod(existingId);
+        if (res?.success) {
+          setUnpaidOnlineOrder(null);
+          setPlacedOrderId(existingId);
+          clearCart();
+          setShowOrderSuccess(true);
+          showGlobalToast("Order placed with Cash on Delivery!", "success");
+          return;
+        }
+      } catch (switchErr: any) {
+        const code = switchErr?.response?.data?.code;
+        const msg = switchErr?.response?.data?.message;
+        if (code === "ONLINE_PAYMENT_RECEIVED") {
+          // The online payment actually went through: the order is paid, no cash needed.
+          setUnpaidOnlineOrder(null);
+          setPlacedOrderId(existingId);
+          clearCart();
+          setShowOrderSuccess(true);
+          showGlobalToast(msg || "Your online payment was received.", "success");
+          return;
+        }
+        if (code === "PAYMENT_STATUS_UNKNOWN") {
+          showGlobalToast(msg || "Couldn't confirm payment status. Please check My Orders.", "error");
+          return;
+        }
+        // ORDER_NOT_SWITCHABLE / anything else: place a fresh order below.
+        console.warn("Switch to COD not possible, placing a new order:", msg || switchErr);
+      } finally {
+        setIsProcessingOrder(false);
+      }
+      setUnpaidOnlineOrder(null);
+    }
+
     setIsProcessingOrder(true);
     try {
       // Create the order
@@ -904,6 +974,7 @@ export default function Checkout() {
           showGlobalToast("Order placed successfully!", "success");
         } else {
           // For Online with remaining payable, trigger Razorpay payment
+          pendingOrderSignatureRef.current = checkoutSignature;
           setPendingOrderId(placedId);
           setShowRazorpayCheckout(true);
         }
@@ -3926,12 +3997,17 @@ export default function Checkout() {
             setShowRazorpayCheckout(false);
             setPlacedOrderId(pendingOrderId);
             setPendingOrderId(null);
+            setUnpaidOnlineOrder(null);
             clearCart();
             setShowOrderSuccess(true);
             showGlobalToast("Payment successful!", "success");
           }}
           onFailure={(error) => {
             setShowRazorpayCheckout(false);
+            // Remember the unpaid order: choosing COD (or Online again) next reuses it.
+            if (pendingOrderId) {
+              setUnpaidOnlineOrder({ id: pendingOrderId, signature: pendingOrderSignatureRef.current });
+            }
             setPendingOrderId(null);
             showGlobalToast(
               error || "Payment failed. Please try again.",
