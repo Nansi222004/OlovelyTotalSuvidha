@@ -127,7 +127,7 @@ export function buildShiprocketForwardPayload(request: ShipmentRequest) {
   // (coupon / wallet share) or as an extra charge (platform fee), so the courier collects exactly it.
   const baseAmount = round2Money(Number(request.subtotal || 0) + Number(request.shippingCharges || 0));
   let totalDiscount = Number(request.totalDiscount || 0);
-  let transactionCharges = 0;
+  let transactionCharges = Number(request.transactionCharges || 0);
   let isCod = request.paymentMethod === 'COD';
   if (isCod && typeof request.codAmount === 'number' && Number.isFinite(request.codAmount)) {
     if (request.codAmount <= 0) {

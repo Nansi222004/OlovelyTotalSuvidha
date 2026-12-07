@@ -173,6 +173,21 @@ test('a cancelled courier shipment is never collected; the other keeps its own s
   assert.equal(amounts.get('FG_A'), 341.42);
 });
 
+test('prepaid shipment carries platform/gift fee via transactionCharges and discount via totalDiscount', () => {
+  const p = buildShiprocketForwardPayload({
+    source: 'CUSTOMER_ORDER', idempotencyKey: 'OLV-prepaid-fee', orderId: 'o', fulfillmentGroupId: 'g',
+    customerName: 'C', customerPhone: '9000000000',
+    shippingAddress: { address: 'A', city: 'Indore', state: 'MP', pincode: '452001' },
+    items: [{ productId: 'p1', productName: 'P', sku: 'S', quantity: 1, unitPrice: 145 }],
+    subtotal: 145, shippingCharges: 0, transactionCharges: 3, totalDiscount: 0, paymentMethod: 'Online',
+    pickupDetails: { sellerId: 's', sellerName: 'S', pickupAddress: 'X', pickupPincode: '452015', pickupLocationName: 'OLOVELY-S' },
+  } as any);
+  assert.equal(p.payment_method, 'Prepaid');
+  assert.equal(p.sub_total, 145);
+  assert.equal(p.transaction_charges, 3);
+  assert.equal(shiprocketCollects(p), 148);
+});
+
 (async () => {
   let passed = 0;
   let failed = 0;

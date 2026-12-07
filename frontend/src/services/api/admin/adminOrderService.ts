@@ -203,6 +203,19 @@ export const getCourierShipments = async (params: {
   return response.data;
 };
 
+/**
+ * Cancel a closed order's stuck Shiprocket booking (or sync if already cancelled at Shiprocket).
+ */
+export const cancelOrSyncCourierShipment = async (
+  orderId: string,
+  groupId: string
+): Promise<ApiResponse<void>> => {
+  const response = await api.post<ApiResponse<void>>(
+    `/admin/courier-shipments/${orderId}/${encodeURIComponent(groupId)}/cancel-sync`
+  );
+  return response.data;
+};
+
 export interface GetOrdersParams {
   page?: number;
   limit?: number;

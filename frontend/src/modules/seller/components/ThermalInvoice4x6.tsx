@@ -80,7 +80,40 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       ? sellerGroupShipping
       : (orderDetail.shipping !== undefined ? orderDetail.shipping : 0);
 
-    const grandTotal = itemsSubtotal + shippingCharge;
+    const platformFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.platformFee || 0);
+    const smallCartFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.smallCartFee) || 0);
+    const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
+    const giftPackagingFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
+    const discount = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.discount || 0);
+
+    const grandTotal = orderDetail.invoiceChannel || isMultiSeller
+      ? itemsSubtotal + shippingCharge
+      : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
+          itemsSubtotal + shippingCharge + platformFee + smallCartFee + tipAmount + giftPackagingFee - discount
+        ));
+
+    // Courier AWB & carrier (for Ecommerce / Shiprocket orders)
+    const courierGroups = (orderDetail.fulfillmentGroups || []).filter(
+      (g: any) =>
+        (g.fulfillmentType === 'COURIER_SHIPPING' || g.fulfillmentType === 'THIRD_PARTY_API') &&
+        g.status !== 'Cancelled'
+    );
+    const activeCourierGroup = courierGroups.find((g: any) => {
+      const awb = String(g.shippingDetails?.awbNumber || g.shippingDetails?.trackingNumber || '').trim();
+      return Boolean(awb && awb !== 'N/A' && !awb.startsWith('SR-PENDING-'));
+    }) || courierGroups[0];
+    const rawAwb = channel === 'QUICK_COMMERCE'
+      ? ''
+      : String(
+          activeCourierGroup?.shippingDetails?.awbNumber ||
+          activeCourierGroup?.shippingDetails?.trackingNumber ||
+          (orderDetail.orderType !== 'QUICK_COMMERCE' ? orderDetail.trackingNumber : '') ||
+          ''
+        ).trim();
+    const displayAwb = rawAwb && rawAwb !== 'N/A' && !rawAwb.startsWith('SR-PENDING-') ? rawAwb : '';
+    const displayCarrier = channel === 'QUICK_COMMERCE'
+      ? ''
+      : String(activeCourierGroup?.shippingDetails?.carrier || '').trim();
 
     // Determine document type: Tax Invoice (if delivered & paid or invoiceEnabled) vs Packing Slip / Bill
     const isDeliveredOrCompleted =
@@ -164,6 +197,17 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               </span>
             </span>
           </div>
+          {displayAwb && (
+            <div className="border-t border-black pt-0.5 flex justify-between items-center gap-2">
+              <span style={{ wordBreak: 'break-all' }}>
+                <strong className="uppercase">AWB:</strong>{' '}
+                <span className="font-mono font-black text-[9.5pt]">{displayAwb}</span>
+              </span>
+              {displayCarrier && (
+                <span className="text-right font-semibold">{displayCarrier}</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Seller & Customer Information Side-by-Side */}
@@ -271,6 +315,36 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               <span className="font-mono">{formatCurrency(shippingCharge)}</span>
             </div>
           )}
+          {platformFee > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Platform Fee:</span>
+              <span className="font-mono">{formatCurrency(platformFee)}</span>
+            </div>
+          )}
+          {smallCartFee > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Small Cart Fee:</span>
+              <span className="font-mono">{formatCurrency(smallCartFee)}</span>
+            </div>
+          )}
+          {giftPackagingFee > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Gift Packaging:</span>
+              <span className="font-mono">{formatCurrency(giftPackagingFee)}</span>
+            </div>
+          )}
+          {tipAmount > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Delivery Tip:</span>
+              <span className="font-mono">{formatCurrency(tipAmount)}</span>
+            </div>
+          )}
+          {discount > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Discount{orderDetail.couponCode ? ` (${orderDetail.couponCode})` : ''}:</span>
+              <span className="font-mono">-{formatCurrency(discount)}</span>
+            </div>
+          )}
           <div className="flex justify-between py-1 border-t border-black mt-1 font-bold text-[11pt]">
             <span className="uppercase">Final Total:</span>
             <span className="font-mono">{formatCurrency(grandTotal)}</span>
@@ -283,11 +357,16 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         {/* Barcode & Footer: Fast Scanning on XP-460B */}
         <div className="text-center pt-1 border-t border-black">
           <div className="mx-auto" style={{ maxWidth: '85%' }}>
-            <BarcodeGraphic value={orderDetail.orderNumber || orderDetail.id} height={36} />
+            <BarcodeGraphic value={displayAwb || orderDetail.orderNumber || orderDetail.id} height={36} />
           </div>
           <div className="font-mono text-[9pt] font-bold tracking-wider mt-0.5">
-            *{orderDetail.orderNumber || orderDetail.id}*
+            *{displayAwb || orderDetail.orderNumber || orderDetail.id}*
           </div>
+          {displayAwb && (
+            <div className="text-[7.5pt] font-bold uppercase tracking-wide mt-0.5">
+              AWB: {displayAwb} • Order: {orderDetail.orderNumber || orderDetail.id}
+            </div>
+          )}
           <div className="text-[8pt] text-gray-700 mt-1 uppercase font-semibold">
             Thank you for shopping on Olovely Total Suvidha!
           </div>

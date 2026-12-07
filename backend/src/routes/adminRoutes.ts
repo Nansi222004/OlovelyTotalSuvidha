@@ -274,6 +274,7 @@ router.post("/courier-cod/remittances", courierCodController.createRemittance);
 
 // ==================== Courier (Shiprocket) Shipments ====================
 router.get("/courier-shipments", courierShipmentController.getCourierShipments);
+router.post("/courier-shipments/:orderId/:groupId/cancel-sync", courierShipmentController.cancelOrSyncCourierShipment);
 
 // ==================== Cash Collection Routes ====================
 router.get("/cash-collections", cashCollectionController.getCashCollections);

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useToast } from "../../../context/ToastContext";
 import {
   getCourierShipments,
+  cancelOrSyncCourierShipment,
   type CourierNotBookedReason,
   type CourierShipmentRow,
   type CourierShipmentStage,
@@ -78,6 +79,25 @@ export default function AdminCourierShipments() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
+
+  const handleCancelOrSync = async (row: CourierShipmentRow) => {
+    const key = `${row.orderId}-${row.groupId}`;
+    setSyncingKey(key);
+    try {
+      const res = await cancelOrSyncCourierShipment(row.orderId, row.groupId);
+      if (res.success) {
+        showToast(res.message || "Shiprocket shipment cancelled and synced", "success");
+        await load();
+      } else {
+        showToast(res.message || "Failed to cancel/sync in Shiprocket", "error");
+      }
+    } catch (e: any) {
+      showToast(e?.response?.data?.message || "Failed to cancel/sync in Shiprocket", "error");
+    } finally {
+      setSyncingKey(null);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -257,6 +277,16 @@ export default function AdminCourierShipments() {
                           <span className="block font-normal text-red-600">{r.cancelRequestError}</span>
                         )}
                       </div>
+                    )}
+                    {(r.orderClosedButShipmentLive || r.courierCancelFailed) && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelOrSync(r)}
+                        disabled={syncingKey === `${r.orderId}-${r.groupId}`}
+                        className="mt-1.5 px-2.5 py-1 text-[11px] font-semibold rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        {syncingKey === `${r.orderId}-${r.groupId}` ? "Cancelling / Syncing…" : "Cancel / Sync in Shiprocket"}
+                      </button>
                     )}
                     {r.lastError && <div className="text-[11px] text-red-600 mt-1 max-w-xs">{r.lastError}</div>}
                   </td>

@@ -1,7 +1,10 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import Order from "../../../models/Order";
+import OrderItem from "../../../models/OrderItem";
 import Seller from "../../../models/Seller";
+import { getShippingProvider } from "../../../services/shipping/shippingService";
+import { shiprocketHttpClient } from "../../../services/shipping/shiprocketHttpClient";
 
 /**
  * Admin view of every courier (Shiprocket) booking, one row per courier fulfillment group.
@@ -268,5 +271,128 @@ export const getCourierShipments = asyncHandler(async (req: Request, res: Respon
       warnings: result?.warnings?.[0]?.count || 0,
       pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
     },
+  });
+});
+
+/**
+ * Cancel a stuck courier booking at Shiprocket (or sync if Shiprocket already shows CANCELED)
+ * and update the fulfillment group status in MongoDB so the warning clears.
+ */
+export const cancelOrSyncCourierShipment = asyncHandler(async (req: Request, res: Response) => {
+  const { orderId, groupId } = req.params;
+
+  const order: any = await Order.findById(orderId);
+  if (!order) {
+    return res.status(404).json({ success: false, message: "Order not found" });
+  }
+
+  const group: any = (order.fulfillmentGroups || []).find((g: any) => String(g.groupId) === String(groupId));
+  if (!group) {
+    return res.status(404).json({ success: false, message: `Fulfillment group '${groupId}' not found` });
+  }
+  if (group.fulfillmentType !== "COURIER_SHIPPING" && group.fulfillmentType !== "THIRD_PARTY_API") {
+    return res.status(400).json({ success: false, message: "Not a courier fulfillment group" });
+  }
+
+  const isClosedOrder = ["Cancelled", "Rejected", "Returned"].includes(String(order.status));
+  const hasFailedCancelMarker = Boolean(group.thirdPartyOrderDetails?.cancelRequestFailedAt);
+  const groupItems = await OrderItem.find({ _id: { $in: group.items || [] } }).select("status").lean();
+  const allGroupItemsCancelled = groupItems.length > 0 && groupItems.every((i: any) => i.status === "Cancelled");
+
+  if (!isClosedOrder && group.status !== "Cancelled" && !hasFailedCancelMarker && !allGroupItemsCancelled) {
+    return res.status(400).json({
+      success: false,
+      message: "Order is still active. Cancel or reject the order first before cancelling its courier shipment.",
+    });
+  }
+
+  const markGroupCancelled = async () => {
+    await Order.updateOne(
+      { _id: order._id, "fulfillmentGroups.groupId": group.groupId },
+      {
+        $set: {
+          "fulfillmentGroups.$.status": "Cancelled",
+          ...(group.thirdPartyOrderDetails ? { "fulfillmentGroups.$.thirdPartyOrderDetails.status": "Cancelled" } : {}),
+        },
+        ...(group.thirdPartyOrderDetails
+          ? {
+              $unset: {
+                "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestFailedAt": 1,
+                "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestError": 1,
+              },
+            }
+          : {}),
+      }
+    );
+  };
+
+  const externalOrderId = String(group.thirdPartyOrderDetails?.externalOrderId || "").trim();
+  const providerId = group.thirdPartyOrderDetails?.providerId;
+  if (!externalOrderId || providerId === "mock_provider") {
+    await markGroupCancelled();
+    return res.status(200).json({
+      success: true,
+      message: "Courier group marked as Cancelled locally.",
+    });
+  }
+
+  // Check Shiprocket live status first so manually-cancelled Shiprocket orders sync cleanly.
+  if ((!providerId || providerId === "shiprocket") && shiprocketHttpClient.hasCredentials()) {
+    try {
+      const srRes: any = await shiprocketHttpClient.request({
+        method: "GET",
+        url: `/v1/external/orders/show/${externalOrderId}`,
+      });
+      const srOrder = srRes?.data || srRes;
+      const srStatus = String(srOrder?.status || "").trim().toUpperCase();
+      if (srStatus === "CANCELED" || srStatus === "CANCELLED") {
+        await markGroupCancelled();
+        return res.status(200).json({
+          success: true,
+          message: `Synced: Shiprocket order #${externalOrderId} was already cancelled.`,
+        });
+      }
+      if (srStatus === "DELIVERED" || srStatus === "RTO DELIVERED") {
+        await Order.updateOne(
+          { _id: order._id, "fulfillmentGroups.groupId": group.groupId },
+          {
+            $set: {
+              "fulfillmentGroups.$.thirdPartyOrderDetails.status": srStatus === "DELIVERED" ? "Delivered" : "Returned",
+            },
+          }
+        );
+        return res.status(400).json({
+          success: false,
+          message: `Cannot cancel: Shiprocket reports order #${externalOrderId} is already ${srStatus}.`,
+        });
+      }
+    } catch (lookupErr: any) {
+      console.warn(`[CourierShipments] Live Shiprocket lookup failed for #${externalOrderId}:`, lookupErr?.message);
+    }
+  }
+
+  const provider = getShippingProvider(providerId);
+  const cancelRes = await provider.cancelShipment(externalOrderId, `Order ${order.status} in app (Admin Courier Shipments)`);
+  if (cancelRes.success) {
+    await markGroupCancelled();
+    return res.status(200).json({
+      success: true,
+      message: `Shiprocket order #${externalOrderId} cancelled and synced.`,
+    });
+  }
+
+  await Order.updateOne(
+    { _id: order._id, "fulfillmentGroups.groupId": group.groupId },
+    {
+      $set: {
+        "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestFailedAt": new Date(),
+        "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestError": String(cancelRes.message || "Carrier cancellation failed").slice(0, 500),
+      },
+    }
+  ).catch(() => undefined);
+
+  return res.status(400).json({
+    success: false,
+    message: cancelRes.message || "Failed to cancel shipment in Shiprocket",
   });
 });

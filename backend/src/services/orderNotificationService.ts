@@ -787,13 +787,21 @@ export async function handleOrderRejection(
             });
 
             try {
-                // Update order in database to "Rejected"
+                // Update order in database to "Rejected" only if no active courier groups exist
                 const order = await Order.findById(orderId);
                 if (order) {
-                    order.status = 'Rejected';
+                    const hasActiveCourierGroups = (order.fulfillmentGroups || []).some(
+                        (fg: any) =>
+                            (fg.fulfillmentType === 'COURIER_SHIPPING' || fg.fulfillmentType === 'THIRD_PARTY_API') &&
+                            fg.status !== 'Cancelled'
+                    );
+                    if (!hasActiveCourierGroups) {
+                        order.status = 'Rejected';
+                    }
                     order.deliveryBoyStatus = 'Failed';
+                    order.deliveryAssignmentStatus = 'Failed';
                     order.adminNotes = (order.adminNotes ? order.adminNotes + '\n' : '') +
-                        `[${new Date().toISOString()}] Rejected: All notified delivery boys (${state.notifiedDeliveryBoys.size}) rejected the order.`;
+                        `[${new Date().toISOString()}] ${hasActiveCourierGroups ? 'QC Delivery Rejected' : 'Rejected'}: All notified delivery boys (${state.notifiedDeliveryBoys.size}) rejected the order.`;
                     await order.save();
 
                     // Notify customer via socket

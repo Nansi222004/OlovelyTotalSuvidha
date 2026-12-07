@@ -89,6 +89,7 @@ export interface OrderDetail {
   normalShippingAmount?: number;
   shippingDiscount?: number;
   platformFee?: number;
+  smallCartFee?: number;
   tipAmount?: number;
   giftPackagingFee?: number;
   discount?: number;

@@ -67,6 +67,7 @@ export interface ShipmentRequest {
   items: ShipmentItem[];
   subtotal: number;
   shippingCharges?: number;
+  transactionCharges?: number;
   totalDiscount?: number;
   /**
    * COD only: exact cash the courier must collect for this shipment (courier items + shipping +

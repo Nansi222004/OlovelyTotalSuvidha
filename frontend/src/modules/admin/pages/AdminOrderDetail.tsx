@@ -242,6 +242,10 @@ export default function AdminOrderDetail() {
   // Map order snapshot into authoritative OrderDetail for customer/order invoice rendering
   const invoiceOrderDetail: OrderDetail = {
     id: order._id,
+    orderNumber: order.orderNumber,
+    orderType: (order as any).orderType,
+    fulfillmentGroups: order.fulfillmentGroups,
+    trackingNumber: order.trackingNumber,
     invoiceNumber: (order as any).invoiceNumber || `INV-${order.orderNumber || order._id.slice(-8).toUpperCase()}`,
     orderDate: order.orderDate || (order as any).createdAt,
     deliveryDate: (order as any).deliveryDate || (order as any).estimatedDeliveryDate || '',
@@ -286,6 +290,7 @@ export default function AdminOrderDetail() {
     shipping: order.shipping || 0,
     discount: order.discount || 0,
     platformFee: (order as any).platformFee || 0,
+    smallCartFee: (order as any).smallCartFee || 0,
     tipAmount: orderTipAmount,
     giftPackagingFee: orderGiftFee,
     couponCode: order.couponCode,

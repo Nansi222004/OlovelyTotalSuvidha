@@ -244,7 +244,10 @@ export async function createEcommerceShipment(
 
   // COD: the courier must collect exactly the courier share the platform expects it to remit
   // (courier items + shipping + platform fee − coupon − wallet; the tip is collected by the rider).
+  // Prepaid: also pass platform fee / gift fee & coupon discount so Shiprocket's invoice value matches.
   let codAmount: number | undefined;
+  let prepaidTransactionCharges: number | undefined;
+  let prepaidTotalDiscount: number | undefined;
   if (String(order.paymentMethod || '').toUpperCase() === 'COD') {
     const { computeCourierGroupCodAmounts } = await import('../courierCodService');
     const orderWithItems = await Order.findById(order._id).populate('items').lean();
@@ -252,6 +255,31 @@ export async function createEcommerceShipment(
     codAmount = groupAmounts.get(String(group.groupId));
     if (codAmount === undefined) {
       throw new Error(`COD amount could not be determined for courier group '${group.groupId}'`);
+    }
+  } else {
+    const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+    const allGroups = order.fulfillmentGroups || [];
+    const activeCourierGroups = allGroups.filter((g: any) => isCourierGroup(g) && g.status !== 'Cancelled');
+    const isPrimaryCourierGroup = activeCourierGroups[0]?.groupId === group.groupId;
+    const extraFees = isPrimaryCourierGroup
+      ? round2(Math.max(0, Number((order as any).platformFee) || 0) + Math.max(0, Number((order as any).giftPackagingFee) || 0))
+      : 0;
+    const orderDiscount = Math.max(0, Number(order.discount) || 0);
+    let groupDiscount = 0;
+    if (orderDiscount > 0 && activeCourierGroups.length > 0) {
+      const hasQc = allGroups.some((g: any) => g.fulfillmentType === 'LOCAL_DELIVERY' && g.status !== 'Cancelled');
+      const eligibleGroups = hasQc
+        ? allGroups.filter((g: any) => g.status !== 'Cancelled')
+        : activeCourierGroups;
+      const totalValue = eligibleGroups.reduce((s: number, g: any) => s + Math.max(0, Number(g.subtotal || 0) + Number(g.shippingFee || 0)), 0);
+      const groupValue = Math.max(0, Number(group.subtotal || 0) + Number(group.shippingFee || 0));
+      groupDiscount = totalValue > 0 ? round2((orderDiscount * groupValue) / totalValue) : 0;
+    }
+    const netAdjustment = round2(extraFees - groupDiscount);
+    if (netAdjustment > 0) {
+      prepaidTransactionCharges = netAdjustment;
+    } else if (netAdjustment < 0) {
+      prepaidTotalDiscount = Math.abs(netAdjustment);
     }
   }
 
@@ -273,6 +301,8 @@ export async function createEcommerceShipment(
     items: shipmentItems,
     subtotal: group.subtotal,
     shippingCharges: group.shippingFee,
+    ...(prepaidTransactionCharges !== undefined ? { transactionCharges: prepaidTransactionCharges } : {}),
+    ...(prepaidTotalDiscount !== undefined ? { totalDiscount: prepaidTotalDiscount } : {}),
     paymentMethod: order.paymentMethod,
     codAmount,
     totalWeightKg,

@@ -65,10 +65,8 @@ export default function ProductDetail() {
   const { settings: appSettings } = useAppSettings();
   const supportContact = getSupportContact(appSettings);
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  const [isProductDetailsExpanded, setIsProductDetailsExpanded] =
-    useState(false);
-  const [isHighlightsExpanded, setIsHighlightsExpanded] = useState(false);
-  const [isInfoExpanded, setIsInfoExpanded] = useState(false);
+  const [isHighlightsExpanded, setIsHighlightsExpanded] = useState(true);
+  const [isInfoExpanded, setIsInfoExpanded] = useState(true);
 
   const [product, setProduct] = useState<any>(null);
   const [similarProducts, setSimilarProducts] = useState<any[]>([]);
@@ -986,38 +984,12 @@ export default function ProductDetail() {
 
           {/* Divider line */}
           <div className="border-t border-neutral-200 mb-1.5"></div>
-
-          {/* View product details link */}
-          <button
-            onClick={() =>
-              setIsProductDetailsExpanded(!isProductDetailsExpanded)
-            }
-            className="flex items-center gap-0.5 text-sm text-green-600 font-medium">
-            View product details
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className={`transition-transform ${isProductDetailsExpanded ? "rotate-180" : ""
-                }`}>
-              <path
-                d="M6 9l6 6 6-6"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
         </div>
         </div>
         {/* End desktop gallery + details grid */}
 
-        {/* Expanded Product Details Section */}
-        {isProductDetailsExpanded && (
-          <div className="mt-1.5">
+        {/* Product Details, Highlights & Info Section (always visible without clicking) */}
+        <div id="product-details-section" className="mt-1.5 px-4 md:px-6 lg:px-8">
             {/* Service Guarantees Card */}
             <div className="bg-white rounded-lg p-3 mb-2">
               <div className="grid grid-cols-3 gap-2">
@@ -1203,16 +1175,31 @@ export default function ProductDetail() {
               {isInfoExpanded && (
                 <div className="bg-white px-2 py-2">
                   <div className="space-y-1.5">
-                    {product.description && (
-                      <div className="flex items-start">
-                        <span className="text-xs font-semibold text-neutral-800 w-[180px] flex-shrink-0">
-                          {t("common.description", "Description:")}
-                        </span>
-                        <span className="text-xs text-neutral-600 leading-relaxed flex-1">
-                          {getTranslatedField(product, "description")}
-                        </span>
-                      </div>
-                    )}
+                    {(() => {
+                      const hasField = (field: string) =>
+                        Boolean(
+                          (typeof product?.[field] === "string" && product[field].trim()) ||
+                          product?.translations?.[field] ||
+                          Object.values(product?.translations || {}).some(
+                            (entry: any) => typeof entry?.[field] === "string" && entry[field].trim()
+                          )
+                        );
+                      const resolvedDescription = hasField("description")
+                        ? getTranslatedField(product, "description")
+                        : hasField("smallDescription")
+                        ? getTranslatedField(product, "smallDescription")
+                        : "";
+                      return resolvedDescription ? (
+                        <div className="flex items-start">
+                          <span className="text-xs font-semibold text-neutral-800 w-[180px] flex-shrink-0">
+                            {t("common.description", "Description:")}
+                          </span>
+                          <span className="text-xs text-neutral-600 leading-relaxed flex-1 whitespace-pre-line">
+                            {resolvedDescription}
+                          </span>
+                        </div>
+                      ) : null;
+                    })()}
                     <div className="flex items-start">
                       <span className="text-xs font-semibold text-neutral-800 w-[180px] flex-shrink-0">
                         Unit:
@@ -1324,7 +1311,6 @@ export default function ProductDetail() {
               )}
             </div>
           </div>
-        )}
 
 
 

@@ -570,6 +570,7 @@ export const getOrderById = asyncHandler(
       : order.status;
     const orderDetail = {
       id: order._id,
+      orderNumber: order.orderNumber,
       orderType: sellerOrderType,
       parentOrderType: order.orderType || "QUICK_COMMERCE",
       fulfillmentGroups: sellerScopedGroups,
@@ -792,6 +793,48 @@ export const updateOrderStatus = asyncHandler(
     if (status === "Accepted" || status === "Rejected") {
       const sellerIdStr = sellerId.toString();
 
+      // If rejecting, cancel this seller's booked courier shipment(s) BEFORE closing locally;
+      // if the parcel was already picked up or Shiprocket refuses, abort so nothing gets out of sync.
+      if (status === "Rejected") {
+        const sellerItemsForScope = await OrderItem.find({ order: order._id, seller: sellerId }).select("_id").lean();
+        const sellerScopeIds = new Set(sellerItemsForScope.map((i: any) => i._id.toString()));
+        const ownCourierGroups = (order.fulfillmentGroups || []).filter((fg: any) => {
+          const isOwnGroup =
+            (fg.seller && fg.seller.toString() === sellerIdStr) ||
+            (Array.isArray(fg.items) && fg.items.some((itId: any) => sellerScopeIds.has(itId.toString())));
+          return isOwnGroup && (fg.fulfillmentType === "COURIER_SHIPPING" || fg.fulfillmentType === "THIRD_PARTY_API") && fg.status !== "Cancelled";
+        });
+        const pickedUpOwnGroup = ownCourierGroups.find((g: any) => isCourierGroupPastPickup(g));
+        if (pickedUpOwnGroup) {
+          return res.status(400).json({
+            success: false,
+            message: `Order cannot be rejected: the courier has already picked up the shipment (Carrier Status: ${pickedUpOwnGroup.thirdPartyOrderDetails?.status || pickedUpOwnGroup.status})`,
+          });
+        }
+        if (ownCourierGroups.length > 0) {
+          const courierResults = await cancelCourierShipmentsForOrder(order._id.toString(), {
+            sellerId: sellerIdStr,
+            reason: "Seller rejected the order",
+          });
+          const failedCourier = courierResults.find((r) => !r.success);
+          if (failedCourier) {
+            return res.status(400).json({
+              success: false,
+              message: `Order cannot be rejected because the courier shipment could not be cancelled at the carrier: ${failedCourier.message}`,
+            });
+          }
+          // Keep the in-memory order object in sync before order.save() below writes fulfillmentGroups.
+          for (const fg of ownCourierGroups as any[]) {
+            fg.status = "Cancelled";
+            if (fg.thirdPartyOrderDetails) {
+              fg.thirdPartyOrderDetails.status = "Cancelled";
+              delete fg.thirdPartyOrderDetails.cancelRequestFailedAt;
+              delete fg.thirdPartyOrderDetails.cancelRequestError;
+            }
+          }
+        }
+      }
+
       // Step 1: Mark all items of this seller with the new sellerStatus
       await OrderItem.updateMany(
         { order: order._id, seller: sellerId },
@@ -874,17 +917,10 @@ export const updateOrderStatus = asyncHandler(
       const io: SocketIOServer = req.app?.get ? (req.app.get("io") as SocketIOServer) : (null as any);
       const fulfillment = await recomputeOrderFulfillment(id, io);
 
-      // A rejecting seller will not hand over the parcel: cancel that seller's booked courier
-      // shipment(s) so no pickup is attempted and the freight is released.
+      // Settle this seller's rejected items: stock back, their commission cancelled, and the
+      // customer refunded (prepaid) or charged less (COD) for them. Idempotent; when this was
+      // the last seller, the orchestrator above already settled the whole order.
       if (status === "Rejected") {
-        await cancelCourierShipmentsForOrder(order._id.toString(), {
-          sellerId: sellerIdStr,
-          reason: "Seller rejected the order",
-        });
-
-        // Settle this seller's rejected items: stock back, their commission cancelled, and the
-        // customer refunded (prepaid) or charged less (COD) for them. Idempotent; when this was
-        // the last seller, the orchestrator above already settled the whole order.
         const rejectedItems = await OrderItem.find({ order: order._id, seller: sellerId }).select("_id");
         const settlement = await settleCancelledOrderItems(
           order._id.toString(),
