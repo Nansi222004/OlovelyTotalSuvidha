@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { OrderDetail, ShippingLabelData } from '../../../services/api/orderService';
+import type { ApiResponse, OrderDetail, ShippingLabelData, ShippingLabelResponse } from '../../../services/api/orderService';
 import { getOrderShippingLabel } from '../../../services/api/orderService';
 import { ThermalInvoice4x6 } from './ThermalInvoice4x6';
 import { ThermalShippingLabel4x6 } from './ThermalShippingLabel4x6';
@@ -10,6 +10,7 @@ export interface ThermalPrintModalProps {
   onClose: () => void;
   orderDetail: OrderDetail;
   initialMode?: 'INVOICE' | 'SHIPPING_LABEL';
+  fetchShippingLabels?: (orderId: string) => Promise<ApiResponse<ShippingLabelResponse>>;
 }
 
 export const ThermalPrintModal: React.FC<ThermalPrintModalProps> = ({
@@ -17,6 +18,7 @@ export const ThermalPrintModal: React.FC<ThermalPrintModalProps> = ({
   onClose,
   orderDetail,
   initialMode = 'INVOICE',
+  fetchShippingLabels,
 }) => {
   const [mode, setMode] = useState<'INVOICE' | 'SHIPPING_LABEL'>(initialMode);
   const [selectedChannel, setSelectedChannel] = useState<'QUICK_COMMERCE' | 'ECOMMERCE' | 'ALL'>('ALL');
@@ -57,7 +59,8 @@ export const ThermalPrintModal: React.FC<ThermalPrintModalProps> = ({
       setIsLoadingLabels(true);
       setLabelError('');
       try {
-        const response = await getOrderShippingLabel(orderDetail.id);
+        const loader = fetchShippingLabels || getOrderShippingLabel;
+        const response = await loader(orderDetail.id);
         if (isMounted) {
           if (response.success && response.data?.labels) {
             setLabels(response.data.labels);

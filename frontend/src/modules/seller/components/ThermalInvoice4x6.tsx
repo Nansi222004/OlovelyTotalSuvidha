@@ -148,13 +148,13 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         className={`thermal-4x6-document bg-white text-black font-sans box-border ${className}`}
         style={{
           width: '4in',
-          minHeight: '6in',
+          minHeight: '5.5in',
           // Thermal printers (e.g. XP-460B) cannot print the outer few mm of a 4in label and the
           // label often sits slightly off-centre, so keep a wide safe margin on the left/right.
-          padding: '3mm 7mm',
+          padding: '2mm 6mm',
           margin: '0 auto',
-          fontSize: '9.5pt',
-          lineHeight: '1.25',
+          fontSize: '8.5pt',
+          lineHeight: '1.18',
           color: '#000000',
           backgroundColor: '#ffffff',
           boxSizing: 'border-box',
@@ -162,21 +162,21 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         }}
       >
         {/* Header: Brand & Document Heading */}
-        <div className="text-center border-b-2 border-black pb-2 mb-2">
-          <div className="text-[15pt] font-black tracking-tight uppercase leading-tight">
+        <div className="text-center border-b-2 border-black pb-1 mb-1.5">
+          <div className="text-[13.5pt] font-black tracking-tight uppercase leading-tight">
             OLOVELY TOTAL SUVIDHA
           </div>
-          <div className="text-[9.5pt] uppercase tracking-wider font-semibold">
+          <div className="text-[8.5pt] uppercase tracking-wider font-semibold">
             {docTitle}
           </div>
-          <div className="text-[9pt] mt-0.5">
+          <div className="text-[7.5pt]">
             Your Trusted Hyperlocal & E-Commerce Partner
           </div>
         </div>
 
         {/* Metadata Grid: Invoice & Order */}
         {/* One fact per line: long IDs next to the date pushed the date off the label edge */}
-        <div className="border border-black p-1.5 mb-2 text-[9pt] space-y-0.5">
+        <div className="border border-black p-1 mb-1.5 text-[8pt] space-y-0.5">
           <div style={{ wordBreak: 'break-all' }}>
             <strong className="uppercase">Doc #:</strong>{' '}
             <span className="font-mono font-bold">{invoiceNum}</span>
@@ -211,7 +211,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         </div>
 
         {/* Seller & Customer Information Side-by-Side */}
-        <div className="grid grid-cols-2 gap-1.5 border border-black p-1.5 mb-2 text-[9pt]">
+        <div className="grid grid-cols-2 gap-1.5 border border-black p-1 mb-1.5 text-[8pt]">
           {/* Seller / Billing Entity */}
           <div className="border-r border-gray-400 pr-1">
             <div className="font-bold uppercase tracking-wider border-b border-gray-300 pb-0.5 mb-0.5 text-[8.5pt]">
@@ -243,9 +243,9 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         </div>
 
         {/* Itemized Products Table */}
-        <div className="border border-black mb-2">
+        <div className="border border-black mb-1.5">
           {/* Fixed layout + explicit column widths so the price columns can never push past the edge */}
-          <table className="w-full text-left text-[8.5pt] border-collapse" style={{ tableLayout: 'fixed' }}>
+          <table className="w-full text-left text-[8pt] border-collapse" style={{ tableLayout: 'fixed' }}>
             <colgroup>
               <col style={{ width: '6%' }} />
               <col />
@@ -254,12 +254,12 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               <col style={{ width: '20%' }} />
             </colgroup>
             <thead>
-              <tr className="border-b border-black bg-gray-100 font-bold uppercase text-[7.5pt]">
-                <th className="py-1 px-0.5 text-center">#</th>
-                <th className="py-1 px-0.5">Item</th>
-                <th className="py-1 px-0.5 text-center">Qty</th>
-                <th className="py-1 px-0.5 text-right">Price</th>
-                <th className="py-1 px-0.5 text-right">Total</th>
+              <tr className="border-b border-black bg-gray-100 font-bold uppercase text-[7pt]">
+                <th className="py-0.5 px-0.5 text-center">#</th>
+                <th className="py-0.5 px-0.5">Item</th>
+                <th className="py-0.5 px-0.5 text-center">Qty</th>
+                <th className="py-0.5 px-0.5 text-right">Price</th>
+                <th className="py-0.5 px-0.5 text-right">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -275,25 +275,25 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
                     className="border-b border-gray-300 last:border-b-0"
                     style={{ pageBreakInside: 'avoid' }}
                   >
-                    <td className="py-1 px-0.5 text-center font-mono text-[8.5pt] align-top">
+                    <td className="py-0.5 px-0.5 text-center font-mono text-[8pt] align-top">
                       {idx + 1}
                     </td>
-                    <td className="py-1 px-0.5 align-top">
+                    <td className="py-0.5 px-0.5 align-top">
                       <div className="font-semibold leading-tight">{item.product}</div>
-                      <div className="text-[8.5pt] text-gray-700 flex flex-wrap gap-1">
+                      <div className="text-[7.5pt] text-gray-700 flex flex-wrap gap-1">
                         {item.unit && item.unit !== 'N/A' && <span>Var: {item.unit}</span>}
                         {isWholesale && (
                           <span className="font-bold uppercase">[Wholesale]</span>
                         )}
                       </div>
                     </td>
-                    <td className="py-1 px-0.5 text-center font-bold align-top">
+                    <td className="py-0.5 px-0.5 text-center font-bold align-top">
                       {qty}
                     </td>
-                    <td className="py-1 px-0.5 text-right font-mono align-top">
+                    <td className="py-0.5 px-0.5 text-right font-mono align-top">
                       {formatCurrency(price)}
                     </td>
-                    <td className="py-1 px-0.5 text-right font-mono font-bold align-top">
+                    <td className="py-0.5 px-0.5 text-right font-mono font-bold align-top">
                       {formatCurrency(total)}
                     </td>
                   </tr>
@@ -304,7 +304,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         </div>
 
         {/* Summary Totals Box */}
-        <div className="border border-black p-1.5 mb-2 text-[9.5pt]">
+        <div className="border border-black p-1 mb-1.5 text-[8.5pt]">
           <div className="flex justify-between py-0.5">
             <span>Items Subtotal:</span>
             <span className="font-mono">{formatCurrency(itemsSubtotal)}</span>
@@ -345,11 +345,11 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               <span className="font-mono">-{formatCurrency(discount)}</span>
             </div>
           )}
-          <div className="flex justify-between py-1 border-t border-black mt-1 font-bold text-[11pt]">
+          <div className="flex justify-between py-0.5 border-t border-black mt-0.5 font-bold text-[10pt]">
             <span className="uppercase">Final Total:</span>
             <span className="font-mono">{formatCurrency(grandTotal)}</span>
           </div>
-          <div className="text-[8pt] text-gray-600 text-right mt-0.5">
+          <div className="text-[7pt] text-gray-600 text-right">
             *All taxes included under applicable GST laws
           </div>
         </div>
@@ -357,20 +357,20 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         {/* Barcode & Footer: Fast Scanning on XP-460B */}
         <div className="text-center pt-1 border-t border-black">
           <div className="mx-auto" style={{ maxWidth: '85%' }}>
-            <BarcodeGraphic value={displayAwb || orderDetail.orderNumber || orderDetail.id} height={36} />
+            <BarcodeGraphic value={displayAwb || orderDetail.orderNumber || orderDetail.id} height={28} />
           </div>
-          <div className="font-mono text-[9pt] font-bold tracking-wider mt-0.5">
+          <div className="font-mono text-[8pt] font-bold tracking-wider mt-0.5">
             *{displayAwb || orderDetail.orderNumber || orderDetail.id}*
           </div>
           {displayAwb && (
-            <div className="text-[7.5pt] font-bold uppercase tracking-wide mt-0.5">
+            <div className="text-[7pt] font-bold uppercase tracking-wide">
               AWB: {displayAwb} • Order: {orderDetail.orderNumber || orderDetail.id}
             </div>
           )}
-          <div className="text-[8pt] text-gray-700 mt-1 uppercase font-semibold">
+          <div className="text-[7pt] text-gray-700 mt-0.5 uppercase font-semibold">
             Thank you for shopping on Olovely Total Suvidha!
           </div>
-          <div className="text-[7.5pt] text-gray-500">
+          <div className="text-[6.5pt] text-gray-500 leading-tight">
             Support: Contact store via Olovely App • Returns valid as per policy
           </div>
         </div>

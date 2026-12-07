@@ -1,4 +1,5 @@
 import api from "../config";
+import type { ShippingLabelResponse } from "../orderService";
 
 import { ApiResponse } from "./types";
 import type { AvailableDeliveryPartner } from "../orderService";
@@ -500,6 +501,18 @@ export const assignDeliveryBoyAdmin = async (
   const response = await api.patch<ApiResponse<any>>(
     `/admin/orders/${orderId}/assign-delivery`,
     { deliveryBoyId },
+  );
+  return response.data;
+};
+
+/**
+ * Get 4x6 / official courier shipping labels for an order (Admin access)
+ */
+export const getAdminOrderShippingLabel = async (
+  orderId: string,
+): Promise<ApiResponse<ShippingLabelResponse>> => {
+  const response = await api.get<ApiResponse<ShippingLabelResponse>>(
+    `/admin/orders/${orderId}/shipping-label`,
   );
   return response.data;
 };

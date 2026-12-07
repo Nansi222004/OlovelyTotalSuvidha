@@ -1122,3 +1122,19 @@ export const getPendingOrderAlerts = asyncHandler(
     });
   }
 );
+
+/**
+ * Get 4x6 / official courier shipping labels for any order (Admin access)
+ */
+export const getAdminOrderShippingLabel = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { groupId, channel } = req.query || {};
+    const { buildShippingLabelsResponse } = await import("../../seller/controllers/orderController");
+    const result = await buildShippingLabelsResponse(id, {
+      groupId: groupId ? String(groupId) : undefined,
+      channel: channel ? String(channel) : undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  }
+);

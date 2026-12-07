@@ -10,6 +10,7 @@ import {
   type EarningBreakdown,
   getAvailableDeliveryPartners,
   assignDeliveryBoyAdmin,
+  getAdminOrderShippingLabel,
   type AvailableDeliveryPartner,
 } from '../../../services/api/admin/adminOrderService';
 import SellerAssignDeliveryBoyModal from '../../seller/components/SellerAssignDeliveryBoyModal';
@@ -332,6 +333,7 @@ export default function AdminOrderDetail() {
         onClose={() => setShowThermalPrint(false)}
         orderDetail={invoiceOrderDetail}
         initialMode="INVOICE"
+        fetchShippingLabels={getAdminOrderShippingLabel}
       />
 
       {/* Top Header & Actions Bar */}

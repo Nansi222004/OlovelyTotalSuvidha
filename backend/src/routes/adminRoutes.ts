@@ -161,6 +161,7 @@ router.get("/orders/status/:status", orderController.getOrdersByStatus);
 router.get("/settlement", orderController.getSettlementOrders);
 router.get("/orders/pending-alerts", orderController.getPendingOrderAlerts);
 router.get("/orders/:id", orderController.getOrderById);
+router.get("/orders/:id/shipping-label", orderController.getAdminOrderShippingLabel);
 router.get("/orders/:id/cod-breakdown", orderController.getOrderCODBreakdown);
 router.get("/orders/:id/earning-breakdown", orderController.getOrderEarningBreakdown);
 router.patch("/orders/:id/mark-cod-paid", orderController.markOrderCODPaid);
