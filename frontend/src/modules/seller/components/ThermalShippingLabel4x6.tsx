@@ -96,8 +96,11 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
         className={`thermal-4x6-document bg-white text-black font-sans box-border ${className}`}
         style={{
           width: '4in',
-          minHeight: '5.5in',
-          padding: '2.5mm 6mm', // safe margin: thermal printers clip the outer edge of a 4in label
+          minHeight: '5.75in',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          padding: '3mm 6mm', // safe margin: thermal printers clip the outer edge of a 4in label
           margin: '0 auto',
           fontSize: '9pt',
           lineHeight: '1.25',

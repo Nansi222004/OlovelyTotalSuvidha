@@ -306,8 +306,8 @@ export const ThermalPrintModal: React.FC<ThermalPrintModalProps> = ({
           #thermal-print-area .thermal-4x6-document,
           #thermal-print-area .thermal-4x6-label {
             margin: 0 !important;
-            /* exactly-6in min-height + rounding was spilling onto a 2nd label */
-            min-height: 0 !important;
+            /* 5.75in centers content vertically on a 6in roll without spilling onto a 2nd label */
+            min-height: 5.75in !important;
             border: none !important;
             page-break-after: avoid !important;
             break-after: avoid !important;

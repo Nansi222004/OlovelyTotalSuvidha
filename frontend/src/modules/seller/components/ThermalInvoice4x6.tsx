@@ -148,10 +148,13 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         className={`thermal-4x6-document bg-white text-black font-sans box-border ${className}`}
         style={{
           width: '4in',
-          minHeight: '5.5in',
+          minHeight: '5.75in',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
           // Thermal printers (e.g. XP-460B) cannot print the outer few mm of a 4in label and the
           // label often sits slightly off-centre, so keep a wide safe margin on the left/right.
-          padding: '2mm 6mm',
+          padding: '3mm 6mm',
           margin: '0 auto',
           fontSize: '8.5pt',
           lineHeight: '1.18',
