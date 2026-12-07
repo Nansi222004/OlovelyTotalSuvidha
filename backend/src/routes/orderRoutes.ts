@@ -11,6 +11,10 @@ import {
   getAvailableDeliveryPartners,
   assignDeliveryBoySeller,
   getShippingLabel,
+  getSellerOrderTracking,
+  getSellerCourierShipments,
+  retrySellerCourierShipment,
+  syncSellerCourierShipment,
 } from "../modules/seller/controllers/orderController";
 import { authenticate, requireUserType, requireApprovedUser } from "../middleware/auth";
 
@@ -27,7 +31,14 @@ router.get("/", getOrders);
 router.get("/pending-alerts", getPendingOrderAlerts);
 // Settlement page (must be before /:id)
 router.get("/settlement", getSettlementOrders);
+// Seller courier (Shiprocket) shipments list (must be before /:id)
+router.get("/courier-shipments", getSellerCourierShipments);
 
+// Live rider tracking for a seller's Quick Commerce order
+router.get("/:id/tracking", getSellerOrderTracking);
+// Retry or sync Shiprocket shipment for a seller's order
+router.post("/:id/retry-shipment", retrySellerCourierShipment);
+router.post("/:id/sync-shipment", syncSellerCourierShipment);
 // Shipping label endpoint for 4x6 thermal QC labels or official courier labels
 router.get("/:id/shipping-label", getShippingLabel);
 

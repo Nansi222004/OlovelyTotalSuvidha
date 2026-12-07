@@ -72,8 +72,8 @@ export const getAssignedReturns = asyncHandler(async (req: Request, res: Respons
       path: "orderItem",
       populate: { path: "product", select: "productName mainImage" },
     })
-    .populate("order", "orderNumber")
-    .populate("customer", "name mobile phone")
+    .populate("order", "orderNumber deliveryAddress")
+    .populate("customer", "name mobile phone address")
     .sort({ assignedAt: -1 })
     .skip((Number(page) - 1) * Number(limit))
     .limit(Number(limit));
@@ -91,8 +91,15 @@ export const getAssignedReturns = asyncHandler(async (req: Request, res: Respons
 
       productName: item?.product?.productName || item?.productName || "Product",
       productImage: item?.product?.mainImage,
+      orderItem: item
+        ? {
+            total: Number(item.total ?? Number(item.unitPrice || 0) * Number(r.quantity || item.quantity || 1)),
+          }
+        : undefined,
+      deliveryAddress: order?.deliveryAddress || undefined,
       customerName: customer?.name || "Customer",
       customerPhone: customer?.mobile || customer?.phone || "N/A",
+      customer: customer ? { address: customer.address } : undefined,
       quantity: r.quantity,
       reason: r.reason,
       status: r.status,

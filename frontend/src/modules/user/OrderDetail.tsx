@@ -786,10 +786,17 @@ export default function OrderDetail() {
     }
   };
 
+  const storeContactNumber =
+    appSettings?.features?.showSellerDetails !== false && order?.seller?.phone
+      ? order.seller.phone
+      : (appSettings?.contactPhone || appSettings?.supportPhone || "");
+
   const handleCallStore = () => {
-    // Default store number, should be from order/seller data
-    const storeNumber = order?.seller?.phone || "1234567890";
-    window.location.href = `tel:${storeNumber}`;
+    if (!storeContactNumber) {
+      showToast("Support contact number is unavailable", "info");
+      return;
+    }
+    window.location.href = `tel:${storeContactNumber}`;
   };
 
   const handleCancelOrder = async () => {
@@ -1104,7 +1111,11 @@ export default function OrderDetail() {
           isTracking={isConnected && !!deliveryLocation}
           deliveryOtp={order?.deliveryOtp}
           onCall={() => {
-            const phone = order?.deliveryPartner?.phone || "1234567890";
+            const phone = order?.deliveryPartner?.phone;
+            if (!phone) {
+              showToast("Delivery partner's phone number is not available yet", "info");
+              return;
+            }
             window.location.href = `tel:${phone}`;
           }}
         />
@@ -1579,12 +1590,14 @@ export default function OrderDetail() {
                 {order.address?.city || "Local Area"}
               </p>
             </div>
-            <motion.button
-              className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center"
-              whileTap={{ scale: 0.9 }}
-              onClick={handleCallStore}>
-              <PhoneIcon className="w-5 h-5 text-green-700" />
-            </motion.button>
+            {storeContactNumber && (
+              <motion.button
+                className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center"
+                whileTap={{ scale: 0.9 }}
+                onClick={handleCallStore}>
+                <PhoneIcon className="w-5 h-5 text-green-700" />
+              </motion.button>
+            )}
           </div>
 
           {/* Order Items */}
@@ -1859,7 +1872,7 @@ export default function OrderDetail() {
                       </p>
                     )}
                   </div>
-                  {isReturnable && isReturnWindowActive && !activeReturnStatus && (
+                  {isReturnable && isReturnWindowActive && (!activeReturnStatus || activeReturnStatus === 'Rejected') && (
                     <div className="flex items-center gap-2 flex-wrap shrink-0">
                       <button
                         type="button"

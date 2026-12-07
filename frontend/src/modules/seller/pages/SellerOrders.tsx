@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { getOrders, Order, GetOrdersParams } from '../../../services/api/orderService';
+import {
+  getOrders,
+  Order,
+  GetOrdersParams,
+  SellerOrdersStats,
+} from '../../../services/api/orderService';
 import { useSellerChannel } from '../../../context/SellerChannelContext';
+import SellerRiderTrackingModal from '../components/SellerRiderTrackingModal';
 
 
 type SortField = 'orderId' | 'deliveryDate' | 'orderDate' | 'status' | 'amount';
@@ -63,15 +69,61 @@ export default function SellerOrders() {
   const { activeChannel } = useSellerChannel();
   const initialStatus = searchParams.get('status') || 'All Status';
   const [orders, setOrders] = useState<Order[]>([]);
+  const [stats, setStats] = useState<SellerOrdersStats | null>(null);
+  const [paginationTotal, setPaginationTotal] = useState<number>(0);
+  const [paginationPages, setPaginationPages] = useState<number>(1);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string>('');
   const [dateRange, setDateRange] = useState('');
   const [status, setStatus] = useState(initialStatus);
+  const [paymentStatus, setPaymentStatus] = useState('All');
+  const [paymentMethod, setPaymentMethod] = useState('All');
   const [entriesPerPage, setEntriesPerPage] = useState('10');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+
+  const buildFilterParams = (pageNum: number, pageLimit: number): GetOrdersParams => {
+    const params: GetOrdersParams = {
+      page: pageNum,
+      limit: pageLimit,
+      sortBy: sortField || 'orderDate',
+      sortOrder: sortDirection,
+    };
+
+    if (dateRange) {
+      const [startDate, endDate] = dateRange.split(' - ');
+      if (startDate && endDate) {
+        params.dateFrom = startDate;
+        params.dateTo = endDate;
+      }
+    }
+
+    if (status !== 'All Status') {
+      params.status = status;
+    }
+
+    if (paymentStatus !== 'All') {
+      params.paymentStatus = paymentStatus;
+    }
+
+    if (paymentMethod !== 'All') {
+      params.paymentMethod = paymentMethod;
+    }
+
+    if (searchQuery) {
+      params.search = searchQuery;
+    }
+
+    if (activeChannel) {
+      params.channel = activeChannel;
+    }
+
+    return params;
+  };
 
   useEffect(() => {
     const urlStatus = searchParams.get('status');
@@ -86,39 +138,13 @@ export default function SellerOrders() {
       setLoading(true);
       setError('');
       try {
-        const params: GetOrdersParams = {
-          page: currentPage,
-          limit: parseInt(entriesPerPage),
-          sortBy: sortField || 'orderDate',
-          sortOrder: sortDirection,
-        };
-
-        // Parse date range
-        if (dateRange) {
-          const [startDate, endDate] = dateRange.split(' - ');
-          if (startDate && endDate) {
-            params.dateFrom = startDate;
-            params.dateTo = endDate;
-          }
-        }
-
-        // Add status filter
-        if (status !== 'All Status') {
-          params.status = status;
-        }
-
-        // Add search
-        if (searchQuery) {
-          params.search = searchQuery;
-        }
-
-        if (activeChannel) {
-          params.channel = activeChannel;
-        }
-
+        const params = buildFilterParams(currentPage, parseInt(entriesPerPage, 10) || 10);
         const response = await getOrders(params);
         if (response.success && response.data) {
           setOrders(response.data);
+          setStats(response.stats || null);
+          setPaginationTotal(response.pagination?.total ?? response.data.length);
+          setPaginationPages(Math.max(1, response.pagination?.pages ?? 1));
         } else {
           setError(response.message || 'Failed to fetch orders');
         }
@@ -130,7 +156,7 @@ export default function SellerOrders() {
     };
 
     fetchOrders();
-  }, [dateRange, status, entriesPerPage, searchQuery, currentPage, sortField, sortDirection, activeChannel]);
+  }, [dateRange, status, paymentStatus, paymentMethod, entriesPerPage, searchQuery, currentPage, sortField, sortDirection, activeChannel]);
 
   const handleClearDate = () => {
     setDateRange('');
@@ -146,44 +172,62 @@ export default function SellerOrders() {
     }
   };
 
-  const handleExport = () => {
-    // Create CSV content
-    const headers = ['Order ID', 'Customer', 'Delivery Date', 'Order Date', 'Fulfillment', 'Status', 'Amount'];
-    const csvContent = [
-      headers.join(','),
-      ...orders.map(order => {
-        const f = getOrderFulfillment(order);
-        const fType = f.isMixed ? 'Mixed' : f.isPureQc ? 'Quick Commerce' : 'Ecommerce';
-        return [
-          order.orderId,
-          `"${order.customerName || ''}"`,
-          order.deliveryDate,
-          order.orderDate,
-          fType,
-          order.status,
-          order.amount
-        ].join(',');
-      })
-    ].join('\n');
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const response = await getOrders(buildFilterParams(1, 10000));
+      const exportRows = response.success && response.data ? response.data : orders;
+      const headers = [
+        'Order ID',
+        'Customer',
+        'Delivery Date',
+        'Order Date',
+        'Fulfillment',
+        'Status',
+        'Payment Method',
+        'Payment Status',
+        'Amount',
+      ];
+      const csvContent = [
+        headers.join(','),
+        ...exportRows.map(order => {
+          const f = getOrderFulfillment(order);
+          const fType = f.isMixed ? 'Mixed' : f.isPureQc ? 'Quick Commerce' : 'Ecommerce';
+          return [
+            order.orderId,
+            `"${(order.customerName || '').replace(/"/g, '""')}"`,
+            order.deliveryDate,
+            order.orderDate,
+            fType,
+            order.status,
+            order.paymentMethod || 'COD',
+            order.paymentStatus || 'Pending',
+            order.amount,
+          ].join(',');
+        }),
+      ].join('\n');
 
-    // Create blob and download
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `orders_${new Date().toISOString().split('T')[0]}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      // Create blob and download
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.setAttribute('href', url);
+      link.setAttribute('download', `orders_${new Date().toISOString().split('T')[0]}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setExporting(false);
+    }
   };
 
-  // Pagination (client-side for now, can be moved to backend later)
-  const entriesPerPageNum = parseInt(entriesPerPage);
-  const totalPages = Math.ceil(orders.length / entriesPerPageNum);
+  // Server-side pagination backed by response.pagination
+  const entriesPerPageNum = parseInt(entriesPerPage, 10) || 10;
+  const totalEntries = paginationTotal;
+  const totalPages = paginationPages;
   const startIndex = (currentPage - 1) * entriesPerPageNum;
-  const endIndex = startIndex + entriesPerPageNum;
-  const paginatedOrders = orders.slice(startIndex, endIndex);
+  const paginatedOrders = orders;
 
   const handlePreviousPage = () => {
     setCurrentPage(prev => Math.max(1, prev - 1));
@@ -196,19 +240,54 @@ export default function SellerOrders() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'Pending':
+      case 'Received':
         return 'bg-yellow-100 text-yellow-800';
       case 'Accepted':
         return 'bg-blue-100 text-blue-800';
+      case 'Processed':
+        return 'bg-indigo-100 text-indigo-800';
+      case 'Shipped':
       case 'On the way':
+      case 'Out for Delivery':
         return 'bg-purple-100 text-purple-800';
       case 'Delivered':
         return 'bg-green-100 text-green-800';
       case 'Cancelled':
+      case 'Rejected':
         return 'bg-red-100 text-red-800';
+      case 'Returned':
+        return 'bg-amber-100 text-amber-800';
       default:
         return 'bg-neutral-100 text-neutral-800';
     }
   };
+
+  const getPaymentStatusColor = (pStatus?: string) => {
+    switch (pStatus) {
+      case 'Paid':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'Failed':
+        return 'bg-red-50 text-red-700 border-red-200';
+      case 'Refunded':
+        return 'bg-purple-50 text-purple-700 border-purple-200';
+      default:
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+    }
+  };
+
+  const quickStatusTabs = [
+    'All Status',
+    'Received',
+    'Accepted',
+    'Processed',
+    'Shipped',
+    'On the way',
+    'Out for Delivery',
+    'Delivered',
+    'Cancelled',
+    'Rejected',
+    'Returned',
+  ];
 
   return (
     <div className="space-y-4 sm:space-y-6 -mx-3 sm:-mx-4 md:-mx-6 -mt-3 sm:-mt-4 md:-mt-6">
@@ -241,7 +320,35 @@ export default function SellerOrders() {
       </div>
 
       {/* Main Content */}
-      <div className="px-3 sm:px-4 md:px-6">
+      <div className="px-3 sm:px-4 md:px-6 space-y-4">
+        {/* KPI Summary Cards */}
+        {stats && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white rounded-lg border border-neutral-200 p-3.5 shadow-2xs">
+              <div className="text-xs font-medium text-neutral-500">Total Orders</div>
+              <div className="mt-1 text-xl font-bold text-neutral-900">{stats.totalCount}</div>
+              <div className="mt-0.5 text-[11px] text-neutral-500">Across selected channel</div>
+            </div>
+            <div className="bg-white rounded-lg border border-amber-200 p-3.5 shadow-2xs">
+              <div className="text-xs font-medium text-amber-700">Needs Action</div>
+              <div className="mt-1 text-xl font-bold text-amber-900">{stats.pendingCount}</div>
+              <div className="mt-0.5 text-[11px] text-amber-600">Received / Pending</div>
+            </div>
+            <div className="bg-white rounded-lg border border-blue-200 p-3.5 shadow-2xs">
+              <div className="text-xs font-medium text-blue-700">In Progress</div>
+              <div className="mt-1 text-xl font-bold text-blue-900">{stats.activeCount}</div>
+              <div className="mt-0.5 text-[11px] text-blue-600">Accepted, Shipped &amp; Out for Delivery</div>
+            </div>
+            <div className="bg-white rounded-lg border border-emerald-200 p-3.5 shadow-2xs">
+              <div className="text-xs font-medium text-emerald-700">Delivered &amp; Revenue</div>
+              <div className="mt-1 text-xl font-bold text-emerald-900">
+                ₹{Number(stats.totalRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="mt-0.5 text-[11px] text-emerald-700">{stats.deliveredCount} delivered</div>
+            </div>
+          </div>
+        )}
+
         {/* White Card Container */}
         <div className="bg-white rounded-lg shadow-sm border border-neutral-200 overflow-hidden">
           {/* Green Banner */}
@@ -314,12 +421,49 @@ export default function SellerOrders() {
                   }}
                   className="w-full sm:w-auto px-3 py-2 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                 >
-                  <option>All Status</option>
-                  <option>Pending</option>
-                  <option>Accepted</option>
-                  <option>On the way</option>
-                  <option>Delivered</option>
-                  <option>Cancelled</option>
+                  {quickStatusTabs.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter by Payment Status */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                <label className="text-xs sm:text-sm font-medium text-neutral-700 whitespace-nowrap">
+                  Payment
+                </label>
+                <select
+                  value={paymentStatus}
+                  onChange={(e) => {
+                    setPaymentStatus(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full sm:w-auto px-3 py-2 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                >
+                  <option value="All">All Payment Status</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Failed">Failed</option>
+                  <option value="Refunded">Refunded</option>
+                </select>
+              </div>
+
+              {/* Filter by Payment Method */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                <label className="text-xs sm:text-sm font-medium text-neutral-700 whitespace-nowrap">
+                  Method
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full sm:w-auto px-3 py-2 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                >
+                  <option value="All">All Methods</option>
+                  <option value="COD">COD</option>
+                  <option value="Online">Online</option>
                 </select>
               </div>
 
@@ -361,7 +505,8 @@ export default function SellerOrders() {
               <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
                 <button
                   onClick={handleExport}
-                  className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-medium transition-colors w-full sm:w-auto"
+                  disabled={exporting}
+                  className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-medium transition-colors w-full sm:w-auto"
                 >
                   <svg
                     width="16"
@@ -379,7 +524,7 @@ export default function SellerOrders() {
                       strokeLinejoin="round"
                     />
                   </svg>
-                  <span className="hidden sm:inline">Export</span>
+                  <span className="hidden sm:inline">{exporting ? 'Exporting...' : 'Export CSV'}</span>
                   <svg
                     width="12"
                     height="12"
@@ -398,6 +543,30 @@ export default function SellerOrders() {
                   </svg>
                 </button>
               </div>
+            </div>
+
+            {/* Quick Status Tabs */}
+            <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-neutral-100">
+              {quickStatusTabs.map((tab) => {
+                const active = status === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => {
+                      setStatus(tab);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? 'bg-green-600 text-white border-green-600'
+                        : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -588,6 +757,18 @@ export default function SellerOrders() {
                   ) : (
                     paginatedOrders.map((order) => {
                       const fulfillment = getOrderFulfillment(order);
+                      const courierGroup = (order.fulfillmentGroups || []).find(
+                        (g: any) => g.fulfillmentType === 'COURIER_SHIPPING' || g.fulfillmentType === 'THIRD_PARTY_API'
+                      );
+                      const awb = courierGroup?.shippingDetails?.awbNumber || (order.trackingNumber && !order.trackingNumber.startsWith('SR-PENDING-') ? order.trackingNumber : '');
+                      const trackingUrl = courierGroup?.shippingDetails?.trackingUrl || (awb && !String(awb).startsWith('SR-PENDING-') ? `https://shiprocket.co/tracking/${awb}` : '');
+                      const carrierStatus = courierGroup?.thirdPartyOrderDetails?.status;
+                      const hasTrackableRider = Boolean(
+                        (fulfillment.isPureQc || fulfillment.isMixed) &&
+                        order.deliveryBoyName &&
+                        order.deliveryBoyName !== 'Self Assign' &&
+                        !['Delivered', 'Cancelled', 'Rejected', 'Returned'].includes(order.status)
+                      );
                       return (
                         <tr key={order.id} className="hover:bg-neutral-50 transition-colors">
                           <td className="px-3 sm:px-4 md:px-6 py-3 text-xs sm:text-sm text-neutral-900 font-medium">
@@ -641,6 +822,19 @@ export default function SellerOrders() {
                                 </span>
                               </div>
                             )}
+                            {awb && !String(awb).startsWith('SR-PENDING-') && (
+                              <a
+                                href={trackingUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-block font-mono text-[11px] text-blue-700 hover:underline"
+                              >
+                                AWB: {awb}
+                              </a>
+                            )}
+                            {carrierStatus && (
+                              <div className="text-[10px] text-neutral-500">Courier: {carrierStatus}</div>
+                            )}
                           </td>
                           <td className="px-3 sm:px-4 md:px-6 py-3">
                             {fulfillment.isMixed && (fulfillment.qcStatus || fulfillment.ecomStatus) ? (
@@ -671,15 +865,32 @@ export default function SellerOrders() {
                             ₹{order.amount.toFixed(2)}
                           </td>
                           <td className="px-3 sm:px-4 md:px-6 py-3 text-xs sm:text-sm text-neutral-600 capitalize">
-                            {order.paymentMethod || 'COD'}
+                            <div className="font-medium text-neutral-800">{order.paymentMethod || 'COD'}</div>
+                            {order.paymentStatus && (
+                              <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold ${getPaymentStatusColor(order.paymentStatus)}`}>
+                                {order.paymentStatus}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 sm:px-4 md:px-6 py-3">
-                            <button
-                              onClick={() => navigate(`/seller/orders/${order.id}`)}
-                              className="text-green-600 hover:text-green-700 text-xs sm:text-sm font-medium transition-colors"
-                            >
-                              View
-                            </button>
+                            <div className="flex items-center gap-2">
+                              {hasTrackableRider && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTrackingOrderId(order.id)}
+                                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                                  title="Track rider live"
+                                >
+                                  🛵 Track
+                                </button>
+                              )}
+                              <button
+                                onClick={() => navigate(`/seller/orders/${order.id}`)}
+                                className="text-green-600 hover:text-green-700 text-xs sm:text-sm font-medium transition-colors"
+                              >
+                                View
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -693,7 +904,7 @@ export default function SellerOrders() {
           {/* Pagination */}
           <div className="px-3 sm:px-4 md:px-6 py-3 sm:py-4 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
             <div className="text-xs sm:text-sm text-neutral-700">
-              Showing {orders.length === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, orders.length)} of {orders.length} entries
+              Showing {totalEntries === 0 ? 0 : startIndex + 1} to {startIndex + orders.length} of {totalEntries} entries
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -760,6 +971,9 @@ export default function SellerOrders() {
           </Link>
         </p>
       </footer>
+      {trackingOrderId && (
+        <SellerRiderTrackingModal orderId={trackingOrderId} onClose={() => setTrackingOrderId(null)} />
+      )}
     </div>
   );
 }

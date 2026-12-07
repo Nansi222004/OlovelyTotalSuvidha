@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useToast } from '../../../context/ToastContext';
 import {
@@ -189,14 +190,14 @@ export default function SellerWallet() {
                 const allItems = [
                   ...transactions.map((t: any) => ({ ...t, source: 'transaction' })),
                   ...(commissions.commissions || [])
-                    .filter((c: any) => c.status === 'Pending')
+                    .filter((c: any) => c.status === 'Pending' || c.status === 'OnHold')
                     .map((c: any) => ({
                       _id: c.id || c._id,
-                      description: `Order #${c.orderId?.substring(0, 8) || 'Unknown'} (Pending)`,
+                      description: `Order #${c.orderNumber || c.orderId?.substring(0, 8) || 'Unknown'} (${c.status === 'OnHold' ? 'Locked' : 'Pending'})`,
                       amount: c.orderAmount - c.amount, // Calculate Net Earning: Order Amount - Commission Fee
                       type: 'Credit',
                       createdAt: c.createdAt,
-                      status: 'Pending',
+                      status: c.status,
                       source: 'commission'
                     }))
                 ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -210,9 +211,13 @@ export default function SellerWallet() {
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-gray-900">{item.description}</p>
-                        {item.status === 'Pending' && (
-                          <span className="bg-orange-100 text-orange-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                            Pending
+                        {(item.status === 'Pending' || item.status === 'OnHold') && (
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            item.status === 'OnHold'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-orange-100 text-orange-700'
+                          }`}>
+                            {item.status === 'OnHold' ? 'Locked' : 'Pending'}
                           </span>
                         )}
                         {item.status === 'Completed' && (
@@ -362,6 +367,29 @@ export default function SellerWallet() {
                 </select>
               </div>
 
+              {paymentMethod === 'Bank Transfer' && (
+                sellerProfile?.accountNumber && sellerProfile?.ifsc ? (
+                  <div className="mb-6 p-3.5 bg-blue-50 border border-blue-100 rounded-xl text-sm">
+                    <p className="text-xs text-blue-700 font-semibold uppercase tracking-wider mb-1">Withdrawal will be sent to:</p>
+                    <p className="font-semibold text-blue-950">{sellerProfile.bankName || 'Bank Account'}</p>
+                    <p className="font-mono text-xs text-blue-900">
+                      A/C: ••••{String(sellerProfile.accountNumber).slice(-4)} · IFSC: {sellerProfile.ifsc}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mb-6 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                    <p className="font-bold text-amber-900 mb-1">Bank Details Missing</p>
+                    <p className="text-xs text-amber-800 mb-2">Please add your Bank Account Number &amp; IFSC in Account Settings before requesting a Bank Transfer withdrawal.</p>
+                    <Link
+                      to="/seller/account-settings"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      Go to Account Settings &rarr;
+                    </Link>
+                  </div>
+                )
+              )}
+
               {paymentMethod === 'UPI' && (
                 sellerProfile?.upiId ? (
                   <div className="mb-6 p-3.5 bg-blue-50 border border-blue-100 rounded-xl text-sm">
@@ -372,12 +400,12 @@ export default function SellerWallet() {
                   <div className="mb-6 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm">
                     <p className="font-bold text-amber-900 mb-1">UPI ID Missing</p>
                     <p className="text-xs text-amber-800 mb-2">Please add your UPI ID in Account Settings before requesting a UPI withdrawal.</p>
-                    <a
-                      href="/seller/account-settings"
+                    <Link
+                      to="/seller/account-settings"
                       className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline"
                     >
                       Go to Account Settings &rarr;
-                    </a>
+                    </Link>
                   </div>
                 )
               )}
@@ -395,7 +423,11 @@ export default function SellerWallet() {
                 <button
                   onClick={handleWithdrawRequest}
                   className="flex-1 bg-blue-600 text-white rounded-lg py-2.5 font-semibold hover:bg-blue-700 transition disabled:opacity-50"
-                  disabled={isSubmitting || (paymentMethod === 'UPI' && !sellerProfile?.upiId)}
+                  disabled={
+                    isSubmitting ||
+                    (paymentMethod === 'UPI' && !sellerProfile?.upiId) ||
+                    (paymentMethod === 'Bank Transfer' && (!sellerProfile?.accountNumber || !sellerProfile?.ifsc))
+                  }
                 >
                   {isSubmitting ? 'Submitting...' : 'Submit Request'}
                 </button>

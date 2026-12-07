@@ -2,6 +2,7 @@ import React from 'react';
 import type { OrderDetail, OrderItem } from '../../../services/api/orderService';
 import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { BarcodeGraphic } from '../../admin/components/BarcodeLabel';
+import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
 
 export interface ThermalInvoice4x6Props {
   orderDetail: OrderDetail;
@@ -11,6 +12,7 @@ export interface ThermalInvoice4x6Props {
 
 export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice4x6Props>(
   ({ orderDetail, channel, className = '' }, ref) => {
+    const showSellerDetails = useShowSellerDetails();
     const formatDate = (dateString?: string) => {
       if (!dateString) return 'N/A';
       const date = new Date(dateString);
@@ -52,10 +54,13 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       ? items[0].soldBy
       : defaultStoreName;
     const seller = orderDetail.sellerDetails;
-    const billingEntityName = seller?.storeName || items[0]?.billingEntityName || sellerStoreName;
-    const billingEntityGstin = seller?.gstin || items[0]?.billingEntityGstin;
-    const sellerAddress = seller?.address || '';
-    const sellerPhone = seller?.phone || '';
+    const hideVendorDetails = !showSellerDetails && !isPlatformOwner;
+    const billingEntityName = hideVendorDetails
+      ? 'Olovely Total Suvidha'
+      : (seller?.storeName || items[0]?.billingEntityName || sellerStoreName);
+    const billingEntityGstin = hideVendorDetails ? undefined : (seller?.gstin || items[0]?.billingEntityGstin);
+    const sellerAddress = hideVendorDetails ? '' : (seller?.address || '');
+    const sellerPhone = hideVendorDetails ? '' : (seller?.phone || '');
 
     // Subtotal and tax calculations
     const itemsSubtotal = items.reduce(

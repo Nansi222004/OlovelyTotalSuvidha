@@ -94,9 +94,10 @@ export default function Checkout() {
     quickCommerce: "Instant",
     ecommerce: "Courier",
   });
+  const [addressUnavailableItems, setAddressUnavailableItems] = useState<any[]>([]);
   const hasSkippedInitialCartRefreshRef = useRef(false);
 
-  // Refresh cart delivery fee when selected address changes
+  // Refresh cart delivery fee & pincode serviceability when selected address changes
   useEffect(() => {
     if (selectedAddress?.latitude && selectedAddress?.longitude) {
       if (!hasSkippedInitialCartRefreshRef.current) {
@@ -108,7 +109,11 @@ export default function Checkout() {
         selectedAddress.latitude,
         selectedAddress.longitude,
         "Instant",
-        { preserveItems: true },
+        {
+          preserveItems: true,
+          pincode: selectedAddress.pincode,
+          onUnavailableItems: (items) => setAddressUnavailableItems(items || []),
+        },
       );
     }
   }, [selectedAddress, refreshCart]);
@@ -651,12 +656,24 @@ export default function Checkout() {
     return sum + mrp * (item.quantity || 0);
   }, 0);
 
+  const isQcFreeDelivery =
+    qcItems.length === 0 ||
+    Boolean(cart.firstOrderFreeShippingApplied) ||
+    (cart.qcDeliveryFee !== undefined ? Number(cart.qcDeliveryFee) === 0 : isEligibleForFreeDelivery);
+  const isEcomFreeShipping =
+    ecomItems.length === 0 ||
+    Boolean(cart.firstOrderFreeShippingApplied) ||
+    (cart.ecomShippingFee !== undefined ? Number(cart.ecomShippingFee) === 0 : isEligibleForFreeDelivery);
+
   const discountedTotal = displayCart.total;
   const savedAmount = itemsTotal - discountedTotal;
   const handlingCharge = cart.platformFee ?? appConfig.platformFee;
-  const deliveryCharge = (isEligibleForFreeDelivery || cart.firstOrderFreeShippingApplied)
+  const deliveryCharge = cart.firstOrderFreeShippingApplied
     ? 0
-    : (cart.estimatedDeliveryFee !== undefined ? cart.estimatedDeliveryFee : appConfig.deliveryFee);
+    : cart.estimatedDeliveryFee !== undefined
+      ? Number(cart.estimatedDeliveryFee)
+      : (isQcFreeDelivery ? 0 : appConfig.deliveryFee) +
+        (isEcomFreeShipping ? 0 : Number(cart.ecomShippingFee ?? 40));
 
   // Recalculate or use validated discount
   // If we have a selected coupon, we should re-validate if cart total changes,
@@ -3050,7 +3067,7 @@ export default function Checkout() {
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                {isEligibleForFreeDelivery ? (
+                {isQcFreeDelivery ? (
                   <span className="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full">
                     FREE
                   </span>
@@ -3062,6 +3079,15 @@ export default function Checkout() {
                 <span className="text-[9px] text-emerald-700 font-medium">Instant Fulfillment</span>
               </div>
             </div>
+          </div>
+        )}
+
+        {addressUnavailableItems.length > 0 && (
+          <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs">
+            <p className="font-bold">Some items cannot be delivered to this address:</p>
+            <p className="mt-0.5 text-red-800">
+              {addressUnavailableItems.map((u: any) => u.productName || u.name || 'Item').join(', ')}
+            </p>
           </div>
         )}
 
@@ -3091,7 +3117,7 @@ export default function Checkout() {
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                {isEligibleForFreeDelivery ? (
+                {isEcomFreeShipping ? (
                   <span className="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full">
                     FREE
                   </span>
@@ -3141,7 +3167,7 @@ export default function Checkout() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                  {isEligibleForFreeDelivery ? (
+                  {isQcFreeDelivery ? (
                     <span className="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full">
                       FREE
                     </span>
@@ -3180,7 +3206,7 @@ export default function Checkout() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                  {isEligibleForFreeDelivery ? (
+                  {isEcomFreeShipping ? (
                     <span className="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full">
                       FREE
                     </span>

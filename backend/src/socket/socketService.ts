@@ -1,5 +1,6 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
+import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { handleOrderAcceptance, handleOrderRejection } from '../services/orderNotificationService';
 import Order from '../models/Order';
@@ -43,8 +44,10 @@ export const initializeSocket = (httpServer: HttpServer) => {
                 // Allow requests with no origin (like mobile apps or server-to-server)
                 if (!origin) return callback(null, true);
 
-                // Always allow any localhost / loopback port
+                // Always allow any localhost / loopback port and Capacitor/Ionic native webviews
                 if (
+                    origin === 'capacitor://localhost' ||
+                    origin === 'ionic://localhost' ||
                     origin.startsWith('http://localhost:') ||
                     origin.startsWith('http://127.0.0.1:') ||
                     origin.startsWith('https://localhost:') ||
@@ -217,10 +220,38 @@ export const initializeSocket = (httpServer: HttpServer) => {
             socket.leave(`order-${orderId}`);
         });
 
-        // Delivery partner joins their active deliveries room
+        // Delivery / authorized users subscribe to order-status room updates
+        socket.on('join-order-room', async (orderId: string) => {
+            const user = (socket as any).user;
+            if (!user || !orderId || !mongoose.Types.ObjectId.isValid(String(orderId))) {
+                return;
+            }
+            try {
+                const order = await Order.findById(orderId).select('customer deliveryBoy acceptedSellerIds status').lean();
+                if (!order) return;
+                const userIdStr = String(user.userId);
+                const isAllowed =
+                    user.userType === 'Admin' ||
+                    user.role === 'admin' ||
+                    order.customer?.toString() === userIdStr ||
+                    order.deliveryBoy?.toString() === userIdStr ||
+                    // Unassigned riders are NOT admitted: this room later carries the customer's delivery OTP
+                    order.acceptedSellerIds?.some((sId: any) => sId.toString() === userIdStr);
+                if (!isAllowed) return;
+                socket.join(`order-${orderId}`);
+            } catch (err) {
+                console.error(`Error in join-order-room for order ${orderId}:`, err);
+            }
+        });
+
+        // Delivery partner joins their active deliveries room (strictly scoped to own JWT userId)
         socket.on('join-delivery-room', (deliveryPartnerId: string) => {
-            console.log(`🛵 Delivery partner joined: ${deliveryPartnerId}`);
-            socket.join(`delivery-${deliveryPartnerId}`);
+            const user = (socket as any).user;
+            const targetId = String(deliveryPartnerId || '').trim();
+            if (!user || user.userType !== 'Delivery' || String(user.userId) !== targetId) {
+                return;
+            }
+            socket.join(`delivery-${targetId}`);
         });
 
         // Admin joins their notification room
@@ -245,10 +276,17 @@ export const initializeSocket = (httpServer: HttpServer) => {
             });
         });
 
-        // Seller joins their notification room
+        // Seller joins their notification room (strictly scoped to own JWT userId)
         socket.on('join-seller-room', (sellerId: string) => {
-            const normalizedSellerId = String(sellerId).trim();
-            console.log(`🏪 Seller ${normalizedSellerId} joined notifications room`);
+            const user = (socket as any).user;
+            const normalizedSellerId = String(sellerId || '').trim();
+            if (!user || user.userType !== 'Seller' || String(user.userId) !== normalizedSellerId) {
+                socket.emit('joined-seller-room', {
+                    success: false,
+                    message: 'Unauthorized',
+                });
+                return;
+            }
             socket.join(`seller-${normalizedSellerId}`);
 
             socket.emit('joined-seller-room', {
@@ -258,20 +296,21 @@ export const initializeSocket = (httpServer: HttpServer) => {
             });
         });
 
-        // Delivery boy joins notification room
+        // Delivery boy joins notification room (strictly scoped to own JWT userId)
         socket.on('join-delivery-notifications', (deliveryBoyId: string) => {
-            const normalizedDeliveryBoyId = String(deliveryBoyId).trim();
-            console.log(`🔌 [SOCKET JOIN] Request: 'join-delivery-notifications'`);
-            console.log(`   - Raw ID:`, deliveryBoyId, `OfType:`, typeof deliveryBoyId);
-            console.log(`   - Normalized ID: ${normalizedDeliveryBoyId}`);
-            console.log(`   - Room: delivery-${normalizedDeliveryBoyId}`);
+            const user = (socket as any).user;
+            const normalizedDeliveryBoyId = String(deliveryBoyId || '').trim();
+            if (!user || user.userType !== 'Delivery' || String(user.userId) !== normalizedDeliveryBoyId) {
+                socket.emit('joined-notifications-room', {
+                    success: false,
+                    message: 'Unauthorized',
+                });
+                return;
+            }
 
             socket.join('delivery-notifications');
             socket.join(`delivery-${normalizedDeliveryBoyId}`);
 
-            console.log(`✅ [SOCKET JOIN] Delivery boy ${normalizedDeliveryBoyId} joined delivery-notifications`);
-
-            // Send confirmation that they joined successfully
             socket.emit('joined-notifications-room', {
                 success: true,
                 message: 'Successfully joined delivery notifications room',
@@ -279,11 +318,16 @@ export const initializeSocket = (httpServer: HttpServer) => {
             });
         });
 
-        // Handle order acceptance
+        // Handle order acceptance (verified against authenticated Delivery userId)
         socket.on('accept-order', async (data: { orderId: string; deliveryBoyId: string }) => {
+            const user = (socket as any).user;
+            const targetId = String(data?.deliveryBoyId || '').trim();
+            if (!user || user.userType !== 'Delivery' || String(user.userId) !== targetId) {
+                socket.emit('accept-order-response', { success: false, message: 'Unauthorized' });
+                return;
+            }
             try {
-                console.log(`✅ Delivery boy ${data.deliveryBoyId} accepting order ${data.orderId}`);
-                const result = await handleOrderAcceptance(io, data.orderId, String(data.deliveryBoyId).trim());
+                const result = await handleOrderAcceptance(io, data.orderId, targetId);
                 socket.emit('accept-order-response', result);
             } catch (error) {
                 console.error('❌ Error in accept-order handler:', error);
@@ -291,11 +335,16 @@ export const initializeSocket = (httpServer: HttpServer) => {
             }
         });
 
-        // Handle order rejection
+        // Handle order rejection (verified against authenticated Delivery userId)
         socket.on('reject-order', async (data: { orderId: string; deliveryBoyId: string }) => {
+            const user = (socket as any).user;
+            const targetId = String(data?.deliveryBoyId || '').trim();
+            if (!user || user.userType !== 'Delivery' || String(user.userId) !== targetId) {
+                socket.emit('reject-order-response', { success: false, message: 'Unauthorized', allRejected: false });
+                return;
+            }
             try {
-                console.log(`❌ Delivery boy ${data.deliveryBoyId} rejecting order ${data.orderId}`);
-                const result = await handleOrderRejection(io, data.orderId, String(data.deliveryBoyId).trim());
+                const result = await handleOrderRejection(io, data.orderId, targetId);
                 socket.emit('reject-order-response', result);
             } catch (error) {
                 console.error('❌ Error in reject-order handler:', error);

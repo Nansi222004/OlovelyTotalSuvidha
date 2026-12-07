@@ -463,21 +463,14 @@ const SellerAccountSettings = () => {
 
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                                     <InputGroup label="Full Name" name="sellerName" value={sellerData.sellerName} onChange={handleInputChange} disabled={!isEditing} autoComplete="name" />
-                                                    <InputGroup label="Email Address" name="email" value={sellerData.email} onChange={handleInputChange} disabled={!isEditing} type="email" autoComplete="email" />
-                                                    <InputGroup label="Mobile Number" name="mobile" value={sellerData.mobile} onChange={handleInputChange} disabled={!isEditing} type="tel" autoComplete="tel" />
+                                                    <InputGroup label="Email Address (Verified)" name="email" value={sellerData.email} onChange={handleInputChange} disabled={true} type="email" autoComplete="email" />
+                                                    <InputGroup label="Mobile Number (OTP Login)" name="mobile" value={sellerData.mobile} onChange={handleInputChange} disabled={true} type="tel" autoComplete="tel" />
 
                                                     <div className="space-y-1.5">
-                                                        <label className="text-sm font-semibold text-gray-700 ml-1">Password</label>
-                                                        <div className="relative">
-                                                            <input
-                                                                type="password"
-                                                                autoComplete="new-password"
-                                                                placeholder="••••••••"
-                                                                disabled={!isEditing}
-                                                                className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none disabled:bg-gray-50/50 disabled:text-gray-500 transition-all placeholder:text-gray-300"
-                                                            />
+                                                        <label className="text-sm font-semibold text-gray-700 ml-1">Authentication</label>
+                                                        <div className="px-4 py-2.5 rounded-lg border border-teal-200 bg-teal-50/70 text-teal-800 text-sm font-medium">
+                                                            Mobile OTP Login Active (contact Admin to change registered email/mobile)
                                                         </div>
-                                                        {isEditing && <p className="text-xs text-gray-400 ml-1">Leave blank to keep current password</p>}
                                                     </div>
                                                 </div>
                                             </div>

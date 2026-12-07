@@ -167,7 +167,7 @@ export const getDashboardStats = asyncHandler(
     })
       .populate("items")
       .select(
-        "orderNumber customerName deliveryAddress status total grandTotal subtotal shipping items fulfillmentGroups orderType deliveryBoy estimatedDeliveryDate createdAt updatedAt",
+        "orderNumber customerName deliveryAddress status paymentMethod paymentStatus codAmountPending walletAmountUsed total grandTotal subtotal shipping items fulfillmentGroups orderType deliveryBoy estimatedDeliveryDate createdAt updatedAt",
       )
       .sort({ createdAt: -1 });
 
@@ -199,6 +199,8 @@ export const getDashboardStats = asyncHandler(
         orderId: order.orderNumber,
         customerName: order.customerName,
         status: qcCtx.displayStatus || order.status,
+        paymentMethod: order.paymentMethod,
+        codAmountToCollect: qcCtx.assignedQcCodAmount,
         address: order.deliveryAddress ? `${order.deliveryAddress.address}, ${order.deliveryAddress.city}` : "N/A",
         totalAmount: displayTotal,
         estimatedDeliveryTime: order.estimatedDeliveryDate

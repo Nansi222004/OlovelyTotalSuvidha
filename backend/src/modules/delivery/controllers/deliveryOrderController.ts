@@ -786,7 +786,14 @@ export const sendDeliveryOtp = asyncHandler(
     // Distance Security Check (>500m restriction)
     const testModeActive = process.env.NODE_ENV !== "production" && process.env.DELIVERY_TEST_MODE === "true";
     if (!testModeActive) {
-      if (latitude !== undefined && longitude !== undefined && order.deliveryAddress?.latitude && order.deliveryAddress?.longitude) {
+      if (order.deliveryAddress?.latitude && order.deliveryAddress?.longitude) {
+        if (latitude === undefined || longitude === undefined) {
+          return res.status(400).json({
+            success: false,
+            code: "LOCATION_REQUIRED",
+            message: "Current GPS location (latitude and longitude) is required to send delivery OTP.",
+          });
+        }
         const latNum = Number(latitude);
         const lngNum = Number(longitude);
         if (isNaN(latNum) || isNaN(lngNum) || latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) {

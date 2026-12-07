@@ -4,6 +4,7 @@ export interface SalesReportParams {
     fromDate?: string;
     toDate?: string;
     search?: string;
+    channel?: 'QUICK_COMMERCE' | 'ECOMMERCE';
     page?: number;
     limit?: number;
     sortBy?: string;

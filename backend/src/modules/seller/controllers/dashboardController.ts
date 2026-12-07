@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import Order from "../../../models/Order";
 import Product from "../../../models/Product";
+import { applySellerItemChannelFilter } from "../../../utils/sellerChannelItemFilter";
 import Seller from "../../../models/Seller";
 import OrderItem from "../../../models/OrderItem";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -35,10 +36,8 @@ export const getDashboardStats = asyncHandler(
         const relevantProducts = await Product.find(productFilter).select("_id variations subcategory");
         const relevantProductIds = relevantProducts.map(p => p._id);
 
-        const itemFilter: any = { seller: sellerId };
-        if (activeChannel) {
-            itemFilter.product = { $in: relevantProductIds };
-        }
+        // Channel by the item's checkout snapshot, so orders for deleted/changed products still count
+        const itemFilter: any = await applySellerItemChannelFilter({ seller: sellerId }, sellerId, activeChannel);
 
         const sellerOrderItems = await OrderItem.find(itemFilter).select('order');
         const sellerOrderIds = [...new Set(sellerOrderItems.map(item => item.order.toString()))];
@@ -59,7 +58,7 @@ export const getDashboardStats = asyncHandler(
         ] = await Promise.all([
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: { $ne: "Pending" } }),
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Delivered" }),
-            Order.countDocuments({ _id: { $in: sellerOrderIds }, status: { $in: ["Received", "Accepted", "Processed", "Shipped", "Out for Delivery", "Out For Delivery"] } }),
+            Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Received" }),
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Cancelled" }),
             Product.countDocuments(productFilter),
             Promise.resolve(sellingCategoriesCount),

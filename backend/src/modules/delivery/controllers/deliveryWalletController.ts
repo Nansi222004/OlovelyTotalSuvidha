@@ -208,14 +208,33 @@ export const verifyAdminPayout = async (req: Request, res: Response) => {
     deliveryBoy.cashCollected = Math.max(0, (deliveryBoy.cashCollected || 0) - amount);
     await deliveryBoy.save({ session });
 
-    // Sync CashCollection status to Received
+    // Sync CashCollection status to Collected up to the settled amount (FIFO)
     try {
       const CashCollection = (await import("../../../models/CashCollection")).default;
-      await CashCollection.updateMany(
-        { deliveryBoy: deliveryBoyId, status: "Pending" },
-        { status: "Received", receivedAt: new Date() },
-        { session }
-      );
+      const pendingCollections = await CashCollection.find({
+        deliveryBoy: deliveryBoyId,
+        status: "Pending",
+      })
+        .sort({ createdAt: 1 })
+        .session(session);
+      let remainingToAllocate = Number(amount);
+      const settledIds: any[] = [];
+      for (const cc of pendingCollections) {
+        const ccAmount = Number(cc.amount || 0);
+        if (remainingToAllocate >= ccAmount - 0.01) {
+          settledIds.push(cc._id);
+          remainingToAllocate -= ccAmount;
+        } else {
+          break;
+        }
+      }
+      if (settledIds.length > 0) {
+        await CashCollection.updateMany(
+          { _id: { $in: settledIds } },
+          { status: "Collected", collectedAt: new Date() },
+          { session }
+        );
+      }
     } catch (ccErr) {
       console.error("Warning: Failed to update CashCollection status:", ccErr);
     }

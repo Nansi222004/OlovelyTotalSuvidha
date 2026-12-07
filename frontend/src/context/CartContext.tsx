@@ -54,7 +54,11 @@ interface CartContextType {
     latitude?: number,
     longitude?: number,
     deliveryOption?: string,
-    options?: { preserveItems?: boolean },
+    options?: {
+      preserveItems?: boolean;
+      pincode?: string;
+      onUnavailableItems?: (items: any[]) => void;
+    },
   ) => Promise<void>;
   lastAddEvent: AddToCartEvent | null;
   loading: boolean;
@@ -155,7 +159,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     lat?: number,
     lng?: number,
     deliveryOption?: string,
-    options?: { preserveItems?: boolean },
+    options?: {
+      preserveItems?: boolean;
+      pincode?: string;
+      onUnavailableItems?: (items: any[]) => void;
+    },
   ) => {
     if (!isAuthenticated || user?.userType !== 'Customer') {
       // If we cleared it above but had things in localStorage, we keep them for guests?
@@ -170,13 +178,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // Use provided coordinates or fallback to current location
       const queryLat = lat !== undefined ? lat : location?.latitude;
       const queryLng = lng !== undefined ? lng : location?.longitude;
+      const queryPincode = options?.pincode !== undefined ? options.pincode : location?.pincode;
 
       const response = await getCart({
         latitude: queryLat,
         longitude: queryLng,
-        pincode: location?.pincode,
+        pincode: queryPincode,
         deliveryOption: deliveryOption
       });
+      if (options?.onUnavailableItems) {
+        const unavailable = (response?.data as any)?.unavailableItems;
+        options.onUnavailableItems(Array.isArray(unavailable) ? unavailable : []);
+      }
       if (response && response.data && response.data.items) {
         const newItems = mapApiItemsToState(response.data.items);
         // Attach debug info to the new items array

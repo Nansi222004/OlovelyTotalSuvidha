@@ -489,12 +489,14 @@ export const getProducts = async (req: Request, res: Response) => {
       .populate("category", "name icon image")
       .populate("subcategory", "name")
       .populate("brand", "name")
-      .populate("seller", "storeName sellerName viewCustomerDetails")
+      .populate("seller", "storeName sellerName viewCustomerDetails isPlatform")
       .sort(sortOptions)
       .skip(skip)
       .limit(Number(limit));
 
     const total = await Product.countDocuments(query);
+    const listSettings: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const globalShowSellerDetails = listSettings?.features?.showSellerDetails !== false;
 
     const formattedProducts = products.map((p: any) => {
       const prodObj = p.toObject ? p.toObject() : { ...p };
@@ -507,7 +509,12 @@ export const getProducts = async (req: Request, res: Response) => {
             : false);
       prodObj.isAvailable = isAvailable;
 
-      if (prodObj.seller && typeof prodObj.seller === "object" && prodObj.seller.viewCustomerDetails === false) {
+      if (
+        prodObj.seller &&
+        typeof prodObj.seller === "object" &&
+        !prodObj.seller.isPlatform &&
+        (!globalShowSellerDetails || prodObj.seller.viewCustomerDetails === false)
+      ) {
         delete prodObj.seller.storeName;
         delete prodObj.seller.sellerName;
       }
@@ -755,10 +762,16 @@ export const getProductById = async (req: Request, res: Response) => {
     prodObj.productType = prodObj.productType || "QUICK_COMMERCE";
     if (prodObj.seller && typeof prodObj.seller === "object" && (prodObj.seller as any).viewCustomerDetails === false) {
       showSellerDetails = false;
+    }
+    if (!showSellerDetails && !isPlatformOwner && prodObj.seller && typeof prodObj.seller === "object") {
       delete (prodObj.seller as any).storeName;
       delete (prodObj.seller as any).sellerName;
       delete (prodObj.seller as any).city;
       delete (prodObj.seller as any).address;
+      delete (prodObj.seller as any).fssaiLicNo;
+    }
+    if (!showSellerDetails && !isPlatformOwner) {
+      delete (prodObj as any).fssaiLicNo;
     }
 
     return res.status(200).json({

@@ -13,7 +13,6 @@ import { LanguageProvider } from "./context/LanguageContext";
 
 import { LoadingProvider } from "./context/LoadingContext";
 import { AxiosLoadingInterceptor } from "./context/AxiosLoadingInterceptor";
-import IconLoader from "./components/loaders/IconLoader";
 import RouteLoaderTrigger from "./components/loaders/RouteLoaderTrigger";
 import FaviconManager from "./components/FaviconManager";
 import PageLoader from "./components/PageLoader";
@@ -261,6 +260,7 @@ const AdminSystemUser = lazyWithRetry(
   () => import("./modules/admin/pages/AdminSystemUser"), "AdminSystemUser"
 );
 const AdminUsers = lazyWithRetry(() => import("./modules/admin/pages/AdminUsers"), "AdminUsers");
+const AdminProductReviews = lazyWithRetry(() => import("./modules/admin/pages/AdminProductReviews"), "AdminProductReviews");
 const AdminFAQ = lazyWithRetry(() => import("./modules/admin/pages/AdminFAQ"), "AdminFAQ");
 const AdminSupportTickets = lazyWithRetry(
   () => import("./modules/admin/pages/AdminSupportTickets"),
@@ -429,7 +429,6 @@ function App() {
       <AuthProvider>
         <LoadingProvider>
           <AxiosLoadingInterceptor>
-            <IconLoader />
             <LanguageProvider>
               <AppSettingsProvider>
                 <ThemeProvider>
@@ -476,7 +475,7 @@ function App() {
                             path="/seller/login"
                             element={
                               <PublicRoute userType="Seller">
-                                <Suspense fallback={<IconLoader forceShow />}>
+                                <Suspense fallback={null}>
                                   <SellerLogin />
                                 </Suspense>
                               </PublicRoute>
@@ -486,7 +485,7 @@ function App() {
                             path="/seller/signup"
                             element={
                               <PublicRoute userType="Seller">
-                                <Suspense fallback={<IconLoader forceShow />}>
+                                <Suspense fallback={null}>
                                   <SellerSignUp />
                                 </Suspense>
                               </PublicRoute>
@@ -496,7 +495,7 @@ function App() {
                             path="/seller/under-review"
                             element={
                               <ProtectedRoute requiredUserType="Seller" allowUnapproved redirectTo="/seller/login">
-                                <Suspense fallback={<IconLoader forceShow />}>
+                                <Suspense fallback={null}>
                                   <SellerUnderReview />
                                 </Suspense>
                               </ProtectedRoute>
@@ -663,7 +662,7 @@ function App() {
                           <Route
                             path="/seller/privacy-policy"
                             element={
-                              <Suspense fallback={<IconLoader forceShow />}>
+                              <Suspense fallback={null}>
                                 <SellerPolicy />
                               </Suspense>
                             }
@@ -671,7 +670,7 @@ function App() {
                           <Route
                             path="/seller/policy"
                             element={
-                              <Suspense fallback={<IconLoader forceShow />}>
+                              <Suspense fallback={null}>
                                 <SellerPolicy />
                               </Suspense>
                             }
@@ -679,7 +678,7 @@ function App() {
                           <Route
                             path="/seller/support"
                             element={
-                              <Suspense fallback={<IconLoader forceShow />}>
+                              <Suspense fallback={null}>
                                 <Support />
                               </Suspense>
                             }
@@ -687,7 +686,7 @@ function App() {
                           <Route
                             path="/seller/faq"
                             element={
-                              <Suspense fallback={<IconLoader forceShow />}>
+                              <Suspense fallback={null}>
                                 <FAQ audience="seller" />
                               </Suspense>
                             }
@@ -700,7 +699,7 @@ function App() {
                               <ProtectedRoute
                                 requiredUserType="Seller"
                                 redirectTo="/seller/login">
-                                <Suspense fallback={<IconLoader forceShow />}>
+                                <Suspense fallback={null}>
                                   <SellerLayout>
                                     <Routes>
                                       <Route
@@ -932,6 +931,10 @@ function App() {
                                       <Route
                                         path="users"
                                         element={<AdminUsers />}
+                                      />
+                                      <Route
+                                        path="reviews"
+                                        element={<AdminProductReviews />}
                                       />
                                       <Route
                                         path="faq"

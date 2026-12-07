@@ -2,6 +2,7 @@ import React from 'react';
 import type { OrderDetail, OrderItem } from '../../../services/api/orderService';
 import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { useAppSettings } from '../../../context/AppSettingsContext';
+import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
 import olovelyLogo from '@assets/olovelylogo.jpeg';
 import { getSupportContact, joinContactParts } from '../../../utils/supportContact';
 
@@ -13,6 +14,7 @@ export interface SellerInvoiceProps {
 export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps>(
   ({ orderDetail, className = '' }, ref) => {
     const { settings: appSettings } = useAppSettings();
+    const showSellerDetails = useShowSellerDetails();
     const supportContact = getSupportContact(appSettings);
     const formatDate = (dateString?: string) => {
       if (!dateString) return 'N/A';
@@ -53,7 +55,7 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
 
     const isHybrid = qcItems.length > 0 && ecomItems.length > 0;
     const isPlatformOwner = (orderDetail.items || []).some(
-      (it) => it.ownerType === 'PLATFORM' || (!it.soldBy || it.soldBy === 'N/A')
+      (it) => it.ownerType === 'PLATFORM'
     );
     const defaultStoreName = isPlatformOwner
       ? 'Olovely Total Suvidha (Platform Central)'
@@ -182,24 +184,29 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
                   Hyperlocal Quick Commerce & E-Commerce Platform
                 </p>
                 <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                  Sold by: <span className="font-bold">{orderDetail.sellerDetails?.storeName || billingEntityName}</span>
+                  Sold by:{' '}
+                  <span className="font-bold">
+                    {!showSellerDetails && !isPlatformOwner
+                      ? 'Olovely Total Suvidha'
+                      : (orderDetail.sellerDetails?.storeName || billingEntityName)}
+                  </span>
                 </p>
-                {orderDetail.sellerDetails?.address && (
+                {(showSellerDetails || isPlatformOwner) && orderDetail.sellerDetails?.address && (
                   <p className="text-[11px] text-neutral-600 mt-0.5">{orderDetail.sellerDetails.address}</p>
                 )}
-                {(orderDetail.sellerDetails?.phone || orderDetail.sellerDetails?.email) && (
+                {(showSellerDetails || isPlatformOwner) && (orderDetail.sellerDetails?.phone || orderDetail.sellerDetails?.email) && (
                   <p className="text-[11px] text-neutral-600 mt-0.5">
                     {orderDetail.sellerDetails?.phone && <>Phone: {orderDetail.sellerDetails.phone}</>}
                     {orderDetail.sellerDetails?.phone && orderDetail.sellerDetails?.email && " · "}
                     {orderDetail.sellerDetails?.email && <>Email: {orderDetail.sellerDetails.email}</>}
                   </p>
                 )}
-                {(orderDetail.sellerDetails?.gstin || billingEntityGstin) && (
+                {(showSellerDetails || isPlatformOwner) && (orderDetail.sellerDetails?.gstin || billingEntityGstin) && (
                   <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
                     GSTIN: <span className="font-mono font-bold">{orderDetail.sellerDetails?.gstin || billingEntityGstin}</span>
                   </p>
                 )}
-                {orderDetail.sellerDetails?.fssaiLicNo && (
+                {(showSellerDetails || isPlatformOwner) && orderDetail.sellerDetails?.fssaiLicNo && (
                   <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
                     FSSAI Lic. No: <span className="font-mono font-bold">{orderDetail.sellerDetails.fssaiLicNo}</span>
                   </p>

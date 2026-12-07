@@ -1460,19 +1460,27 @@ export const getMyOrders = async (req: Request, res: Response) => {
       })
       .populate({
         path: "fulfillmentGroups.seller",
-        select: "storeName sellerName city",
+        select: "storeName sellerName city isPlatform",
       })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(Number(limit));
 
     const total = await Order.countDocuments(query);
+    const appSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const showSellerDetails = appSettingsDoc?.features?.showSellerDetails !== false;
 
     // Transform orders to match frontend Order type
     const transformedOrders = orders.map((order) => {
       const orderObj = order.toObject();
       const sanitizedGroups = (orderObj.fulfillmentGroups || []).map((fg: any) => {
         const { thirdPartyOrderDetails, ...safeGroup } = fg;
+        if (!showSellerDetails && safeGroup.seller && typeof safeGroup.seller === "object" && !safeGroup.seller.isPlatform) {
+          safeGroup.seller = {
+            _id: safeGroup.seller._id,
+            storeName: "Olovely Fulfillment",
+          };
+        }
         return safeGroup;
       });
 
@@ -1550,13 +1558,13 @@ export const getOrderById = async (req: Request, res: Response) => {
             path: "product",
             select: "productName mainImage pack manufacturer price productType packageDetails",
           },
-          { path: "seller", select: "storeName city phone fssaiLicNo" },
+          { path: "seller", select: "storeName city phone fssaiLicNo isPlatform" },
         ],
       })
       .populate("deliveryBoy", "name mobile phone profileImage vehicleNumber")
       .populate({
         path: "fulfillmentGroups.seller",
-        select: "storeName sellerName city phone address",
+        select: "storeName sellerName city phone address isPlatform",
       })
       .populate({
         path: "fulfillmentGroups.deliveryBoy",
@@ -1569,6 +1577,9 @@ export const getOrderById = async (req: Request, res: Response) => {
         message: "Order not found",
       });
     }
+
+    const appSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const showSellerDetails = appSettingsDoc?.features?.showSellerDetails !== false;
 
     // OTP belongs to the local-delivery fulfillment, not the mixed parent.
     const customer = await Customer.findById(userId).select("deliveryOtp");
@@ -1601,8 +1612,8 @@ export const getOrderById = async (req: Request, res: Response) => {
         const isReturnWindowActive = new Date() <= expiryDate;
 
         const activeReturn: any = returnMap.get(item._id.toString());
-
-        return {
+        const isVendorItem = item.ownerType !== "PLATFORM" && !item.seller?.isPlatform;
+        const safeItem = {
           ...item,
           productType,
           isReturnable,
@@ -1613,6 +1624,19 @@ export const getOrderById = async (req: Request, res: Response) => {
           activeReturnId: activeReturn ? activeReturn._id : null,
           activeReturnRejectionReason: activeReturn?.rejectionReason || null,
         };
+
+        if (!showSellerDetails && isVendorItem) {
+          if (safeItem.seller && typeof safeItem.seller === "object") {
+            safeItem.seller = {
+              _id: safeItem.seller._id,
+              storeName: "Olovely Fulfillment",
+            };
+          }
+          safeItem.billingEntityName = "Olovely Partner Store";
+          delete safeItem.billingEntityGstin;
+        }
+
+        return safeItem;
       })
     );
 
@@ -1624,6 +1648,12 @@ export const getOrderById = async (req: Request, res: Response) => {
 
     const sanitizedGroups = (orderObj.fulfillmentGroups || []).map((fg: any) => {
       const { thirdPartyOrderDetails, ...safeGroup } = fg;
+      if (!showSellerDetails && safeGroup.seller && typeof safeGroup.seller === "object" && !safeGroup.seller.isPlatform) {
+        safeGroup.seller = {
+          _id: safeGroup.seller._id,
+          storeName: "Olovely Fulfillment",
+        };
+      }
       return safeGroup;
     });
 

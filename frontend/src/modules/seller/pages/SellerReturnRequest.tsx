@@ -11,15 +11,19 @@ import {
   GetReturnRequestsParams,
 } from '../../../services/api/returnService';
 import { useToast } from '../../../context/ToastContext';
+import { useSellerChannel } from '../../../context/SellerChannelContext';
 
 export default function SellerReturnRequest() {
   const { showToast } = useToast();
+  const { activeChannel } = useSellerChannel();
   const [searchParams] = useSearchParams();
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalEntries, setTotalEntries] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
-  const [fromDate, setFromDate] = useState('12/06/2025');
-  const [toDate, setToDate] = useState('12/06/2025');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [typeFilter, setTypeFilter] = useState('All Types');
   const [searchTerm, setSearchTerm] = useState('');
@@ -51,10 +55,13 @@ export default function SellerReturnRequest() {
         limit: rowsPerPage,
         sortBy: sortColumn || 'returnDate',
         sortOrder: sortDirection,
-      };
+        ...(activeChannel ? { channel: activeChannel } : {}),
+      } as GetReturnRequestsParams;
 
-      if (fromDate && toDate && fromDate !== '12/06/2025') {
+      if (fromDate) {
         params.dateFrom = fromDate;
+      }
+      if (toDate) {
         params.dateTo = toDate;
       }
 
@@ -73,6 +80,14 @@ export default function SellerReturnRequest() {
       const response = await getReturnRequests(params);
       if (response.success && response.data) {
         setReturnRequests(response.data);
+        const pag = (response as any).pagination;
+        if (pag) {
+          setTotalPages(Math.max(1, pag.pages || 1));
+          setTotalEntries(pag.total ?? response.data.length);
+        } else {
+          setTotalPages(1);
+          setTotalEntries(response.data.length);
+        }
       } else {
         setError(response.message || 'Failed to fetch return requests');
       }
@@ -85,7 +100,7 @@ export default function SellerReturnRequest() {
 
   useEffect(() => {
     fetchReturnRequests();
-  }, [fromDate, toDate, statusFilter, typeFilter, searchTerm, currentPage, rowsPerPage, sortColumn, sortDirection]);
+  }, [fromDate, toDate, statusFilter, typeFilter, searchTerm, currentPage, rowsPerPage, sortColumn, sortDirection, activeChannel]);
 
   // Deep Link Handling: Auto-open detail if ?id= is in query string
   useEffect(() => {
@@ -124,11 +139,10 @@ export default function SellerReturnRequest() {
     }
   }, [searchParams]);
 
-  // Client-side pagination
-  const totalPages = Math.ceil(returnRequests.length / rowsPerPage);
+  // Server-side pagination backed by response.pagination (no double client slicing)
   const startIndex = (currentPage - 1) * rowsPerPage;
-  const endIndex = startIndex + rowsPerPage;
-  const displayedRequests = returnRequests.slice(startIndex, endIndex);
+  const endIndex = startIndex + returnRequests.length;
+  const displayedRequests = returnRequests;
 
   const handleSort = (column: string) => {
     if (sortColumn === column) {
@@ -302,35 +316,32 @@ export default function SellerReturnRequest() {
           <div className="p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-neutral-100">
             {/* Left Side: Date & Status Filters */}
             <div className="flex flex-col sm:flex-row gap-3 flex-1">
-              <div className="flex items-center gap-2">
-                <label className="text-sm text-neutral-600 whitespace-nowrap">From - To Date:</label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={fromDate && toDate ? `${fromDate} - ${toDate}` : ''}
-                    placeholder="Select date range"
-                    className="pl-10 pr-3 py-2 bg-white border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-green-500 focus:outline-none w-full sm:w-64"
-                    readOnly
-                  />
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
-                  >
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-sm text-neutral-600 whitespace-nowrap">From:</label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="px-2.5 py-2 bg-white border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-green-500 focus:outline-none"
+                />
+                <label className="text-sm text-neutral-600 whitespace-nowrap">To:</label>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => {
+                    setToDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="px-2.5 py-2 bg-white border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-green-500 focus:outline-none"
+                />
                 <button
-                  onClick={handleClearDates}
+                  onClick={() => {
+                    handleClearDates();
+                    setCurrentPage(1);
+                  }}
                   className="px-3 py-2 bg-neutral-700 hover:bg-neutral-800 text-white text-sm rounded transition-colors"
                 >
                   Clear
@@ -341,7 +352,10 @@ export default function SellerReturnRequest() {
                 <label className="text-sm text-neutral-600 whitespace-nowrap">Filter by Status:</label>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="px-3 py-2 bg-white border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-green-500 focus:outline-none cursor-pointer"
                 >
                   <option value="All Status">All Status</option>
@@ -367,7 +381,10 @@ export default function SellerReturnRequest() {
                 <label className="text-sm text-neutral-600 whitespace-nowrap">Type:</label>
                 <select
                   value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="px-3 py-2 bg-white border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-green-500 focus:outline-none cursor-pointer font-medium"
                 >
                   <option value="All Types">All Types</option>
@@ -440,7 +457,10 @@ export default function SellerReturnRequest() {
                   type="text"
                   className="pl-14 pr-3 py-1.5 bg-neutral-100 border-none rounded text-sm focus:ring-1 focus:ring-green-500 w-full sm:w-48"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
                 />
               </div>
             </div>
@@ -595,7 +615,7 @@ export default function SellerReturnRequest() {
           {/* Pagination Footer */}
           <div className="p-4 border-t border-neutral-100 flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="text-sm text-neutral-600">
-              Showing {returnRequests.length === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, returnRequests.length)} of {returnRequests.length} entries
+              Showing {totalEntries === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, totalEntries)} of {totalEntries} entries
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -680,7 +700,7 @@ export default function SellerReturnRequest() {
                         <span>❌</span> Return Request Rejected
                       </p>
                       <p className="text-xs text-red-700">
-                        Reason: {fullDetail?.reason || (selectedReturn as any).rejectionReason || 'Seller rejected this return request.'}
+                        Reason: {(fullDetail as any)?.rejectionReason || (selectedReturn as any).rejectionReason || 'Seller rejected this return request.'}
                       </p>
                     </div>
                   )}

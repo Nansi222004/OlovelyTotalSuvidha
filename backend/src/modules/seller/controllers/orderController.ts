@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Order from "../../../models/Order";
 import OrderItem from "../../../models/OrderItem";
 import Product from "../../../models/Product";
+import { applySellerItemChannelFilter } from "../../../utils/sellerChannelItemFilter";
 import Seller from "../../../models/Seller";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { resolveAuthorizedSellerChannel } from "../../../utils/sellerChannelHelper";
@@ -44,6 +45,8 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
     dateFrom,
     dateTo,
     status,
+    paymentStatus,
+    paymentMethod,
     search,
     channel,
     page = "1",
@@ -63,14 +66,8 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
 
   const { activeChannel } = resolution.data!;
 
-  const itemFilter: any = { seller: sellerId };
-  if (activeChannel) {
-    const relevantProductIds = await Product.find({
-      seller: sellerId,
-      productType: activeChannel,
-    }).distinct("_id");
-    itemFilter.product = { $in: relevantProductIds };
-  }
+  // Channel by the item's checkout snapshot, so orders for deleted/changed products stay visible
+  const itemFilter: any = await applySellerItemChannelFilter({ seller: sellerId }, sellerId, activeChannel);
 
   // Find all order IDs that contain items from this seller matching the active channel
   const orderItems = await OrderItem.find(itemFilter).distinct(
@@ -80,24 +77,43 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
   // Build query - filter by orders containing this seller's items
   const query: any = { _id: { $in: orderItems }, status: { $ne: "Pending" } };
 
-  // Date range filter
+  // Date range filter (also handle end-of-day when time component is omitted)
   if (dateFrom || dateTo) {
-    query.orderDate = {};
+    const orderDateFilter: Record<string, Date> = {};
     if (dateFrom) {
-      query.orderDate.$gte = new Date(dateFrom as string);
+      const from = new Date(dateFrom as string);
+      if (!isNaN(from.getTime())) {
+        orderDateFilter.$gte = from;
+      }
     }
     if (dateTo) {
-      query.orderDate.$lte = new Date(dateTo as string);
+      const to = new Date(dateTo as string);
+      if (!isNaN(to.getTime())) {
+        if (!/T\d{2}:/.test(String(dateTo))) {
+          to.setHours(23, 59, 59, 999);
+        }
+        orderDateFilter.$lte = to;
+      }
+    }
+    if (Object.keys(orderDateFilter).length > 0) {
+      query.orderDate = orderDateFilter;
     }
   }
 
+  if (paymentStatus && paymentStatus !== "All") {
+    query.paymentStatus = paymentStatus;
+  }
+  if (paymentMethod && paymentMethod !== "All") {
+    query.paymentMethod = paymentMethod;
+  }
+
   // Status filter
-  if (status && status !== "All Status") {
+  if (status && status !== "All Status" && status !== "All") {
     if (status === "Tracking") {
       if (activeChannel === "ECOMMERCE") {
-        // Ecommerce courier shipment tracking (orders in transit/shipped/processing/accepted)
+        // Ecommerce courier shipment tracking (orders in transit/shipped/processed/accepted)
         query.status = {
-          $in: ["Processing", "Shipped", "On the way", "Out for Delivery", "Accepted"],
+          $in: ["Accepted", "Processed", "Processing", "Shipped", "On the way", "Out for Delivery"],
         };
       } else {
         // Quick Commerce local delivery partner tracking
@@ -107,14 +123,18 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
         };
       }
     } else {
-      // Map frontend status to backend status
       const statusMapping: Record<string, string> = {
         Pending: "Pending",
+        Received: "Received",
         Accepted: "Accepted",
+        Processed: "Processed",
+        Shipped: "Shipped",
         "On the way": "On the way",
+        "Out for Delivery": "Out for Delivery",
         Delivered: "Delivered",
         Cancelled: "Cancelled",
         Rejected: "Rejected",
+        Returned: "Returned",
       };
       query.status = statusMapping[status as string] || status;
     }
@@ -122,22 +142,36 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
 
   // Search filter
   if (search) {
+    const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     query.$or = [
-      { orderNumber: { $regex: search, $options: "i" } },
-      { invoiceNumber: { $regex: search, $options: "i" } },
-      { "deliveryAddress.name": { $regex: search, $options: "i" } },
-      { "deliveryAddress.phone": { $regex: search, $options: "i" } },
+      { orderNumber: { $regex: escaped, $options: "i" } },
+      { invoiceNumber: { $regex: escaped, $options: "i" } },
+      { trackingNumber: { $regex: escaped, $options: "i" } },
+      { "fulfillmentGroups.shippingDetails.awbNumber": { $regex: escaped, $options: "i" } },
+      { "fulfillmentGroups.shippingDetails.trackingNumber": { $regex: escaped, $options: "i" } },
+      { "fulfillmentGroups.thirdPartyOrderDetails.externalOrderId": { $regex: escaped, $options: "i" } },
+      { "deliveryAddress.name": { $regex: escaped, $options: "i" } },
+      { "deliveryAddress.phone": { $regex: escaped, $options: "i" } },
     ];
   }
 
-  // Pagination
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  // Pagination (clamp safely against NaN or non-positive values)
+  const pageNum = Math.max(1, parseInt(String(page || "1"), 10) || 1);
+  const limitNum = Math.min(10000, Math.max(1, parseInt(String(limit || "10"), 10) || 10));
   const skip = (pageNum - 1) * limitNum;
 
-  // Sort
-  const sort: any = {};
-  sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
+  // Sort (map UI keys to actual Order schema fields)
+  const sortFieldMap: Record<string, string> = {
+    orderId: "orderNumber",
+    deliveryDate: "estimatedDeliveryDate",
+    orderDate: "orderDate",
+    status: "status",
+    amount: "total",
+  };
+  const resolvedSortField = sortFieldMap[String(sortBy || "orderDate")] || String(sortBy || "orderDate");
+  const sort: any = {
+    [resolvedSortField]: sortOrder === "asc" ? 1 : -1,
+  };
 
   // Get orders with populated customer and delivery info
   const orders = await Order.find(query)
@@ -236,7 +270,7 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
         timeZone: "Asia/Kolkata",
       }),
       status: order.status === "On the way" ? "On the way" : order.status,
-      amount: sellerTotal > 0 ? sellerTotal : order.total,
+      amount: sellerItemsForOrder.length > 0 ? sellerTotal : order.total,
       orderTotal: order.total,
       customerName: (order.customer as any)?.name || order.customerName || "",
       customerPhone: (order.customer as any)?.phone || order.customerPhone || "",
@@ -244,6 +278,9 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
       deliveryBoyPhone: sellerHasQc ? ((order.deliveryBoy as any)?.mobile || "") : "",
       deliveryPreference: sellerHasQc ? order.deliveryPreference : undefined,
       paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      cancellationReason: order.cancellationReason,
+      cancelledAt: order.cancelledAt,
       orderType: isMixedOrder ? 'MIXED' : isPureQc ? 'QUICK_COMMERCE' : 'ECOMMERCE',
       parentOrderType: order.orderType,
       trackingNumber: order.trackingNumber || "",
@@ -255,10 +292,65 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
     };
   });
 
+  // Seller-scoped KPI stats matching channel & base order set
+  const baseStatsMatch: any = { _id: { $in: orderItems }, status: { $ne: "Pending" } };
+  if (query.orderDate) baseStatsMatch.orderDate = query.orderDate;
+  const [statusBuckets, sellerRevenueAgg] = await Promise.all([
+    Order.aggregate([
+      { $match: baseStatsMatch },
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ]),
+    OrderItem.aggregate([
+      {
+        $match: {
+          ...itemFilter,
+          seller: new mongoose.Types.ObjectId(String(sellerId)),
+          status: { $nin: ["Cancelled", "Returned"] },
+          sellerStatus: { $ne: "Rejected" },
+        },
+      },
+      {
+        $lookup: {
+          from: "orders",
+          localField: "order",
+          foreignField: "_id",
+          as: "ord",
+        },
+      },
+      { $unwind: "$ord" },
+      {
+        $match: {
+          "ord.status": { $nin: ["Pending", "Cancelled", "Rejected", "Returned"] },
+          ...(query.orderDate ? { "ord.orderDate": query.orderDate } : {}),
+        },
+      },
+      { $group: { _id: null, totalRevenue: { $sum: "$total" } } },
+    ]),
+  ]);
+
+  const bucketMap = new Map<string, number>(statusBuckets.map((b: any) => [String(b._id), Number(b.count || 0)]));
+  const totalCount = statusBuckets.reduce((s: number, b: any) => s + Number(b.count || 0), 0);
+  const pendingCount = (bucketMap.get("Received") || 0);
+  const activeCount =
+    (bucketMap.get("Accepted") || 0) +
+    (bucketMap.get("Processed") || 0) +
+    (bucketMap.get("Shipped") || 0) +
+    (bucketMap.get("On the way") || 0) +
+    (bucketMap.get("Out for Delivery") || 0);
+  const deliveredCount = bucketMap.get("Delivered") || 0;
+  const totalRevenue = Math.round((Number(sellerRevenueAgg?.[0]?.totalRevenue || 0)) * 100) / 100;
+
   return res.status(200).json({
     success: true,
     message: "Orders fetched successfully",
     data: formattedOrders,
+    stats: {
+      totalCount,
+      pendingCount,
+      activeCount,
+      deliveredCount,
+      totalRevenue,
+    },
     pagination: {
       page: pageNum,
       limit: limitNum,
@@ -563,6 +655,11 @@ export const getOrderById = asyncHandler(
 
     const isMixedOrder = sellerHasQc && sellerHasEcom;
     const sellerOrderType = isMixedOrder ? 'MIXED' : sellerHasQc ? 'QUICK_COMMERCE' : 'ECOMMERCE';
+    const totalOrderItemsCount = await OrderItem.countDocuments({ order: order._id });
+    const isMultiSellerOrder = totalOrderItemsCount > sellerItems.length;
+    const itemsSubtotalSum = formattedItems.reduce((sum, it) => sum + it.subtotal, 0);
+    const itemsTaxSum = formattedItems.reduce((sum, it) => sum + (it.tax || 0), 0);
+    const scopedShippingSum = sellerScopedGroups.reduce((sum: number, g: any) => sum + Number(g.shippingFee || 0), 0);
 
     // Format order data for frontend - strictly scoped to this seller
     const scopedFulfillmentStatus = requestedChannel
@@ -590,6 +687,11 @@ export const getOrderById = asyncHandler(
       customerName: (order.customer as any)?.name || order.customerName || "",
       customerEmail:
         (order.customer as any)?.email || order.customerEmail || "",
+      customerPhone:
+        (order.customer as any)?.phone ||
+        order.customerPhone ||
+        (order.deliveryAddress as any)?.phone ||
+        "",
       deliveryBoyName: sellerHasQc
         ? ((order.deliveryBoy as any)?.name || 
            (sellerScopedGroups.find((g: any) => g.fulfillmentType === 'LOCAL_DELIVERY')?.deliveryBoy as any)?.name || 
@@ -602,37 +704,54 @@ export const getOrderById = asyncHandler(
       deliveryPreference: sellerHasQc ? order.deliveryPreference : undefined,
       deliveryOption: order.deliveryOption,
       items: formattedItems,
-      subtotal: invoiceScope?.subtotal ?? formattedItems.reduce((sum, it) => sum + it.subtotal, 0),
+      subtotal: invoiceScope?.subtotal ?? itemsSubtotalSum,
       orderSubtotal: order.subtotal || 0,
-      tax: invoiceScope?.taxIncluded ?? (order.tax || 0),
-      taxIncluded: invoiceScope?.taxIncluded ?? (order.tax || 0),
-      shipping: invoiceScope?.shipping ?? (order.shipping || 0),
+      tax: invoiceScope?.taxIncluded ?? (isMultiSellerOrder ? itemsTaxSum : (order.tax || 0)),
+      taxIncluded: invoiceScope?.taxIncluded ?? (isMultiSellerOrder ? itemsTaxSum : (order.tax || 0)),
+      shipping: invoiceScope?.shipping ?? (isMultiSellerOrder ? scopedShippingSum : (order.shipping || 0)),
       firstOrderFreeShippingApplied: Boolean(order.firstOrderFreeShippingApplied),
       normalShippingAmount: order.normalShippingAmount || 0,
       shippingDiscount: order.shippingDiscount || 0,
-      platformFee: requestedChannel ? 0 : (order.platformFee || 0),
-      discount: requestedChannel ? 0 : (order.discount || 0),
+      platformFee: requestedChannel || isMultiSellerOrder ? 0 : (order.platformFee || 0),
+      discount: requestedChannel || isMultiSellerOrder ? 0 : (order.discount || 0),
       // Order-level components of order.total, shown so the invoice adds up
-      tipAmount: requestedChannel ? 0 : Math.max(0, Number((order as any).tipAmount) || 0),
-      smallCartFee: requestedChannel ? 0 : Math.max(0, Number((order as any).smallCartFee) || 0),
-      giftPackagingFee: requestedChannel ? 0 : (
+      tipAmount: requestedChannel || isMultiSellerOrder ? 0 : Math.max(0, Number((order as any).tipAmount) || 0),
+      smallCartFee: requestedChannel || isMultiSellerOrder ? 0 : Math.max(0, Number((order as any).smallCartFee) || 0),
+      giftPackagingFee: requestedChannel || isMultiSellerOrder ? 0 : (
         Number((order as any).giftPackagingFee) > 0
           ? Number((order as any).giftPackagingFee)
           : (order as any).giftPackaging
             ? Math.max(0, Math.round(((order.total || 0) - ((order.subtotal || 0) - (order.discount || 0) + (order.platformFee || 0) + (order.shipping || 0) + (Number((order as any).tipAmount) || 0) + (Number((order as any).smallCartFee) || 0))) * 100) / 100)
             : 0
       ),
-      couponCode: requestedChannel ? "" : (order.couponCode || ""),
-      grandTotal: invoiceScope?.total ?? formattedItems.reduce((sum, it) => sum + it.subtotal, 0),
+      couponCode: requestedChannel || isMultiSellerOrder ? "" : (order.couponCode || ""),
+      grandTotal: invoiceScope?.total ?? (isMultiSellerOrder ? Math.round((itemsSubtotalSum + scopedShippingSum) * 100) / 100 : itemsSubtotalSum),
       orderGrandTotal: order.total || 0,
       orderTotal: order.total || 0,
       paymentMethod: order.paymentMethod || "N/A",
       paymentStatus: order.paymentStatus || "Pending",
+      codPaidToAdminAt: order.codPaidToAdminAt || null,
+      cancellationReason: order.cancellationReason || undefined,
+      cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : undefined,
       deliveryAddress: order.deliveryAddress || {},
       hasQcItems: sellerHasQc,
       hasEcomItems: sellerHasEcom,
       requiresLocalDelivery: sellerHasQc,
     };
+
+    if (sellerHasEcom && String(order.paymentMethod || "").toUpperCase() === "COD") {
+      const CourierCodSettlement = (await import("../../../models/CourierCodSettlement")).default;
+      const settlementDoc: any = await CourierCodSettlement.findOne({ order: order._id })
+        .select("status remittedAt codAmount")
+        .lean();
+      (orderDetail as any).courierCodStatus = settlementDoc
+        ? {
+            status: settlementDoc.status,
+            remittedAt: settlementDoc.remittedAt,
+            codAmount: settlementDoc.codAmount,
+          }
+        : null;
+    }
 
     // Seller ("Sold by") details printed on the invoice: store, address, contact, GSTIN, FSSAI.
     const sellerDoc: any = await Seller
@@ -695,7 +814,10 @@ export const updateOrderStatus = asyncHandler(
     // Validate allowed status updates for seller
     const allowedStatuses = [
       "Accepted",
+      "Processed",
+      "Shipped",
       "On the way",
+      "Out for Delivery",
       "Delivered",
       "Cancelled",
       "Rejected",
@@ -716,17 +838,33 @@ export const updateOrderStatus = asyncHandler(
     }
 
     // Check if this seller has items in this order
-    const sellerItems = await OrderItem.findOne({
+    const sellerItemsForOrder = await OrderItem.find({
       order: order._id,
       seller: sellerId,
-    });
+    })
+      .populate("product", "productType")
+      .lean();
 
-    if (!sellerItems) {
+    if (!sellerItemsForOrder || sellerItemsForOrder.length === 0) {
       return res.status(404).json({
         success: false,
         message: "Order not found or you are not authorized to manage this order",
       });
     }
+
+    const otherSellerItemsCount = await OrderItem.countDocuments({
+      order: order._id,
+      seller: { $ne: sellerId },
+    });
+    const isMultiSellerOrder = otherSellerItemsCount > 0;
+    const sellerIdStr = sellerId.toString();
+    const sellerScopeIds = new Set(sellerItemsForOrder.map((i: any) => i._id.toString()));
+    const sellerOwnGroups = (order.fulfillmentGroups || []).filter((fg: any) => {
+      const isOwnGroup =
+        (fg.seller && fg.seller.toString() === sellerIdStr) ||
+        (Array.isArray(fg.items) && fg.items.some((itId: any) => sellerScopeIds.has(itId.toString())));
+      return isOwnGroup;
+    });
 
     // Authoritative state machine transition validation
     const transitionValidation = validateOrderStatusTransition(
@@ -745,13 +883,21 @@ export const updateOrderStatus = asyncHandler(
     const previousStatus = order.status;
 
     // B-7: Olovely has no seller self-delivery. A quick-commerce order is delivered by an Olovely
-    // rider (who confirms delivery), so a seller cannot mark it Delivered while no rider is assigned.
+    // rider (who confirms delivery), so a seller cannot mark QC items Delivered while no rider is assigned.
     if (status === "Delivered") {
-      const qcGroupRider = (order.fulfillmentGroups || []).find(
+      const sellerHasQcItems = sellerItemsForOrder.some((it: any) => {
+        const fg = (order.fulfillmentGroups || []).find((g: any) =>
+          Array.isArray(g.items) && g.items.some((itId: any) => itId.toString() === it._id.toString())
+        );
+        if (fg) return fg.fulfillmentType === "LOCAL_DELIVERY";
+        return ((it.product as any)?.productType || order.orderType) !== "ECOMMERCE";
+      });
+      const qcGroupRider = sellerOwnGroups.find(
+        (g: any) => g.fulfillmentType === "LOCAL_DELIVERY" && g.deliveryBoy,
+      ) || (order.fulfillmentGroups || []).find(
         (g: any) => g.fulfillmentType === "LOCAL_DELIVERY" && g.deliveryBoy,
       );
-      const hasQcItems = order.orderType !== "ECOMMERCE";
-      if (hasQcItems && !order.deliveryBoy && !qcGroupRider) {
+      if (sellerHasQcItems && !order.deliveryBoy && !qcGroupRider) {
         return res.status(400).json({
           success: false,
           message: "Assign an Olovely delivery partner first. Sellers cannot self-deliver quick-commerce orders.",
@@ -767,23 +913,42 @@ export const updateOrderStatus = asyncHandler(
       });
     }
 
-    // A whole-order cancellation must first cancel every booked courier shipment with the
-    // carrier; if that is impossible (already picked up / carrier refused) nothing is cancelled.
+    // Cancel booked courier shipment(s) BEFORE closing locally; on multi-seller orders, scope to THIS seller only.
     if (status === "Cancelled") {
-      const pickedUpGroup: any = (order.fulfillmentGroups || []).find((g: any) => isCourierGroupPastPickup(g));
+      const targetCourierGroups = isMultiSellerOrder
+        ? sellerOwnGroups.filter(
+            (g: any) => (g.fulfillmentType === "COURIER_SHIPPING" || g.fulfillmentType === "THIRD_PARTY_API") && g.status !== "Cancelled"
+          )
+        : (order.fulfillmentGroups || []).filter(
+            (g: any) => (g.fulfillmentType === "COURIER_SHIPPING" || g.fulfillmentType === "THIRD_PARTY_API") && g.status !== "Cancelled"
+          );
+      const pickedUpGroup: any = targetCourierGroups.find((g: any) => isCourierGroupPastPickup(g));
       if (pickedUpGroup) {
         return res.status(400).json({
           success: false,
           message: `Order cannot be cancelled: the courier has already picked up the shipment (Carrier Status: ${pickedUpGroup.thirdPartyOrderDetails?.status || pickedUpGroup.status})`,
         });
       }
-      const courierResults = await cancelCourierShipmentsForOrder(order._id.toString(), { reason: "Order cancelled by seller" });
-      const failedCourier = courierResults.find((r) => !r.success);
-      if (failedCourier) {
-        return res.status(400).json({
-          success: false,
-          message: `Order cannot be cancelled because the courier shipment could not be cancelled: ${failedCourier.message}`,
+      if (targetCourierGroups.length > 0) {
+        const courierResults = await cancelCourierShipmentsForOrder(order._id.toString(), {
+          ...(isMultiSellerOrder ? { sellerId: sellerIdStr } : {}),
+          reason: "Order cancelled by seller",
         });
+        const failedCourier = courierResults.find((r) => !r.success);
+        if (failedCourier) {
+          return res.status(400).json({
+            success: false,
+            message: `Order cannot be cancelled because the courier shipment could not be cancelled: ${failedCourier.message}`,
+          });
+        }
+        for (const fg of targetCourierGroups as any[]) {
+          fg.status = "Cancelled";
+          if (fg.thirdPartyOrderDetails) {
+            fg.thirdPartyOrderDetails.status = "Cancelled";
+            delete fg.thirdPartyOrderDetails.cancelRequestFailedAt;
+            delete fg.thirdPartyOrderDetails.cancelRequestError;
+          }
+        }
       }
     }
 
@@ -915,7 +1080,7 @@ export const updateOrderStatus = asyncHandler(
       await order.save();
 
       const io: SocketIOServer = req.app?.get ? (req.app.get("io") as SocketIOServer) : (null as any);
-      const fulfillment = await recomputeOrderFulfillment(id, io);
+      const fulfillment = await recomputeOrderFulfillment(order._id.toString(), io);
 
       // Settle this seller's rejected items: stock back, their commission cancelled, and the
       // customer refunded (prepaid) or charged less (COD) for them. Idempotent; when this was
@@ -953,82 +1118,152 @@ export const updateOrderStatus = asyncHandler(
 
     } else {
       // ──────────────────────────────────────────────────────────────────────
-      // NON-ACCEPT/REJECT STATUS UPDATES (On the way, Delivered, Cancelled)
-      // These are unchanged from the original logic for full compatibility
+      // NON-ACCEPT/REJECT STATUS UPDATES (Processed, Shipped, On the way, Out for Delivery, Delivered, Cancelled)
       // ──────────────────────────────────────────────────────────────────────
-      if (order.status !== status) {
-        order.status = status;
+      const nextGroupStatus =
+        status === "Processed"
+          ? "Processing"
+          : status === "Shipped"
+            ? "Shipped"
+            : status === "Out for Delivery" || status === "On the way"
+              ? status
+              : status === "Delivered"
+                ? "Delivered"
+                : status === "Cancelled"
+                  ? "Cancelled"
+                  : null;
+
+      if (nextGroupStatus) {
+        for (const fg of sellerOwnGroups as any[]) {
+          if (fg.status !== "Cancelled" && fg.status !== "Delivered") {
+            fg.status = nextGroupStatus;
+          }
+        }
       }
 
-      if (deliveryPreference && (status === "Accepted" || order.status === "Accepted")) {
-        if (order.deliveryOption === "Instant" && deliveryPreference === "Admin") {
-          order.deliveryPreference = undefined;
+      if (status === "Cancelled" && isMultiSellerOrder) {
+        // Multi-seller safety: cancel ONLY this seller's items, settle partial refund & stock,
+        // and let recomputeOrderFulfillment close the whole order only if no active sellers remain.
+        await OrderItem.updateMany(
+          { order: order._id, seller: sellerId },
+          { $set: { sellerStatus: "Rejected", status: "Cancelled" } }
+        );
+        if (!order.sellerResponses) order.sellerResponses = [];
+        const sellerObjId = new mongoose.Types.ObjectId(sellerIdStr);
+        const existingIdx = (order.sellerResponses as any[]).findIndex(
+          (r: any) => r.seller.toString() === sellerIdStr
+        );
+        if (existingIdx >= 0) {
+          (order.sellerResponses as any[])[existingIdx].status = "Rejected";
+          (order.sellerResponses as any[])[existingIdx].respondedAt = new Date();
         } else {
-          order.deliveryPreference = deliveryPreference as "Self" | "Admin";
+          (order.sellerResponses as any[]).push({ seller: sellerObjId, status: "Rejected", respondedAt: new Date() });
         }
-        if (deliveryPreference === "Self") {
-          order.deliveryBoy = undefined;
-        }
-      }
-
-      await order.save();
-
-      // ─── PRE-FULFILLMENT CANCELLATION REFUND ────────────────────────────
-      // Trigger refund for ALL payment combinations where customer actually paid.
-      // BUG FIX: Old code only triggered for paymentMethod === "Online",
-      // causing wallet-only orders to lose money on seller cancellation.
-      if (status === "Cancelled") {
-        if (order.firstOrderFreeShippingApplied) {
-          try {
-            const { releaseFirstOrderFreeShippingClaim } = await import(
-              "../../../services/shipping/shippingPromotionService"
-            );
-            const custId = (order.customer as any)?._id || order.customer;
-            await releaseFirstOrderFreeShippingClaim(custId);
-          } catch (relErr) {
-            console.error("Error releasing first order free shipping claim on seller cancellation:", relErr);
-          }
-        }
-
-        const customerActuallyPaid =
-          (order.walletAmountUsed && order.walletAmountUsed > 0) ||
-          (order.onlineAmountPaid && order.onlineAmountPaid > 0);
-
-        if (customerActuallyPaid && order.paymentStatus !== "Refunded") {
-          try {
-            const { handleOnlineOrderCancellation } = await import(
-              "../../../services/refundSettlementService"
-            );
-            // handleOnlineOrderCancellation handles all cases:
-            //   walletAmountUsed > 0 → Customer Wallet credit
-            //   onlineAmountPaid > 0 → Razorpay refund
-            //   COD (both = 0)       → No refund needed
-            await handleOnlineOrderCancellation(
-              order._id.toString(),
-              "Order cancelled by seller"
-            );
-            console.log(`[Seller Cancel] Refund issued for order ${order.orderNumber} (wallet: ₹${order.walletAmountUsed || 0}, online: ₹${order.onlineAmountPaid || 0})`);
-          } catch (refundErr) {
-            console.error("Error issuing refund on seller cancellation:", refundErr);
-          }
-        }
-
-        // Always cancel stale commission records on any cancellation
-        // (covers COD orders where handleOnlineOrderCancellation is not called)
-        try {
-          const Commission = (await import("../../../models/Commission")).default;
-          await Commission.updateMany(
-            { order: order._id, status: { $in: ["Pending", "OnHold"] } },
-            { $set: { status: "Cancelled" } }
+        await order.save();
+        const io: SocketIOServer = req.app?.get ? (req.app.get("io") as SocketIOServer) : (null as any);
+        await recomputeOrderFulfillment(order._id.toString(), io);
+        await settleCancelledOrderItems(
+          order._id.toString(),
+          Array.from(sellerScopeIds),
+          { reason: "Order cancelled by seller" }
+        );
+      } else {
+        const nextItemStatus =
+          status === "Delivered"
+            ? "Delivered"
+            : status === "Cancelled"
+              ? "Cancelled"
+              : ["Shipped", "On the way", "Out for Delivery"].includes(status)
+                ? "Shipped"
+                : null;
+        if (nextItemStatus) {
+          await OrderItem.updateMany(
+            { order: order._id, seller: sellerId, status: { $ne: "Cancelled" } },
+            { $set: { status: nextItemStatus } }
           );
-        } catch (commErr) {
-          console.error("Error cancelling commissions on seller cancellation:", commErr);
+        }
+
+        // On multi-seller orders, promote parent order.status to Delivered only once all non-cancelled items are Delivered
+        if (isMultiSellerOrder && status === "Delivered") {
+          const remainingUndelivered = await OrderItem.countDocuments({
+            order: order._id,
+            status: { $nin: ["Delivered", "Cancelled", "Returned"] },
+          });
+          if (remainingUndelivered === 0) {
+            order.status = "Delivered";
+          }
+        } else if (!isMultiSellerOrder || status !== "Cancelled") {
+          if (order.status !== status) {
+            order.status = status;
+          }
+        }
+
+        if (status === "Cancelled" && !isMultiSellerOrder) {
+          order.cancellationReason = order.cancellationReason || "Order cancelled by seller";
+          order.cancelledAt = order.cancelledAt || new Date();
+        }
+
+        if (deliveryPreference && (status === "Accepted" || order.status === "Accepted")) {
+          if (order.deliveryOption === "Instant" && deliveryPreference === "Admin") {
+            order.deliveryPreference = undefined;
+          } else {
+            order.deliveryPreference = deliveryPreference as "Self" | "Admin";
+          }
+          if (deliveryPreference === "Self") {
+            order.deliveryBoy = undefined;
+          }
+        }
+
+        await order.save();
+
+        // Single-seller full cancellation refund & commission cleanup
+        if (status === "Cancelled" && !isMultiSellerOrder) {
+          if (order.firstOrderFreeShippingApplied) {
+            try {
+              const { releaseFirstOrderFreeShippingClaim } = await import(
+                "../../../services/shipping/shippingPromotionService"
+              );
+              const custId = (order.customer as any)?._id || order.customer;
+              await releaseFirstOrderFreeShippingClaim(custId);
+            } catch (relErr) {
+              console.error("Error releasing first order free shipping claim on seller cancellation:", relErr);
+            }
+          }
+
+          const customerActuallyPaid =
+            (order.walletAmountUsed && order.walletAmountUsed > 0) ||
+            (order.onlineAmountPaid && order.onlineAmountPaid > 0);
+
+          if (customerActuallyPaid && order.paymentStatus !== "Refunded") {
+            try {
+              const { handleOnlineOrderCancellation } = await import(
+                "../../../services/refundSettlementService"
+              );
+              await handleOnlineOrderCancellation(
+                order._id.toString(),
+                "Order cancelled by seller"
+              );
+              console.log(`[Seller Cancel] Refund issued for order ${order.orderNumber} (wallet: ₹${order.walletAmountUsed || 0}, online: ₹${order.onlineAmountPaid || 0})`);
+            } catch (refundErr) {
+              console.error("Error issuing refund on seller cancellation:", refundErr);
+            }
+          }
+
+          try {
+            const Commission = (await import("../../../models/Commission")).default;
+            await Commission.updateMany(
+              { order: order._id, status: { $in: ["Pending", "OnHold"] } },
+              { $set: { status: "Cancelled" } }
+            );
+          } catch (commErr) {
+            console.error("Error cancelling commissions on seller cancellation:", commErr);
+          }
         }
       }
     }
 
-    // Distribute commissions on delivery (unchanged)
-    if (status === "Delivered" && previousStatus !== "Delivered") {
+    // Distribute commissions when parent order reaches Delivered
+    if (order.status === "Delivered" && previousStatus !== "Delivered") {
       try {
         const { recordDeliveryFinancials } = await import(
           "../../../services/commissionService"
@@ -1242,6 +1477,7 @@ export async function buildShippingLabelsResponse(
           customerName: (order.customer as any)?.name || order.customerName || "Customer",
           customerPhone: (order.customer as any)?.phone || order.customerPhone || "",
           deliveryAddress: order.deliveryAddress || {},
+          isPlatformPickup: Boolean(isPlat),
           pickupStoreName: storeName,
           pickupAddress: pickupAddr,
           deliveryOption: group.deliveryOption || order.deliveryOption || "Standard",
@@ -1306,6 +1542,7 @@ export async function buildShippingLabelsResponse(
           labelUrl,
           reason,
           customerName: (order.customer as any)?.name || order.customerName || "Customer",
+          isPlatformPickup: Boolean(isPlat),
           deliveryAddress: order.deliveryAddress || {},
           packageIndex: idx + 1,
           totalPackages: targetGroups.length,
@@ -1348,5 +1585,507 @@ export const getShippingLabel = asyncHandler(
       channel: channel ? String(channel) : undefined,
     });
     return res.status(result.statusCode).json(result.body);
+  }
+);
+
+/**
+ * Live Quick Commerce rider tracking for an order owned by the authenticated seller.
+ */
+export const getSellerOrderTracking = asyncHandler(
+  async (req: Request, res: Response) => {
+    const sellerId = (req as any).user?.userId;
+    const { id } = req.params;
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+    const order: any = await Order.findOne(
+      isObjectId ? { $or: [{ _id: id }, { orderNumber: id }] } : { orderNumber: id }
+    )
+      .select("orderNumber status deliveryAddress deliveryBoy fulfillmentGroups")
+      .lean();
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const sellerItems = await OrderItem.find({ order: order._id, seller: sellerId }).select("_id").lean();
+    if (!sellerItems || sellerItems.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found or not authorized" });
+    }
+    const sellerItemIds = new Set(sellerItems.map((it: any) => String(it._id)));
+
+    const qcGroup = (order.fulfillmentGroups || []).find((g: any) => {
+      if (g.fulfillmentType !== "LOCAL_DELIVERY") return false;
+      const isOwn = g.seller && String(g.seller) === String(sellerId);
+      const hasItems = Array.isArray(g.items) && g.items.some((itId: any) => sellerItemIds.has(String(itId)));
+      return isOwn || hasItems;
+    });
+
+    const riderId = qcGroup?.deliveryBoy || order.deliveryBoy;
+    let deliveryBoy: any = null;
+    if (riderId) {
+      const Delivery = (await import("../../../models/Delivery")).default;
+      deliveryBoy = await Delivery.findById(riderId)
+        .select("name mobile location updatedAt")
+        .lean();
+    }
+
+    const sellerDoc: any = await Seller.findById(sellerId)
+      .select("location latitude longitude isPlatform storeName sellerName")
+      .lean();
+
+    let storeLat: number | null = null;
+    let storeLng: number | null = null;
+    const sellerCoords = sellerDoc?.location?.coordinates;
+    if (Array.isArray(sellerCoords) && sellerCoords.length === 2) {
+      storeLng = Number(sellerCoords[0]);
+      storeLat = Number(sellerCoords[1]);
+    } else if (sellerDoc?.latitude != null && sellerDoc?.longitude != null) {
+      storeLat = Number(sellerDoc.latitude);
+      storeLng = Number(sellerDoc.longitude);
+    }
+
+    if (
+      sellerDoc?.isPlatform ||
+      !Number.isFinite(storeLat) ||
+      !Number.isFinite(storeLng) ||
+      (storeLat === 0 && storeLng === 0)
+    ) {
+      const AppSettings = (await import("../../../models/AppSettings")).default;
+      const s: any = await AppSettings.findOne().select("platformQuickCommerceFulfillment").lean();
+      const wh = s?.platformQuickCommerceFulfillment;
+      if (wh && Number.isFinite(Number(wh.latitude)) && Number.isFinite(Number(wh.longitude))) {
+        storeLat = Number(wh.latitude);
+        storeLng = Number(wh.longitude);
+      }
+    }
+
+    const store =
+      Number.isFinite(storeLat) && Number.isFinite(storeLng) && (storeLat !== 0 || storeLng !== 0)
+        ? { lat: storeLat as number, lng: storeLng as number }
+        : null;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        deliveryAddress: order.deliveryAddress || {},
+        store,
+        deliveryBoy: deliveryBoy || null,
+      },
+    });
+  }
+);
+
+/**
+ * Seller-scoped Courier (Shiprocket) shipments view, matching Admin's Courier Shipments stages.
+ */
+export const getSellerCourierShipments = asyncHandler(
+  async (req: Request, res: Response) => {
+    const sellerId = (req as any).user?.userId;
+    const sellerObjId = new mongoose.Types.ObjectId(String(sellerId));
+    const stage = String(req.query.stage || "awaiting_pickup");
+    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10) || 20));
+    const search = String(req.query.search || "").trim();
+
+    const sellerItems = await OrderItem.find({ seller: sellerObjId }).select("_id order").lean();
+    const sellerOrderIds = Array.from(new Set(sellerItems.map((it: any) => String(it.order)))).map(
+      (id) => new mongoose.Types.ObjectId(id)
+    );
+    const sellerItemObjectIds = sellerItems.map((it: any) => it._id);
+
+    const STAGES = ["awaiting_pickup", "in_transit", "not_booked", "delivered", "rto", "cancelled", "test"] as const;
+    if (sellerOrderIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        data: {
+          rows: [],
+          counts: Object.fromEntries(STAGES.map((s) => [s, 0])),
+          warnings: 0,
+          pagination: { page, limit, total: 0, pages: 1 },
+        },
+      });
+    }
+
+    const pipeline: any[] = [
+      { $match: { _id: { $in: sellerOrderIds }, status: { $ne: "Pending" } } },
+      { $unwind: "$fulfillmentGroups" },
+      {
+        $match: {
+          "fulfillmentGroups.fulfillmentType": { $in: ["COURIER_SHIPPING", "THIRD_PARTY_API"] },
+          $or: [
+            { "fulfillmentGroups.seller": sellerObjId },
+            { "fulfillmentGroups.items": { $in: sellerItemObjectIds } },
+          ],
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          orderId: "$_id",
+          orderNumber: 1,
+          orderStatus: "$status",
+          orderType: 1,
+          paymentMethod: 1,
+          paymentStatus: 1,
+          total: "$fulfillmentGroups.subtotal",
+          customerName: 1,
+          customerPhone: 1,
+          createdAt: 1,
+          groupId: "$fulfillmentGroups.groupId",
+          groupStatus: "$fulfillmentGroups.status",
+          carrier: "$fulfillmentGroups.shippingDetails.carrier",
+          awbNumber: "$fulfillmentGroups.shippingDetails.awbNumber",
+          trackingUrl: "$fulfillmentGroups.shippingDetails.trackingUrl",
+          shippedAt: "$fulfillmentGroups.shippingDetails.shippedAt",
+          estimatedDelivery: "$fulfillmentGroups.shippingDetails.estimatedDelivery",
+          externalOrderId: "$fulfillmentGroups.thirdPartyOrderDetails.externalOrderId",
+          shipmentId: "$fulfillmentGroups.thirdPartyOrderDetails.shipmentId",
+          carrierStatus: "$fulfillmentGroups.thirdPartyOrderDetails.status",
+          lastError: "$fulfillmentGroups.thirdPartyOrderDetails.lastError",
+          codAmount: "$fulfillmentGroups.thirdPartyOrderDetails.codAmount",
+          providerId: "$fulfillmentGroups.thirdPartyOrderDetails.providerId",
+          cancelRequestFailedAt: "$fulfillmentGroups.thirdPartyOrderDetails.cancelRequestFailedAt",
+          cancelRequestError: "$fulfillmentGroups.thirdPartyOrderDetails.cancelRequestError",
+        },
+      },
+      {
+        $addFields: {
+          booked: { $gt: [{ $strLenCP: { $ifNull: ["$externalOrderId", ""] } }, 0] },
+          isTest: {
+            $or: [
+              { $eq: ["$providerId", "mock_provider"] },
+              { $eq: [{ $indexOfCP: [{ $ifNull: ["$awbNumber", ""] }, "AWB-MOCK"] }, 0] },
+              { $eq: [{ $indexOfCP: [{ $ifNull: ["$externalOrderId", ""] }, "MOCK_"] }, 0] },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          stage: {
+            $switch: {
+              branches: [
+                { case: "$isTest", then: "test" },
+                {
+                  case: {
+                    $or: [
+                      { $eq: ["$groupStatus", "Cancelled"] },
+                      { $eq: ["$carrierStatus", "Cancelled"] },
+                      { $and: [{ $not: ["$booked"] }, { $in: ["$orderStatus", ["Cancelled", "Rejected"]] }] },
+                    ],
+                  },
+                  then: "cancelled",
+                },
+                { case: { $eq: ["$carrierStatus", "Returned"] }, then: "rto" },
+                {
+                  case: { $or: [{ $eq: ["$groupStatus", "Delivered"] }, { $eq: ["$carrierStatus", "Delivered"] }] },
+                  then: "delivered",
+                },
+                { case: { $not: ["$booked"] }, then: "not_booked" },
+                {
+                  case: { $in: ["$carrierStatus", ["Picked Up", "In Transit", "Out for Delivery", "Action Required"]] },
+                  then: "in_transit",
+                },
+              ],
+              default: "awaiting_pickup",
+            },
+          },
+          orderClosedButShipmentLive: {
+            $and: [
+              "$booked",
+              { $in: ["$orderStatus", ["Cancelled", "Rejected", "Returned"]] },
+              { $ne: ["$groupStatus", "Cancelled"] },
+              { $ne: ["$carrierStatus", "Cancelled"] },
+              { $ne: ["$carrierStatus", "Delivered"] },
+              { $ne: ["$carrierStatus", "Returned"] },
+            ],
+          },
+          courierCancelFailed: {
+            $and: [
+              "$booked",
+              { $ne: [{ $ifNull: ["$cancelRequestFailedAt", null] }, null] },
+              { $ne: ["$groupStatus", "Cancelled"] },
+              { $ne: ["$carrierStatus", "Cancelled"] },
+              { $ne: ["$carrierStatus", "Delivered"] },
+              { $ne: ["$carrierStatus", "Returned"] },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          orderClosedButShipmentLive: { $and: [{ $not: ["$isTest"] }, "$orderClosedButShipmentLive"] },
+          courierCancelFailed: { $and: [{ $not: ["$isTest"] }, "$courierCancelFailed"] },
+          notBookedReason: {
+            $cond: [
+              { $ne: ["$stage", "not_booked"] },
+              null,
+              {
+                $switch: {
+                  branches: [
+                    { case: { $gt: [{ $strLenCP: { $ifNull: ["$lastError", ""] } }, 0] }, then: "booking_failed" },
+                    {
+                      case: {
+                        $and: [
+                          { $ne: [{ $toUpper: { $ifNull: ["$paymentMethod", ""] } }, "COD"] },
+                          { $ne: ["$paymentStatus", "Paid"] },
+                        ],
+                      },
+                      then: "awaiting_payment",
+                    },
+                    { case: { $in: ["$orderStatus", ["Pending", "Received"]] }, then: "awaiting_seller" },
+                  ],
+                  default: "accepted_not_booked",
+                },
+              },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          needsCourierCancel: { $or: ["$orderClosedButShipmentLive", "$courierCancelFailed"] },
+        },
+      },
+    ];
+
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = new RegExp(escaped, "i");
+      pipeline.push({
+        $match: { $or: [{ orderNumber: rx }, { awbNumber: rx }, { externalOrderId: rx }, { customerName: rx }] },
+      });
+    }
+
+    const listMatch = stage === "all" || !(STAGES as readonly string[]).includes(stage) ? {} : { stage };
+    pipeline.push({
+      $facet: {
+        counts: [{ $group: { _id: "$stage", count: { $sum: 1 } } }],
+        warnings: [{ $match: { needsCourierCancel: true } }, { $count: "count" }],
+        total: [{ $match: listMatch }, { $count: "count" }],
+        rows: [
+          { $match: listMatch },
+          { $sort: { createdAt: -1 } },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+        ],
+      },
+    });
+
+    const [result] = await Order.aggregate(pipeline);
+    const counts: Record<string, number> = Object.fromEntries(STAGES.map((s) => [s, 0]));
+    for (const c of result?.counts || []) counts[c._id] = c.count;
+    const total = result?.total?.[0]?.count || 0;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        rows: result?.rows || [],
+        counts,
+        warnings: result?.warnings?.[0]?.count || 0,
+        pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+      },
+    });
+  }
+);
+
+/**
+ * Retry Shiprocket shipment booking for a seller's unbooked / failed courier group.
+ */
+export const retrySellerCourierShipment = asyncHandler(
+  async (req: Request, res: Response) => {
+    const sellerId = (req as any).user?.userId;
+    const { id } = req.params;
+    const { groupId } = req.body || {};
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+    const order: any = await Order.findOne(
+      isObjectId ? { $or: [{ _id: id }, { orderNumber: id }] } : { orderNumber: id }
+    );
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const sellerItems = await OrderItem.find({ order: order._id, seller: sellerId }).select("_id").lean();
+    if (!sellerItems || sellerItems.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found or not authorized" });
+    }
+    const sellerItemIds = new Set(sellerItems.map((it: any) => String(it._id)));
+
+    if (["Cancelled", "Rejected", "Delivered", "Returned"].includes(String(order.status))) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot book shipment because order is ${order.status}`,
+      });
+    }
+    if (order.paymentMethod !== "COD" && order.paymentStatus !== "Paid") {
+      return res.status(400).json({
+        success: false,
+        message: "Online payment must be Paid before booking a courier shipment.",
+      });
+    }
+
+    const sellerCourierGroups = (order.fulfillmentGroups || []).filter((fg: any) => {
+      const isCourier = fg.fulfillmentType === "COURIER_SHIPPING" || fg.fulfillmentType === "THIRD_PARTY_API";
+      if (!isCourier) return false;
+      const isOwn =
+        (fg.seller && String(fg.seller) === String(sellerId)) ||
+        (Array.isArray(fg.items) && fg.items.some((itId: any) => sellerItemIds.has(String(itId))));
+      return isOwn && (!groupId || String(fg.groupId) === String(groupId));
+    });
+
+    const targetGroup = sellerCourierGroups.find(
+      (g: any) => g.status !== "Cancelled" && !g.thirdPartyOrderDetails?.externalOrderId
+    );
+    if (!targetGroup) {
+      return res.status(400).json({
+        success: false,
+        message: "No unbooked active courier shipment group found for this seller.",
+      });
+    }
+
+    try {
+      const { createEcommerceShipment } = await import("../../../services/shipping/shippingService");
+      const booked = await createEcommerceShipment(order._id.toString(), targetGroup.groupId);
+      return res.status(200).json({
+        success: true,
+        message: "Courier shipment booked successfully with Shiprocket.",
+        data: {
+          groupId: targetGroup.groupId,
+          awbNumber: booked.shipmentResult?.awbNumber,
+          externalOrderId: booked.shipmentResult?.externalOrderId,
+        },
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || "Shiprocket booking failed").slice(0, 400);
+      await Order.updateOne(
+        { _id: order._id, "fulfillmentGroups.groupId": targetGroup.groupId },
+        { $set: { "fulfillmentGroups.$.thirdPartyOrderDetails.lastError": `Courier booking failed: ${msg}` } }
+      ).catch(() => undefined);
+      return res.status(400).json({
+        success: false,
+        message: `Courier booking failed: ${msg}`,
+      });
+    }
+  }
+);
+
+/**
+ * Sync (or cancel if already closed in app) a seller's Shiprocket courier group.
+ */
+export const syncSellerCourierShipment = asyncHandler(
+  async (req: Request, res: Response) => {
+    const sellerId = (req as any).user?.userId;
+    const { id } = req.params;
+    const { groupId } = req.body || {};
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+    const order: any = await Order.findOne(
+      isObjectId ? { $or: [{ _id: id }, { orderNumber: id }] } : { orderNumber: id }
+    );
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const sellerItems = await OrderItem.find({ order: order._id, seller: sellerId }).select("_id").lean();
+    if (!sellerItems || sellerItems.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found or not authorized" });
+    }
+    const sellerItemIds = new Set(sellerItems.map((it: any) => String(it._id)));
+
+    const group: any = (order.fulfillmentGroups || []).find((fg: any) => {
+      const isCourier = fg.fulfillmentType === "COURIER_SHIPPING" || fg.fulfillmentType === "THIRD_PARTY_API";
+      if (!isCourier) return false;
+      const isOwn =
+        (fg.seller && String(fg.seller) === String(sellerId)) ||
+        (Array.isArray(fg.items) && fg.items.some((itId: any) => sellerItemIds.has(String(itId))));
+      return isOwn && (!groupId || String(fg.groupId) === String(groupId));
+    });
+
+    if (!group) {
+      return res.status(404).json({ success: false, message: "Courier group not found for this seller" });
+    }
+
+    const isClosedOrder = ["Cancelled", "Rejected", "Returned"].includes(String(order.status));
+    const hasFailedCancel = Boolean(group.thirdPartyOrderDetails?.cancelRequestFailedAt);
+    if (!isClosedOrder && group.status !== "Cancelled" && !hasFailedCancel) {
+      return res.status(400).json({
+        success: false,
+        message: "Order is still active. Only closed/cancelled shipments can be cancelled at Shiprocket.",
+      });
+    }
+
+    const externalOrderId = String(group.thirdPartyOrderDetails?.externalOrderId || "").trim();
+    const providerId = group.thirdPartyOrderDetails?.providerId;
+    const markCancelled = async () => {
+      await Order.updateOne(
+        { _id: order._id, "fulfillmentGroups.groupId": group.groupId },
+        {
+          $set: {
+            "fulfillmentGroups.$.status": "Cancelled",
+            ...(group.thirdPartyOrderDetails ? { "fulfillmentGroups.$.thirdPartyOrderDetails.status": "Cancelled" } : {}),
+          },
+          ...(group.thirdPartyOrderDetails
+            ? {
+                $unset: {
+                  "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestFailedAt": 1,
+                  "fulfillmentGroups.$.thirdPartyOrderDetails.cancelRequestError": 1,
+                },
+              }
+            : {}),
+        }
+      );
+    };
+
+    if (!externalOrderId || providerId === "mock_provider") {
+      await markCancelled();
+      return res.status(200).json({ success: true, message: "Shipment marked as Cancelled." });
+    }
+
+    const { shiprocketHttpClient } = await import("../../../services/shipping/shiprocketHttpClient");
+    const { getShippingProvider } = await import("../../../services/shipping/shippingService");
+    if ((!providerId || providerId === "shiprocket") && shiprocketHttpClient.hasCredentials()) {
+      try {
+        const srRes: any = await shiprocketHttpClient.request({
+          method: "GET",
+          url: `/v1/external/orders/show/${externalOrderId}`,
+        });
+        const srOrder = srRes?.data || srRes;
+        const srStatus = String(srOrder?.status || "").trim().toUpperCase();
+        if (srStatus === "CANCELED" || srStatus === "CANCELLED") {
+          await markCancelled();
+          return res.status(200).json({
+            success: true,
+            message: `Synced: Shiprocket order #${externalOrderId} was already cancelled.`,
+          });
+        }
+        if (srStatus === "DELIVERED" || srStatus === "RTO DELIVERED") {
+          return res.status(400).json({
+            success: false,
+            message: `Cannot cancel: Shiprocket reports order #${externalOrderId} is ${srStatus}.`,
+          });
+        }
+      } catch {
+        // Proceed to cancel attempt below
+      }
+    }
+
+    const provider = getShippingProvider(providerId);
+    const cancelRes = await provider.cancelShipment(externalOrderId, `Order ${order.status} in app (Seller)`);
+    if (cancelRes.success) {
+      await markCancelled();
+      return res.status(200).json({
+        success: true,
+        message: `Shiprocket order #${externalOrderId} cancelled and synced.`,
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: cancelRes.message || "Could not cancel shipment at Shiprocket.",
+    });
   }
 );

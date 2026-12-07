@@ -3,15 +3,23 @@ import { Product } from '../../types/domain';
 import { useEffect, useState } from 'react';
 import { getStoreProducts } from '../../services/api/customerHomeService';
 import { useLocation } from '../../hooks/useLocation';
+import { useShowSellerDetails } from '../../hooks/useShowSellerDetails';
 import ProductCard from './components/ProductCard';
 
 export default function StorePage() {
     const { slug } = useParams<{ slug: string }>();
     const navigate = useNavigate();
     const { location } = useLocation();
+    const showSellerDetails = useShowSellerDetails();
     const [products, setProducts] = useState<Product[]>([]);
     const [shopData, setShopData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (!showSellerDetails) {
+            navigate('/', { replace: true });
+        }
+    }, [showSellerDetails, navigate]);
 
     useEffect(() => {
         const fetchData = async () => {

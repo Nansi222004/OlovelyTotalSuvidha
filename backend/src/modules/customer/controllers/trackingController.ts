@@ -299,24 +299,35 @@ export const getSellerLocationsForOrder = asyncHandler(
       });
     }
 
+    // Only mask third-party seller GPS/address pins for Customer viewers when showSellerDetails is disabled.
+    // Delivery partners and Admin still receive pickup coordinates so riders can navigate to stores.
+    const requesterType = (req as any).user?.userType;
+    const AppSettings = (await import("../../../models/AppSettings")).default;
+    const appSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const showSellerDetails = appSettingsDoc?.features?.showSellerDetails !== false;
+    const hideVendorPins = requesterType === "Customer" && !showSellerDetails;
+
     // Get all unique seller IDs from order items (safely handle platform/null seller items)
     const orderItems = await OrderItem.find({ order: order._id });
     const sellerIds = [
       ...new Set(
         orderItems
+          .filter((item) => !hideVendorPins || item.ownerType === "PLATFORM")
           .map((item) => (item.seller ? item.seller.toString() : ''))
           .filter(Boolean)
       ),
     ];
 
     // Get seller details including locations
-    const sellers = await Seller.find({ _id: { $in: sellerIds } }).select(
-      "storeName address city latitude longitude"
-    );
+    const sellers = sellerIds.length > 0
+      ? await Seller.find({ _id: { $in: sellerIds } }).select(
+          "storeName address city latitude longitude isPlatform"
+        )
+      : [];
 
     // Format seller locations
     const sellerLocations = sellers
-      .filter((seller) => seller.latitude && seller.longitude) // Only include sellers with location data
+      .filter((seller) => seller.latitude && seller.longitude && (!hideVendorPins || seller.isPlatform))
       .map((seller) => ({
         sellerId: seller._id.toString(),
         storeName: seller.storeName,

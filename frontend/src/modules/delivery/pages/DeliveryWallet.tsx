@@ -171,6 +171,11 @@ export default function DeliveryWallet() {
         },
       };
 
+      if (typeof (window as any).Razorpay !== "function") {
+        showToast("Razorpay checkout failed to load. Please refresh and try again.", "error");
+        return;
+      }
+
       const rzp = new (window as any).Razorpay(options);
       rzp.open();
     } catch (error: any) {

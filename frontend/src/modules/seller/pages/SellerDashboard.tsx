@@ -371,7 +371,7 @@ export default function SellerDashboard() {
           title={t("seller.pendingOrders", "Pending Orders")}
           value={stats.pendingOrders}
           accentColor="#a855f7"
-          to="/seller/orders?status=Pending"
+          to="/seller/orders?status=Received"
         />
         <DashboardCard
           icon={cancelledOrdersIcon}
@@ -580,13 +580,13 @@ export default function SellerDashboard() {
         {/* Pagination Footer */}
         <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
           <div className="text-xs sm:text-sm text-neutral-700">
-            Showing {startIndex + 1} to {Math.min(endIndex, newOrders.length)} of {newOrders.length} entries
+            Showing {newOrders.length === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, newOrders.length)} of {newOrders.length} entries
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
-              className={`p-2 border border-neutral-300 rounded ${currentPage === 1
+              disabled={currentPage <= 1}
+              className={`p-2 border border-neutral-300 rounded ${currentPage <= 1
                 ? 'text-neutral-400 cursor-not-allowed bg-neutral-50'
                 : 'text-neutral-700 hover:bg-neutral-50'
                 }`}
@@ -609,9 +609,9 @@ export default function SellerDashboard() {
               </svg>
             </button>
             <button
-              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-              disabled={currentPage === totalPages}
-              className={`p-2 border border-neutral-300 rounded ${currentPage === totalPages
+              onClick={() => setCurrentPage((prev) => Math.min(Math.max(1, totalPages), prev + 1))}
+              disabled={currentPage >= Math.max(1, totalPages)}
+              className={`p-2 border border-neutral-300 rounded ${currentPage >= Math.max(1, totalPages)
                 ? 'text-neutral-400 cursor-not-allowed bg-neutral-50'
                 : 'text-neutral-700 hover:bg-neutral-50'
                 }`}

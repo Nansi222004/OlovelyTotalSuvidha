@@ -49,7 +49,11 @@ const allowedOrigins = [
 ];
 
 const isLocalhostOrigin = (origin: string): boolean => {
-  return /^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/.test(origin);
+  return (
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/.test(origin) ||
+    origin === "capacitor://localhost" ||
+    origin === "ionic://localhost"
+  );
 };
 
 const corsOptions = {

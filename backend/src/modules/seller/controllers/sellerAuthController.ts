@@ -384,17 +384,43 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
 export const updateProfile = asyncHandler(
   async (req: Request, res: Response) => {
     const sellerId = (req as any).user.userId;
-    const updates = req.body;
+    const rawBody = req.body && typeof req.body === "object" ? req.body : {};
 
-    // Prevent updating sensitive fields directly
-    const restrictedFields = [
-      "password",
-      "mobile",
-      "email",
-      "status",
-      "balance",
+    // Strict allowlist — prevents mass assignment of status, vendorType, commission, balances, or roles
+    const allowedFields = [
+      "sellerName",
+      "storeName",
+      "category",
+      "categories",
+      "address",
+      "city",
+      "pincode",
+      "searchLocation",
+      "latitude",
+      "longitude",
+      "serviceRadiusKm",
+      "panCard",
+      "taxName",
+      "taxNumber",
+      "fssaiLicNo",
+      "accountName",
+      "bankName",
+      "branch",
+      "accountNumber",
+      "ifsc",
+      "upiId",
+      "profile",
+      "logo",
+      "storeBanner",
+      "storeDescription",
+      "workingHours",
     ];
-    restrictedFields.forEach((field) => delete updates[field]);
+    const updates: Record<string, any> = {};
+    for (const field of allowedFields) {
+      if (rawBody[field] !== undefined) {
+        updates[field] = rawBody[field];
+      }
+    }
 
     // Handle location update (convert lat/lng to GeoJSON)
     if (updates.latitude && updates.longitude) {

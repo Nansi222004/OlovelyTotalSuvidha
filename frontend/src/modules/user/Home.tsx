@@ -44,7 +44,6 @@ export default function Home() {
     cookingIdeas: [],
   });
 
-  const [products, setProducts] = useState<any[]>([]);
   const { activeChannel: channelFilter, setActiveChannel: setChannelFilter } = useCustomerChannel();
   const { settings: appSettings } = useAppSettings();
   const quickCommerceEnabled = appSettings.commerceChannels?.quickCommerceEnabled !== false;
@@ -168,7 +167,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [activeTab, location?.latitude, location?.longitude]);
+  }, [activeTab, location?.latitude, location?.longitude, quickCommerceEnabled, ecommerceEnabled]);
 
   // Restore scroll position when returning to this page
   useEffect(() => {
@@ -239,30 +238,6 @@ export default function Home() {
     };
   }, []);
 
-  const getFilteredProducts = (tabId: string) => {
-    let list = products;
-    if (channelFilter === 'QUICK_COMMERCE') {
-      list = list.filter((p) => p.productType === 'QUICK_COMMERCE');
-    } else if (channelFilter === 'ECOMMERCE') {
-      list = list.filter((p) => p.productType === 'ECOMMERCE');
-    } else if (channelFilter === 'WHOLESALE') {
-      list = list.filter((p) => p.wholesaleEnabled && (p.wholesalePrice || 0) > 0);
-    }
-    if (tabId === "all") {
-      return list;
-    }
-    return list.filter(
-      (p) =>
-        p.categoryId === tabId ||
-        (p.category && (p.category._id === tabId || p.category.slug === tabId))
-    );
-  };
-
-  const filteredProducts = useMemo(
-    () => getFilteredProducts(activeTab),
-    [activeTab, products, channelFilter]
-  );
-
   const filteredLowestPrices = useMemo(() => {
     const list = homeData.lowestPrices || [];
     if (channelFilter === 'QUICK_COMMERCE') {
@@ -277,7 +252,7 @@ export default function Home() {
     return list;
   }, [homeData.lowestPrices, channelFilter]);
 
-  if (loading && !products.length) {
+  if (loading && !homeData.categories?.length && !qcProducts.length && !ecomProducts.length) {
     return <PageLoader />; // Let the global IconLoader handle the initial loading state
   }
 
@@ -462,29 +437,6 @@ export default function Home() {
               );
             })}
           </>
-        )}
-
-        {/* Filtered Products Section */}
-        {activeTab !== "all" && filteredProducts.length > 0 && (
-          <div data-products-section className="mt-6 mb-6 md:mt-8 md:mb-8">
-            <h2 className="text-lg md:text-2xl font-semibold text-neutral-900 mb-3 md:mb-6 px-4 md:px-6 lg:px-8 tracking-tight capitalize">
-              {activeTab === "grocery" ? t("home.groceryItems", "Grocery Items") : activeTab}
-            </h2>
-            <div className="px-4 md:px-6 lg:px-8">
-              <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-4">
-                {filteredProducts.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    categoryStyle={true}
-                    showBadge={true}
-                    showPackBadge={false}
-                    showStockInfo={true}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
         )}
 
         {activeTab === "all" && (

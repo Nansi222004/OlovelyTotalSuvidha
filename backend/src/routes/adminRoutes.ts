@@ -36,6 +36,7 @@ import * as withdrawalController from "../modules/admin/controllers/adminWithdra
 
 // Tax Controllers
 import * as taxController from "../modules/admin/controllers/adminTaxController";
+import * as reviewController from "../modules/admin/controllers/adminReviewController";
 
 // Cash Collection Controllers
 import * as cashCollectionController from "../modules/admin/controllers/adminCashCollectionController";
@@ -187,6 +188,11 @@ router.post("/return-requests/:id/assign-delivery", returnController.assignDeliv
 router.get("/delivery/available-for-return", returnController.getAvailableDeliveryPartnersForReturn);
 
 // ==================== Customer Routes ====================
+// ==================== Product Reviews Routes ====================
+router.get("/reviews/stats", reviewController.getReviewStats);
+router.get("/reviews", reviewController.getAllReviews);
+router.patch("/reviews/:id/status", reviewController.updateReviewStatus);
+
 router.get("/customers", customerController.getAllCustomers);
 router.get("/customers/:id", customerController.getCustomerById);
 router.patch("/customers/:id/status", customerController.updateCustomerStatus);

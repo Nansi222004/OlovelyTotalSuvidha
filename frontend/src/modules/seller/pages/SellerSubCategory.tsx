@@ -10,6 +10,7 @@ export default function SellerSubCategory() {
     const [sortColumn, setSortColumn] = useState<string | null>(null);
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
     const [totalPages, setTotalPages] = useState(1);
+    const [totalEntries, setTotalEntries] = useState(0);
 
     // Fetch subcategories from API
     useEffect(() => {
@@ -27,9 +28,13 @@ export default function SellerSubCategory() {
                 const response = await getAllSubcategories(params);
                 if (response.success && response.data) {
                     setSubcategories(response.data);
-                    // Extract pagination info if available
-                    if ((response as any).pagination) {
-                        setTotalPages((response as any).pagination.pages);
+                    const pag = (response as any).pagination;
+                    if (pag) {
+                        setTotalPages(Math.max(1, pag.pages || 1));
+                        setTotalEntries(pag.total ?? response.data.length);
+                    } else {
+                        setTotalPages(1);
+                        setTotalEntries(response.data.length);
                     }
                 } else {
                     setError(response.message || 'Failed to fetch subcategories');
@@ -62,11 +67,11 @@ export default function SellerSubCategory() {
         });
     }
 
-    // Pagination (client-side if API doesn't handle it)
-    const displayTotalPages = totalPages > 1 ? totalPages : Math.ceil(sortedSubcategories.length / rowsPerPage);
+    // Server-side pagination backed by response.pagination (no double client slicing)
+    const displayTotalPages = totalPages;
     const startIndex = (currentPage - 1) * rowsPerPage;
-    const endIndex = startIndex + rowsPerPage;
-    const displayedSubcategories = sortedSubcategories.slice(startIndex, endIndex);
+    const endIndex = startIndex + sortedSubcategories.length;
+    const displayedSubcategories = sortedSubcategories;
 
     const handleSort = (column: string) => {
         if (sortColumn === column) {
@@ -123,7 +128,7 @@ export default function SellerSubCategory() {
                 {totalPages > 1 && (
                     <div className="p-4 border-t border-neutral-100 flex flex-col sm:flex-row justify-between items-center gap-3">
                         <div className="text-sm text-neutral-600">
-                            Showing {startIndex + 1} to {Math.min(endIndex, sortedSubcategories.length)} of {sortedSubcategories.length} entries
+                            Showing {totalEntries === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, totalEntries)} of {totalEntries} entries
                         </div>
                         <div className="flex items-center gap-2">
                             <button

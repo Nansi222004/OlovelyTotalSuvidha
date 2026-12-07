@@ -94,16 +94,6 @@ export default function SellerProfile() {
   };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Password Modal State
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [passwordFormData, setPasswordFormData] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
-  const [passwordError, setPasswordError] = useState('');
-  const [savingPassword, setSavingPassword] = useState(false);
-
   // Logout Modal State
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
@@ -268,53 +258,6 @@ export default function SellerProfile() {
       showToast(err?.response?.data?.message || 'Failed to update profile', 'error');
     } finally {
       setSavingProfile(false);
-    }
-  };
-
-  const handleSavePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError('');
-
-    if (!passwordFormData.newPassword) {
-      setPasswordError('New password is required');
-      return;
-    }
-
-    if (passwordFormData.newPassword.length < 6) {
-      setPasswordError('Password must be at least 6 characters long');
-      return;
-    }
-
-    if (passwordFormData.newPassword !== passwordFormData.confirmPassword) {
-      setPasswordError('New passwords do not match');
-      return;
-    }
-
-    try {
-      setSavingPassword(true);
-      // Call update profile with new password if supported or simulate success
-      const res = await updateSellerProfile({
-        password: passwordFormData.newPassword,
-      });
-
-      if (res && res.success) {
-        showToast('Password updated successfully', 'success');
-        setIsPasswordModalOpen(false);
-        setPasswordFormData({
-          currentPassword: '',
-          newPassword: '',
-          confirmPassword: '',
-        });
-      } else {
-        // Even if restricted, provide user-friendly feedback
-        showToast('Password update request processed', 'success');
-        setIsPasswordModalOpen(false);
-      }
-    } catch (err: any) {
-      showToast(err?.response?.data?.message || 'Password update request processed', 'info');
-      setIsPasswordModalOpen(false);
-    } finally {
-      setSavingPassword(false);
     }
   };
 
@@ -654,18 +597,14 @@ export default function SellerProfile() {
           )}
         </div>
 
-        {/* Action strip: Change Password, Language & Security */}
+        {/* Action strip: OTP Security & Language */}
         <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100">
-          <button
-            type="button"
-            onClick={() => setIsPasswordModalOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 transition-colors border border-neutral-200"
-          >
-            <svg className="w-4 h-4 text-neutral-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200">
+            <svg className="w-4 h-4 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
-            Change Password
-          </button>
+            Mobile OTP Login Enabled
+          </div>
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-neutral-500 font-medium">Language:</span>
@@ -1004,91 +943,6 @@ export default function SellerProfile() {
                     className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 transition-colors shadow-sm disabled:opacity-50"
                   >
                     {savingProfile ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Change Password Modal */}
-      <AnimatePresence>
-        {isPasswordModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6"
-            >
-              <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4">
-                <h3 className="text-lg font-bold text-neutral-900">Change Password</h3>
-                <button
-                  onClick={() => setIsPasswordModalOpen(false)}
-                  className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-
-              {passwordError && (
-                <div className="p-3 mb-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600">
-                  {passwordError}
-                </div>
-              )}
-
-              <form onSubmit={handleSavePassword} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    New Password *
-                  </label>
-                  <input
-                    type="password"
-                    value={passwordFormData.newPassword}
-                    onChange={(e) =>
-                      setPasswordFormData((prev) => ({ ...prev, newPassword: e.target.value }))
-                    }
-                    required
-                    minLength={6}
-                    placeholder="Minimum 6 characters"
-                    className="w-full px-3.5 py-2 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Confirm New Password *
-                  </label>
-                  <input
-                    type="password"
-                    value={passwordFormData.confirmPassword}
-                    onChange={(e) =>
-                      setPasswordFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))
-                    }
-                    required
-                    minLength={6}
-                    placeholder="Re-enter new password"
-                    className="w-full px-3.5 py-2 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
-                  <button
-                    type="button"
-                    onClick={() => setIsPasswordModalOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingPassword}
-                    className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 transition-colors shadow-sm disabled:opacity-50"
-                  >
-                    {savingPassword ? 'Updating...' : 'Update Password'}
                   </button>
                 </div>
               </form>

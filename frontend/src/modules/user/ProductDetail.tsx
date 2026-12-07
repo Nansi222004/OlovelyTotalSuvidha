@@ -1208,7 +1208,7 @@ export default function ProductDetail() {
                         {product.pack}
                       </span>
                     </div>
-                    {product.fssaiLicNo && (
+                    {product.fssaiLicNo && (product.isPlatform || (appSettings?.features?.showSellerDetails !== false && product.showSellerDetails !== false)) && (
                       <div className="flex items-start">
                         <span className="text-xs font-semibold text-neutral-800 w-[180px] flex-shrink-0">
                           FSSAI License:

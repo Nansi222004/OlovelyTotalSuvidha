@@ -18,6 +18,9 @@ export interface Order {
   deliveryBoyName?: string;
   deliveryBoyPhone?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
+  cancellationReason?: string;
+  cancelledAt?: string;
   orderType?: string;
   trackingNumber?: string;
   fulfillmentGroups?: any[];
@@ -99,6 +102,14 @@ export interface OrderDetail {
   orderSubtotal?: number;
   paymentMethod: string;
   paymentStatus: string;
+  codPaidToAdminAt?: string | null;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  courierCodStatus?: {
+    status: 'PENDING_REMITTANCE' | 'REMITTED' | 'CANCELLED' | string;
+    remittedAt?: string;
+    codAmount?: number;
+  } | null;
   deliveryAddress: DeliveryAddress;
   /** "Sold by" seller details printed on the invoice. */
   sellerDetails?: {
@@ -148,12 +159,32 @@ export interface GetOrdersParams {
   dateFrom?: string;
   dateTo?: string;
   status?: string;
+  paymentStatus?: string;
+  paymentMethod?: string;
   search?: string;
   channel?: 'QUICK_COMMERCE' | 'ECOMMERCE';
   page?: number;
   limit?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+}
+
+export interface SellerOrdersStats {
+  totalCount: number;
+  pendingCount: number;
+  activeCount: number;
+  deliveredCount: number;
+  totalRevenue: number;
+}
+
+export interface GetOrdersApiResponse extends ApiResponse<Order[]> {
+  stats?: SellerOrdersStats;
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
 }
 
 export interface PaginatedResponse<T> {
@@ -169,8 +200,8 @@ export interface PaginatedResponse<T> {
 /**
  * Get orders with filters
  */
-export const getOrders = async (params?: GetOrdersParams): Promise<ApiResponse<Order[]>> => {
-  const response = await api.get<ApiResponse<Order[]>>('/orders', { params });
+export const getOrders = async (params?: GetOrdersParams): Promise<GetOrdersApiResponse> => {
+  const response = await api.get<GetOrdersApiResponse>('/orders', { params });
   return response.data;
 };
 
@@ -326,6 +357,7 @@ export interface ShippingLabelData {
   customerName: string;
   customerPhone?: string;
   deliveryAddress: any;
+  isPlatformPickup?: boolean;
   pickupStoreName?: string;
   pickupAddress?: string;
   deliveryOption?: string;
@@ -361,5 +393,118 @@ export const getOrderShippingLabel = async (
   params?: { groupId?: string; channel?: string }
 ): Promise<ApiResponse<ShippingLabelResponse>> => {
   const response = await api.get<ApiResponse<ShippingLabelResponse>>(`/orders/${orderId}/shipping-label`, { params });
+  return response.data;
+};
+
+export interface SellerOrderTrackingResponse {
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  deliveryAddress: {
+    address?: string;
+    city?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+  store: { lat: number; lng: number } | null;
+  deliveryBoy: {
+    _id: string;
+    name: string;
+    mobile?: string;
+    location?: { type?: string; coordinates?: [number, number] };
+    updatedAt?: string;
+  } | null;
+}
+
+/** Get live rider GPS tracking for a seller's Quick Commerce order */
+export const getSellerOrderTracking = async (
+  orderId: string
+): Promise<ApiResponse<SellerOrderTrackingResponse>> => {
+  const response = await api.get<ApiResponse<SellerOrderTrackingResponse>>(`/orders/${orderId}/tracking`);
+  return response.data;
+};
+
+export type SellerCourierStage =
+  | 'awaiting_pickup'
+  | 'in_transit'
+  | 'not_booked'
+  | 'delivered'
+  | 'rto'
+  | 'cancelled'
+  | 'test';
+
+export type SellerNotBookedReason =
+  | 'awaiting_payment'
+  | 'awaiting_seller'
+  | 'booking_failed'
+  | 'accepted_not_booked';
+
+export interface SellerCourierShipmentRow {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  total: number;
+  customerName?: string;
+  customerPhone?: string;
+  createdAt: string;
+  groupId: string;
+  groupStatus: string;
+  carrier?: string;
+  awbNumber?: string;
+  trackingUrl?: string;
+  externalOrderId?: string;
+  shipmentId?: string;
+  carrierStatus?: string;
+  lastError?: string;
+  codAmount?: number;
+  stage: SellerCourierStage;
+  notBookedReason?: SellerNotBookedReason | null;
+  orderClosedButShipmentLive?: boolean;
+  courierCancelFailed?: boolean;
+  cancelRequestFailedAt?: string;
+  cancelRequestError?: string;
+}
+
+export interface SellerCourierShipmentsResponse {
+  rows: SellerCourierShipmentRow[];
+  counts: Record<SellerCourierStage, number>;
+  warnings: number;
+  pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+/** Seller-scoped Courier (Shiprocket) shipments list, matching Admin's Courier Shipments stages */
+export const getSellerCourierShipments = async (params: {
+  stage?: SellerCourierStage | 'all';
+  page?: number;
+  limit?: number;
+  search?: string;
+}): Promise<ApiResponse<SellerCourierShipmentsResponse>> => {
+  const response = await api.get<ApiResponse<SellerCourierShipmentsResponse>>('/orders/courier-shipments', { params });
+  return response.data;
+};
+
+/** Retry Shiprocket booking for an unbooked / failed seller courier group */
+export const retrySellerCourierShipment = async (
+  orderId: string,
+  groupId?: string
+): Promise<ApiResponse<{ groupId: string; awbNumber?: string; externalOrderId?: string }>> => {
+  const response = await api.post<ApiResponse<{ groupId: string; awbNumber?: string; externalOrderId?: string }>>(
+    `/orders/${orderId}/retry-shipment`,
+    groupId ? { groupId } : {}
+  );
+  return response.data;
+};
+
+/** Sync or cancel a closed order's Shiprocket shipment for a seller */
+export const syncSellerCourierShipment = async (
+  orderId: string,
+  groupId?: string
+): Promise<ApiResponse<void>> => {
+  const response = await api.post<ApiResponse<void>>(
+    `/orders/${orderId}/sync-shipment`,
+    groupId ? { groupId } : {}
+  );
   return response.data;
 };

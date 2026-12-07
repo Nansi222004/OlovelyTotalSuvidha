@@ -21,6 +21,7 @@ type SortDirection = "asc" | "desc";
 export default function AdminPendingOrders() {
   const { isAuthenticated, token } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [totalEntries, setTotalEntries] = useState(0);
   const [dateRange, setDateRange] = useState("");
   const [seller, setSeller] = useState("All Sellers");
   const [status, setStatus] = useState("Pending");
@@ -72,8 +73,10 @@ export default function AdminPendingOrders() {
         const response = await getOrdersByStatus("Pending", params);
         if (response.success && Array.isArray(response.data)) {
           setOrders(response.data);
+          setTotalEntries(response.pagination?.total ?? response.data.length);
         } else {
           setOrders([]);
+          setTotalEntries(0);
         }
       } catch (err: any) {
         console.error("Error fetching orders:", err);
@@ -227,10 +230,11 @@ export default function AdminPendingOrders() {
     return { totalCount, totalAmount, unassignedCount, assignedCount };
   }, [orders]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredAndSortedOrders.length / parseInt(entriesPerPage)));
+  // Server-side pagination: total comes from the API, rows are already the current page
+  const totalPages = Math.max(1, Math.ceil(totalEntries / parseInt(entriesPerPage)));
   const startIndex = (currentPage - 1) * parseInt(entriesPerPage);
   const endIndex = startIndex + parseInt(entriesPerPage);
-  const paginatedOrders = filteredAndSortedOrders.slice(startIndex, endIndex);
+  const paginatedOrders = filteredAndSortedOrders;
 
   const handlePreviousPage = () => {
     setCurrentPage((prev) => Math.max(1, prev - 1));
@@ -278,7 +282,7 @@ export default function AdminPendingOrders() {
               setCurrentPage(1);
               setLoading(true);
               getOrdersByStatus("Pending", { page: 1, limit: parseInt(entriesPerPage) })
-                .then(res => { if (res.success) setOrders(res.data); })
+                .then(res => { if (res.success) { setOrders(res.data); setTotalEntries(res.pagination?.total ?? res.data.length); } })
                 .finally(() => setLoading(false));
             }}
             className="px-3.5 py-2 text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200/80 rounded-xl transition-all flex items-center gap-1.5"
@@ -696,7 +700,7 @@ export default function AdminPendingOrders() {
         {/* Pagination Footer */}
         <div className="px-4 py-3.5 bg-neutral-50/80 border-t border-neutral-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
           <div>
-            Showing <span className="font-semibold text-neutral-900">{filteredAndSortedOrders.length === 0 ? 0 : startIndex + 1}</span> to <span className="font-semibold text-neutral-900">{Math.min(endIndex, filteredAndSortedOrders.length)}</span> of <span className="font-semibold text-neutral-900">{filteredAndSortedOrders.length}</span> entries
+            Showing <span className="font-semibold text-neutral-900">{filteredAndSortedOrders.length === 0 ? 0 : startIndex + 1}</span> to <span className="font-semibold text-neutral-900">{startIndex + filteredAndSortedOrders.length}</span> of <span className="font-semibold text-neutral-900">{totalEntries}</span> entries
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -749,6 +753,7 @@ export default function AdminPendingOrders() {
               const response = await getOrdersByStatus("Pending", params);
               if (response.success) {
                 setOrders(response.data);
+                setTotalEntries(response.pagination?.total ?? response.data.length);
               }
             } catch (err) {
               console.error("Error refreshing orders:", err);

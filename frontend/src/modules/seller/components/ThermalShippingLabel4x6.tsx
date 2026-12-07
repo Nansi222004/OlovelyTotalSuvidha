@@ -2,6 +2,7 @@ import React from 'react';
 import type { ShippingLabelData } from '../../../services/api/orderService';
 import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { BarcodeGraphic } from '../../admin/components/BarcodeLabel';
+import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
 
 export interface ThermalShippingLabel4x6Props {
   label: ShippingLabelData;
@@ -10,7 +11,13 @@ export interface ThermalShippingLabel4x6Props {
 
 export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalShippingLabel4x6Props>(
   ({ label, className = '' }, ref) => {
+    const showSellerDetails = useShowSellerDetails();
     const isQc = label.channel === 'QUICK_COMMERCE' || label.type === 'INTERNAL_THERMAL';
+    const isPlatformPickup =
+      label.isPlatformPickup !== undefined
+        ? Boolean(label.isPlatformPickup)
+        : /platform|olovely total suvidha/i.test(String(label.pickupStoreName || ''));
+    const hideVendorPickup = !showSellerDetails && !isPlatformPickup;
     const deliveryAddr = label.deliveryAddress || {};
     const addressInfo = formatDeliveryAddress(deliveryAddr);
     const city = deliveryAddr.city || 'Patna';
@@ -182,10 +189,10 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
               Pickup Store
             </div>
             <div className="font-bold text-[7.5pt] leading-tight truncate">
-              {label.pickupStoreName || 'Olovely Store'}
+              {hideVendorPickup ? 'Olovely Fulfillment' : (label.pickupStoreName || 'Olovely Store')}
             </div>
             <div className="text-[6.5pt] text-gray-700 mt-0.5 line-clamp-2">
-              {label.pickupAddress || 'Patna, Bihar'}
+              {hideVendorPickup ? 'Olovely Partner Dispatch' : (label.pickupAddress || 'Patna, Bihar')}
             </div>
           </div>
 

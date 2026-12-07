@@ -39,27 +39,29 @@ export default function OrderNotificationCard({
         vibrate();
     }, [vibrate]);
 
-    // Play audio on user interaction with better error handling
+    // Clear sound prompt badge on user interaction (ringtone playback is handled at DeliveryLayout level)
     const handleUserInteraction = async () => {
-        if (!hasUserInteracted && audioRef.current) {
-            try {
-                // Ensure audio is loaded
-                if (audioRef.current.readyState < 2) {
-                    audioRef.current.load();
-                }
-                await audioRef.current.play();
-                setHasUserInteracted(true);
-                setAudioError(null);
-            } catch (error: any) {
-                console.error('Failed to play audio:', error);
-                if (error.name === 'NotAllowedError') {
-                    setAudioError('Audio permission denied');
-                } else if (error.name === 'NotSupportedError') {
-                    setAudioError('Audio not supported on this device');
-                } else {
-                    setAudioError('Failed to play audio');
+        if (!hasUserInteracted) {
+            if (audioRef.current) {
+                try {
+                    if (audioRef.current.readyState < 2) {
+                        audioRef.current.load();
+                    }
+                    await audioRef.current.play();
+                } catch (error: any) {
+                    console.error('Failed to play audio:', error);
+                    if (error.name === 'NotAllowedError') {
+                        setAudioError('Audio permission denied');
+                    } else if (error.name === 'NotSupportedError') {
+                        setAudioError('Audio not supported on this device');
+                    } else {
+                        setAudioError('Failed to play audio');
+                    }
+                    return;
                 }
             }
+            setHasUserInteracted(true);
+            setAudioError(null);
         }
     };
 
@@ -183,9 +185,9 @@ export default function OrderNotificationCard({
                         </div>
                         <h3 className="text-base sm:text-lg font-bold text-neutral-900">{t("delivery.newOrder", "New Order!")}</h3>
                     </div>
-                    {(audioError || !hasUserInteracted) && (
+                    {audioError && (
                         <div className="text-xs text-neutral-500 bg-neutral-100 px-2 py-1 rounded whitespace-nowrap">
-                            {audioError || 'Tap to enable sound'}
+                            {audioError}
                         </div>
                     )}
                 </div>

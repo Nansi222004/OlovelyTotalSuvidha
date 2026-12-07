@@ -1,6 +1,9 @@
 import { Request, Response } from "express";
+import Order from "../../../models/Order";
 import OrderItem from "../../../models/OrderItem";
+import { applySellerItemChannelFilter } from "../../../utils/sellerChannelItemFilter";
 import { asyncHandler } from "../../../utils/asyncHandler";
+import { resolveAuthorizedSellerChannel } from "../../../utils/sellerChannelHelper";
 
 /**
  * Get seller's sales report with filters, sorting, and pagination
@@ -12,46 +15,83 @@ export const getSalesReport = asyncHandler(
             fromDate,
             toDate,
             search,
+            channel,
             page = "1",
             limit = "10",
             sortBy = "createdAt",
             sortOrder = "desc",
         } = req.query;
 
-        // Build query - filter by authenticated seller
-        const query: any = { seller: sellerId };
+        // Validate optional channel against seller vendorType
+        let reportChannel: string | null = null;
+        if (channel) {
+            const resolution = await resolveAuthorizedSellerChannel(sellerId, String(channel));
+            if (resolution.error) {
+                return res.status(resolution.statusCode || 400).json({
+                    success: false,
+                    message: resolution.error,
+                });
+            }
+            reportChannel = resolution.data?.activeChannel || null;
+        }
 
-        // Date range filter
+        // Build query - filter by authenticated seller; channel by the item's checkout snapshot
+        // so sales for deleted/changed products stay in the report
+        const query: any = { seller: sellerId };
+        await applySellerItemChannelFilter(query, sellerId, reportChannel);
+
+        // Date range filter (validate parsed dates)
         if (fromDate || toDate) {
-            query.createdAt = {};
+            const createdFilter: Record<string, Date> = {};
             if (fromDate) {
-                query.createdAt.$gte = new Date(fromDate as string);
+                const startDay = new Date(String(fromDate));
+                if (!isNaN(startDay.getTime())) createdFilter.$gte = startDay;
             }
             if (toDate) {
-                // Set to end of day
-                const endDay = new Date(toDate as string);
-                endDay.setHours(23, 59, 59, 999);
-                query.createdAt.$lte = endDay;
+                const endDay = new Date(String(toDate));
+                if (!isNaN(endDay.getTime())) {
+                    if (!/T\d{2}:/.test(String(toDate))) {
+                        endDay.setHours(23, 59, 59, 999);
+                    }
+                    createdFilter.$lte = endDay;
+                }
+            }
+            if (Object.keys(createdFilter).length > 0) {
+                query.createdAt = createdFilter;
             }
         }
 
-        // Search filter (on product name or order ID)
+        // Search filter (product name or order number)
         if (search) {
+            const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const matchingOrderIds = await Order.find({
+                orderNumber: { $regex: escaped, $options: "i" },
+            }).distinct("_id");
             query.$or = [
-                { productName: { $regex: search, $options: "i" } },
-                // If orderId is available as a string or regex matchable field
-                // Note: orderId in OrderItem is an ObjectId pointing to Order model
+                { productName: { $regex: escaped, $options: "i" } },
+                { order: { $in: matchingOrderIds } },
             ];
         }
 
-        // Pagination
-        const pageNum = parseInt(page as string);
-        const limitNum = parseInt(limit as string);
+        // Pagination (clamped safely against NaN or non-positive values)
+        const pageNum = Math.max(1, parseInt(String(page || "1"), 10) || 1);
+        const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit || "10"), 10) || 10));
         const skip = (pageNum - 1) * limitNum;
 
-        // Sort
-        const sort: any = {};
-        sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
+        // Sort (map frontend keys to schema fields)
+        const sortMap: Record<string, string> = {
+            orderId: "order",
+            total: "total",
+            subtotal: "total",
+            productName: "productName",
+            variantTitle: "variantTitle",
+            createdAt: "createdAt",
+            _id: "_id",
+        };
+        const resolvedSort = sortMap[String(sortBy || "createdAt")] || "createdAt";
+        const sort: any = {
+            [resolvedSort]: sortOrder === "asc" ? 1 : -1,
+        };
 
         // Get order items with populated order info
         const orderItems = await OrderItem.find(query)
@@ -88,7 +128,7 @@ export const getSalesReport = asyncHandler(
                 page: pageNum,
                 limit: limitNum,
                 total,
-                pages: Math.ceil(total / limitNum),
+                pages: Math.max(1, Math.ceil(total / limitNum)),
             },
         });
     }

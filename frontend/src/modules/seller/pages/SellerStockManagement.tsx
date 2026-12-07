@@ -4,6 +4,7 @@ import { getProducts, updateStock, Product } from '../../../services/api/product
 import { getCategories } from '../../../services/api/categoryService';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { useSellerChannel } from '../../../context/SellerChannelContext';
 import { isUnlimitedStock } from "../../../utils/stockDisplay";
 
 interface StockItem {
@@ -43,9 +44,11 @@ export default function SellerStockManagement() {
     const [currentPage, setCurrentPage] = useState(1);
     const [sortColumn, setSortColumn] = useState<string | null>(null);
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-    const [categories, setCategories] = useState<string[]>([]);
+    const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
     const [totalPages, setTotalPages] = useState(1);
+    const [totalProducts, setTotalProducts] = useState(0);
     const { user } = useAuth();
+    const { activeChannel } = useSellerChannel();
 
     useEffect(() => {
         const query = searchParams.get('stock') || searchParams.get('filter');
@@ -54,20 +57,20 @@ export default function SellerStockManagement() {
         }
     }, [searchParams]);
 
-    // Fetch categories for filter
+    // Fetch categories for filter (channel-scoped)
     useEffect(() => {
         const fetchCats = async () => {
             try {
-                const res = await getCategories();
-                if (res.success) {
-                    setCategories(res.data.map(cat => cat.name));
+                const res = await getCategories(activeChannel ? { channel: activeChannel } : undefined);
+                if (res.success && Array.isArray(res.data)) {
+                    setCategories(res.data.map(cat => ({ id: cat._id, name: cat.name })));
                 }
             } catch (err) {
                 console.error("Error fetching categories:", err);
             }
         };
         fetchCats();
-    }, []);
+    }, [activeChannel]);
 
     // Helper to resolve image URL
     const resolveImageUrl = (url: string | undefined) => {
@@ -97,6 +100,9 @@ export default function SellerStockManagement() {
                     limit: rowsPerPage,
                 };
 
+                if (activeChannel) {
+                    params.channel = activeChannel;
+                }
                 if (categoryFilter !== 'All Category') {
                     params.category = categoryFilter;
                 }
@@ -104,6 +110,9 @@ export default function SellerStockManagement() {
                     params.status = 'published';
                 } else if (statusFilter === 'Unpublished') {
                     params.status = 'unpublished';
+                }
+                if (searchTerm.trim()) {
+                    params.search = searchTerm.trim();
                 }
 
                 const response = await getProducts(params);
@@ -128,6 +137,9 @@ export default function SellerStockManagement() {
                     setStockItems(items);
                     if ((response as any).pagination) {
                         setTotalPages((response as any).pagination.pages);
+                        setTotalProducts((response as any).pagination.total ?? response.data.length);
+                    } else {
+                        setTotalProducts(response.data.length);
                     }
                 } else {
                     setError(response.message || 'Failed to fetch stock items');
@@ -145,7 +157,7 @@ export default function SellerStockManagement() {
         const intervalId = setInterval(fetchStockItems, 30000);
 
         return () => clearInterval(intervalId);
-    }, [currentPage, rowsPerPage, categoryFilter, statusFilter, user]);
+    }, [currentPage, rowsPerPage, categoryFilter, statusFilter, searchTerm, activeChannel, user]);
 
     // Handle stock update
     const handleStockUpdate = async (productId: string, variationId: string, newStock: number) => {
@@ -181,7 +193,9 @@ export default function SellerStockManagement() {
         const q = String(searchTerm || "").toLowerCase();
         const matchesSearch = String(item.name || "").toLowerCase().includes(q) ||
             String(item.seller || "").toLowerCase().includes(q);
-        const matchesCategory = categoryFilter === 'All Category' || item.category === categoryFilter;
+        const matchesCategory = categoryFilter === 'All Category' ||
+            categories.find(c => c.id === categoryFilter)?.name === item.category ||
+            item.category === categoryFilter;
         const matchesStatus = statusFilter === 'All Products' ||
             (statusFilter === 'Published' && item.status === 'Published') ||
             (statusFilter === 'Unpublished' && item.status === 'Unpublished');
@@ -253,12 +267,15 @@ export default function SellerStockManagement() {
                             <label className="block text-xs text-neutral-600 mb-1">Filter by Category</label>
                             <select
                                 value={categoryFilter}
-                                onChange={(e) => setCategoryFilter(e.target.value)}
+                                onChange={(e) => {
+                                    setCategoryFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 className="w-full bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer"
                             >
                                 <option value="All Category">All Category</option>
                                 {categories.map((cat) => (
-                                    <option key={cat} value={cat}>{cat}</option>
+                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
                                 ))}
                             </select>
                         </div>
@@ -267,7 +284,10 @@ export default function SellerStockManagement() {
                             <label className="block text-xs text-neutral-600 mb-1">Filter by Status</label>
                             <select
                                 value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
+                                onChange={(e) => {
+                                    setStatusFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 className="w-full bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer"
                             >
                                 <option value="All Products">All Products</option>
@@ -280,7 +300,10 @@ export default function SellerStockManagement() {
                             <label className="block text-xs text-neutral-600 mb-1">Filter by Stock</label>
                             <select
                                 value={stockFilter}
-                                onChange={(e) => setStockFilter(e.target.value)}
+                                onChange={(e) => {
+                                    setStockFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 className="w-full bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer"
                             >
                                 <option value="All Products">All Products</option>
@@ -347,7 +370,10 @@ export default function SellerStockManagement() {
                                 type="text"
                                 placeholder="Search"
                                 value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                onChange={(e) => {
+                                    setSearchTerm(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 className="pl-3 pr-8 py-1.5 border border-neutral-300 rounded text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none w-48"
                             />
                             <svg
@@ -509,8 +535,10 @@ export default function SellerStockManagement() {
                                             <input
                                                 type="number"
                                                 min="0"
-                                                defaultValue={typeof item.stock === 'number' ? item.stock : 0}
-                                                className="w-16 px-2 py-1 border border-neutral-300 rounded text-xs focus:ring-1 focus:ring-teal-500 outline-none"
+                                                key={`${item.variationId}-${item.stock}`}
+                                                defaultValue={typeof item.stock === 'number' ? item.stock : ''}
+                                                placeholder={item.stock === 'Unlimited' ? 'Fixed qty' : '0'}
+                                                className="w-20 px-2 py-1 border border-neutral-300 rounded text-xs focus:ring-1 focus:ring-teal-500 outline-none"
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {
                                                         const val = parseInt((e.target as HTMLInputElement).value);
@@ -560,7 +588,8 @@ export default function SellerStockManagement() {
                 {/* Pagination Footer */}
                 <div className="px-4 py-3 border-t border-neutral-200 flex items-center justify-between">
                     <div className="text-sm text-neutral-700">
-                        Showing {(currentPage - 1) * rowsPerPage + 1} to {Math.min(currentPage * rowsPerPage, filteredItems.length)} of {filteredItems.length} entries
+                        {/* Server paginates by product; each product can expand into several variation rows */}
+                        Showing {totalProducts === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1} to {Math.min(currentPage * rowsPerPage, totalProducts)} of {totalProducts} products ({filteredItems.length} variation rows shown)
                     </div>
                     <div className="flex items-center gap-2">
                         <button
@@ -589,9 +618,9 @@ export default function SellerStockManagement() {
                             </button>
                         ))}
                         <button
-                            onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                            disabled={currentPage === totalPages}
-                            className={`p-2 border border-teal-600 rounded ${currentPage === totalPages
+                            onClick={() => setCurrentPage((prev) => Math.min(Math.max(1, totalPages), prev + 1))}
+                            disabled={currentPage >= totalPages}
+                            className={`p-2 border border-teal-600 rounded ${currentPage >= totalPages
                                 ? 'text-neutral-400 cursor-not-allowed bg-neutral-50'
                                 : 'text-teal-600 hover:bg-teal-50'
                                 }`}

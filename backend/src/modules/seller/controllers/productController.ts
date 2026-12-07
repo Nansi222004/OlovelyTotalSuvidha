@@ -350,7 +350,14 @@ export const createProduct = asyncHandler(
       if (!wp || isNaN(wp) || wp <= 0) {
         return res.status(400).json({ success: false, message: 'Wholesale price must be greater than 0' });
       }
-      const retailPrice = newProductData.price || newProductData.variations?.[0]?.price || 0;
+      const retailCandidates = [
+        Number(newProductData.discPrice || 0),
+        Number(newProductData.price || 0),
+        ...((Array.isArray(newProductData.variations) ? newProductData.variations : []).map(
+          (v: any) => Number((v.discPrice && v.discPrice > 0 ? v.discPrice : v.price) || 0)
+        )),
+      ].filter((p) => p > 0);
+      const retailPrice = retailCandidates.length > 0 ? Math.min(...retailCandidates) : 0;
       const priceCheck = validateWholesalePrice(wp, retailPrice);
       if (!priceCheck.valid) {
         return res.status(400).json({ success: false, message: priceCheck.error });
@@ -371,16 +378,25 @@ export const createProduct = asyncHandler(
     // ── BARCODE UNIQUENESS VALIDATION ───────────────────────────────────────
     const barcodesInPayload: { barcode: string; scopeLabel: string }[] = [];
     if (newProductData.barcode) {
-      barcodesInPayload.push({ barcode: newProductData.barcode, scopeLabel: 'top-level barcode' });
+      barcodesInPayload.push({ barcode: String(newProductData.barcode).trim(), scopeLabel: 'top-level barcode' });
     }
     if (newProductData.variations && Array.isArray(newProductData.variations)) {
       for (const [idx, v] of newProductData.variations.entries()) {
         if (v.barcode) {
-          barcodesInPayload.push({ barcode: v.barcode, scopeLabel: `variation[${idx}] barcode` });
+          barcodesInPayload.push({ barcode: String(v.barcode).trim(), scopeLabel: `variation[${idx}] barcode` });
         }
       }
     }
+    const seenCreateBarcodes = new Set<string>();
     for (const { barcode, scopeLabel } of barcodesInPayload) {
+      if (seenCreateBarcodes.has(barcode)) {
+        return res.status(409).json({
+          success: false,
+          message: `Duplicate barcode "${barcode}" (${scopeLabel}) in product payload. Each barcode must be unique.`,
+          field: scopeLabel,
+        });
+      }
+      seenCreateBarcodes.add(barcode);
       const barcodeCheck = await validateBarcodeUniqueness({ barcode, targetProductId: undefined });
       if (!barcodeCheck.valid) {
         return res.status(409).json({
@@ -836,7 +852,14 @@ export const updateProduct = asyncHandler(
       if (!wp || isNaN(wp) || wp <= 0) {
         return res.status(400).json({ success: false, message: 'Wholesale price must be greater than 0' });
       }
-      const retailPrice = (product as any).price || 0;
+      const retailCandidates = [
+        Number((product as any).discPrice || 0),
+        Number((product as any).price || 0),
+        ...((Array.isArray((product as any).variations) ? (product as any).variations : []).map(
+          (v: any) => Number((v.discPrice && v.discPrice > 0 ? v.discPrice : v.price) || 0)
+        )),
+      ].filter((p) => p > 0);
+      const retailPrice = retailCandidates.length > 0 ? Math.min(...retailCandidates) : 0;
       const priceCheck = validateWholesalePrice(wp, retailPrice);
       if (!priceCheck.valid) {
         return res.status(400).json({ success: false, message: priceCheck.error });
@@ -854,16 +877,25 @@ export const updateProduct = asyncHandler(
     const updateBarcodesInPayload: { barcode: string; scopeLabel: string }[] = [];
 
     if (updateData.barcode) {
-      updateBarcodesInPayload.push({ barcode: updateData.barcode, scopeLabel: 'top-level barcode' });
+      updateBarcodesInPayload.push({ barcode: String(updateData.barcode).trim(), scopeLabel: 'top-level barcode' });
     }
     if (updateData.variations && Array.isArray(updateData.variations)) {
       for (const [idx, v] of updateData.variations.entries()) {
         if (v.barcode) {
-          updateBarcodesInPayload.push({ barcode: v.barcode, scopeLabel: `variation[${idx}] barcode` });
+          updateBarcodesInPayload.push({ barcode: String(v.barcode).trim(), scopeLabel: `variation[${idx}] barcode` });
         }
       }
     }
+    const seenUpdateBarcodes = new Set<string>();
     for (const { barcode, scopeLabel } of updateBarcodesInPayload) {
+      if (seenUpdateBarcodes.has(barcode)) {
+        return res.status(409).json({
+          success: false,
+          message: `Duplicate barcode "${barcode}" (${scopeLabel}) in product payload. Each barcode must be unique.`,
+          field: scopeLabel,
+        });
+      }
+      seenUpdateBarcodes.add(barcode);
       const barcodeCheck = await validateBarcodeUniqueness({
         barcode,
         targetProductId: product._id.toString(),
@@ -973,8 +1005,10 @@ export const updateStock = asyncHandler(async (req: Request, res: Response) => {
       });
     }
 
-    // Automatically update status based on stock if needed
-    const statusUpdate: any = {};
+    // Automatically update status based on stock & clear unlimitedStock when a finite qty is set
+    const statusUpdate: any = {
+      "variations.$.unlimitedStock": false,
+    };
     if (targetStock === 0) {
       statusUpdate["variations.$.status"] = "Sold out";
     } else if (targetStock > 0 && variation.status === "Sold out") {

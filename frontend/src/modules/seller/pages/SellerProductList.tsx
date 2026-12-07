@@ -266,23 +266,24 @@ export default function SellerProductList() {
     });
   }
 
-  // When using API pagination, don't do client-side pagination on already-paginated results
-  // The API already returns the correct page of products, so we use all filtered variations
-  // Only do client-side pagination if we don't have server-side pagination info
-  const useServerPagination = totalPages > 1 && paginationInfo !== null;
+  // When backend returns pagination metadata, use server-side paging directly so all variations
+  // of the products returned on the current page are rendered without extra slicing.
+  const useServerPagination = paginationInfo !== null;
   const displayTotalPages = useServerPagination
-    ? totalPages
-    : Math.ceil(filteredVariations.length / rowsPerPage);
+    ? Math.max(1, totalPages)
+    : Math.max(1, Math.ceil(filteredVariations.length / rowsPerPage));
 
-  // Calculate start and end indices for display
+  // Calculate start and end indices for display (product-based when server paginated)
   const startIndex = useServerPagination
-    ? (paginationInfo!.page - 1) * paginationInfo!.limit
+    ? paginationInfo!.total === 0
+      ? 0
+      : (paginationInfo!.page - 1) * paginationInfo!.limit
     : (currentPage - 1) * rowsPerPage;
   const endIndex = useServerPagination
-    ? Math.min(startIndex + paginationInfo!.limit, paginationInfo!.total)
+    ? Math.min(paginationInfo!.page * paginationInfo!.limit, paginationInfo!.total)
     : Math.min(currentPage * rowsPerPage, filteredVariations.length);
 
-  // Only slice if NOT using server pagination (i.e., all data is loaded)
+  // Only slice client-side if server pagination metadata is absent
   const displayedVariations = useServerPagination
     ? filteredVariations
     : filteredVariations.slice(startIndex, endIndex);
@@ -809,11 +810,15 @@ export default function SellerProductList() {
         {!loading && !error && (
           <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
             <div className="text-xs sm:text-sm text-neutral-700">
-              Showing {startIndex + 1} to {endIndex} of{" "}
-              {useServerPagination && paginationInfo
-                ? paginationInfo.total
-                : filteredVariations.length}{" "}
-              entries
+              {useServerPagination && paginationInfo ? (
+                <>
+                  Showing {paginationInfo.total === 0 ? 0 : startIndex + 1} to {endIndex} of {paginationInfo.total} products ({filteredVariations.length} variation rows shown)
+                </>
+              ) : (
+                <>
+                  Showing {filteredVariations.length === 0 ? 0 : startIndex + 1} to {endIndex} of {filteredVariations.length} entries
+                </>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button

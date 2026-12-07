@@ -431,13 +431,13 @@ export const getAllSubcategories = asyncHandler(
       sortOrder = "asc",
     } = req.query;
 
-    const pageNum = parseInt(page as string);
-    const limitNum = parseInt(limit as string);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.min(1000, Math.max(1, parseInt(limit as string, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
     // Seller isolation check
     const userId = (req as any).user?.userId;
-    const userRole = (req as any).user?.role;
+    const userRole = (req as any).user?.userType || (req as any).user?.role;
     let allowedParentCategoryIds: any[] | null = null;
 
     if (userId && (userRole === "Seller" || !userRole)) {

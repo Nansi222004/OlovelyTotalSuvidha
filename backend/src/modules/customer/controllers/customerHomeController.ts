@@ -354,6 +354,9 @@ export const getHomeContent = async (req: Request, res: Response) => {
     }
 
     // 1. Featured / Bestsellers - Get bestseller cards from admin configuration
+    const homeAppSettings: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const showSellerDetails = homeAppSettings?.features?.showSellerDetails !== false;
+
     const bestsellerCards = await BestsellerCard.find({
       isActive: true,
     })
@@ -476,8 +479,12 @@ export const getHomeContent = async (req: Request, res: Response) => {
 
         const sellerObj = typeof product.seller === 'object' && product.seller !== null ? product.seller : null;
         const shopObj = typeof product.shopId === 'object' && product.shopId !== null ? product.shopId : null;
-        const storeName = sellerObj?.storeName || sellerObj?.sellerName || null;
-        const shopName = shopObj?.name || storeName || null;
+        const hideVendor = !showSellerDetails && !sellerObj?.isPlatform;
+        const storeName = hideVendor ? null : (sellerObj?.storeName || sellerObj?.sellerName || null);
+        const shopName = hideVendor ? null : (shopObj?.name || storeName || null);
+        const safeSeller = hideVendor && sellerObj
+          ? { _id: sellerObj._id }
+          : product.seller;
 
         return {
           id: product._id ? product._id.toString() : "",
@@ -502,7 +509,7 @@ export const getHomeContent = async (req: Request, res: Response) => {
           wholesalePrice: product.wholesalePrice,
           wholesaleMinimumQuantity: product.wholesaleMinimumQuantity,
           isAvailable,
-          seller: product.seller,
+          seller: safeSeller,
           storeName,
           shopName,
           translations: product.translations || {},
@@ -862,7 +869,11 @@ export const getHomeContent = async (req: Request, res: Response) => {
               : (nearbySellerIds && nearbySellerIds.length > 0 && sellerIdStr
                   ? nearbySellerIds.some(id => id && id.toString() === sellerIdStr)
                   : false);
-            const storeName = sellerObj?.storeName || sellerObj?.sellerName || null;
+            const hideVendor = !showSellerDetails && !sellerObj?.isPlatform;
+            const storeName = hideVendor ? null : (sellerObj?.storeName || sellerObj?.sellerName || null);
+            const safeSeller = hideVendor && sellerObj
+              ? { _id: sellerObj._id }
+              : p.seller;
 
             return {
               id: p._id ? p._id.toString() : "",
@@ -888,7 +899,7 @@ export const getHomeContent = async (req: Request, res: Response) => {
               wholesaleMinimumQuantity: p.wholesaleMinimumQuantity,
               stock: p.stock !== undefined ? p.stock : 999,
               isAvailable,
-              seller: p.seller,
+              seller: safeSeller,
               storeName,
               translations: p.translations || {},
             };
@@ -913,7 +924,7 @@ export const getHomeContent = async (req: Request, res: Response) => {
         categories,
         // Dynamic sections created by admin
         homeSections: dynamicSections,
-        shops: visibleShops,
+        shops: showSellerDetails ? visibleShops : [],
         // Banners come from Admin → Promotion → Banners (no stock placeholder images)
         promoBanners: [],
         trending,
@@ -936,6 +947,15 @@ export const getHomeContent = async (req: Request, res: Response) => {
 // Get All Stores / Vendors (Public with pagination, search, and channel filtering)
 export const getAllStores = async (req: Request, res: Response) => {
   try {
+    const appSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    if (appSettingsDoc?.features?.showSellerDetails === false) {
+      return res.status(200).json({
+        success: true,
+        data: [],
+        pagination: { page: 1, limit: 12, total: 0, pages: 0 },
+      });
+    }
+
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(req.query.limit as string) || 12));
     const search = (req.query.search as string)?.trim();
@@ -1127,6 +1147,14 @@ export const getStoreProducts = async (req: Request, res: Response) => {
       isShopOpen: { $ne: false },
       $or: sellerOrConditions,
     }).lean();
+
+    const storeSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    if (storeSettingsDoc?.features?.showSellerDetails === false && !directSeller?.isPlatform) {
+      return res.status(404).json({
+        success: false,
+        message: "Store directory is currently disabled.",
+      });
+    }
 
     if (directSeller) {
       console.log(`[getStoreProducts] Direct seller found: ${directSeller.storeName} (${directSeller._id})`);

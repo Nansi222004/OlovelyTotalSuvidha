@@ -493,7 +493,16 @@ export default function SellerAddProduct() {
   };
 
   const removeGalleryImage = (index: number) => {
-    setGalleryImageFiles((prev) => prev.filter((_, i) => i !== index));
+    const existingCount = formData.galleryImageUrls.length;
+    if (index < existingCount) {
+      setFormData((prev) => ({
+        ...prev,
+        galleryImageUrls: prev.galleryImageUrls.filter((_, i) => i !== index),
+      }));
+    } else {
+      const fileIndex = index - existingCount;
+      setGalleryImageFiles((prev) => prev.filter((_, i) => i !== fileIndex));
+    }
     setGalleryImagePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -682,7 +691,7 @@ export default function SellerAddProduct() {
         }));
       }
 
-      // Upload gallery images if provided
+      // Upload newly selected gallery images and preserve remaining existing gallery URLs
       if (galleryImageFiles.length > 0) {
         const compressedGalleryFiles = await Promise.all(
           galleryImageFiles.map((file) => compressImage(file))
@@ -691,7 +700,10 @@ export default function SellerAddProduct() {
           compressedGalleryFiles,
           "olovely/products/gallery"
         );
-        galleryImageUrls = galleryResults.map((result) => result.secureUrl);
+        galleryImageUrls = [
+          ...galleryImageUrls,
+          ...galleryResults.map((result) => result.secureUrl),
+        ];
         setFormData((prev) => ({ ...prev, galleryImageUrls }));
       }
 
@@ -805,7 +817,7 @@ export default function SellerAddProduct() {
               galleryImageUrls: [],
               isShopByStoreOnly: "No",
               shopId: "",
-              productType: (sellerVendorType === "ECOMMERCE" ? "ECOMMERCE" : "QUICK_COMMERCE") as "QUICK_COMMERCE" | "ECOMMERCE",
+              productType: (activeChannel || (sellerVendorType === "ECOMMERCE" ? "ECOMMERCE" : "QUICK_COMMERCE")) as "QUICK_COMMERCE" | "ECOMMERCE",
               sku: "",
               weightKg: "",
               lengthCm: "",

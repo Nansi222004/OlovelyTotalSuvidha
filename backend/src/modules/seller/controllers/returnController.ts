@@ -12,6 +12,9 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import Return from "../../../models/Return";
 import OrderItem from "../../../models/OrderItem";
 import Order from "../../../models/Order";
+import Product from "../../../models/Product";
+import { applySellerItemChannelFilter } from "../../../utils/sellerChannelItemFilter";
+import { resolveAuthorizedSellerChannel } from "../../../utils/sellerChannelHelper";
 import {
   createApprovedReturnLogistics,
   processReturnQc,
@@ -50,10 +53,38 @@ async function assertReturnBelongsToSeller(
 export const getReturnRequests = asyncHandler(
   async (req: Request, res: Response) => {
     const sellerId = (req as any).user?.userId;
-    const { status, requestType, page = 1, limit = 10 } = req.query;
+    const {
+      status,
+      requestType,
+      channel,
+      dateFrom,
+      dateTo,
+      search,
+      sortBy = "createdAt",
+      sortOrder = "desc",
+      page = 1,
+      limit = 10,
+    } = req.query;
+
+    const pageNum = Math.max(1, parseInt(String(page || "1"), 10) || 1);
+    const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit || "10"), 10) || 10));
+
+    // Resolve channel filter safely if provided
+    const itemFilter: any = { seller: sellerId };
+    if (channel) {
+      const resolution = await resolveAuthorizedSellerChannel(sellerId, String(channel));
+      if (resolution.error) {
+        return res.status(resolution.statusCode || 400).json({
+          success: false,
+          message: resolution.error,
+        });
+      }
+      // Channel by the item's checkout snapshot, so returns for deleted/changed products stay visible
+      await applySellerItemChannelFilter(itemFilter, sellerId, resolution.data?.activeChannel);
+    }
 
     // Find this seller's OrderItem IDs
-    const sellerOrderItems = await OrderItem.find({ seller: sellerId }).select("_id");
+    const sellerOrderItems = await OrderItem.find(itemFilter).select("_id");
     const sellerOrderItemIds = sellerOrderItems.map((item) => item._id);
 
     const query: any = { orderItem: { $in: sellerOrderItemIds } };
@@ -63,14 +94,64 @@ export const getReturnRequests = asyncHandler(
     if (requestType && requestType !== "All Types") {
       query.requestType = requestType;
     }
+    if (dateFrom || dateTo) {
+      const createdFilter: Record<string, Date> = {};
+      if (dateFrom) {
+        const from = new Date(String(dateFrom));
+        if (!isNaN(from.getTime())) createdFilter.$gte = from;
+      }
+      if (dateTo) {
+        const to = new Date(String(dateTo));
+        if (!isNaN(to.getTime())) {
+          if (!/T\d{2}:/.test(String(dateTo))) {
+            to.setHours(23, 59, 59, 999);
+          }
+          createdFilter.$lte = to;
+        }
+      }
+      if (Object.keys(createdFilter).length > 0) {
+        query.createdAt = createdFilter;
+      }
+    }
+
+    if (search) {
+      const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const [matchingOrders, matchingItems] = await Promise.all([
+        Order.find({
+          $or: [
+            { orderNumber: { $regex: escaped, $options: "i" } },
+            { customerName: { $regex: escaped, $options: "i" } },
+          ],
+        }).distinct("_id"),
+        OrderItem.find({
+          _id: { $in: sellerOrderItemIds },
+          productName: { $regex: escaped, $options: "i" },
+        }).distinct("_id"),
+      ]);
+      query.$or = [
+        { order: { $in: matchingOrders } },
+        { orderItem: { $in: matchingItems } },
+        { reason: { $regex: escaped, $options: "i" } },
+        { status: { $regex: escaped, $options: "i" } },
+      ];
+    }
+
+    const sortDir = sortOrder === "asc" ? 1 : -1;
+    const sortMap: Record<string, string> = {
+      returnDate: "createdAt",
+      date: "createdAt",
+      status: "status",
+      requestType: "requestType",
+    };
+    const sortField = sortMap[String(sortBy || "createdAt")] || "createdAt";
 
     const returns = await Return.find(query)
-      .populate({ path: "orderItem", select: "productName productImage quantity unitPrice total sku" })
+      .populate({ path: "orderItem", select: "productName productImage quantity unitPrice total sku variation variantTitle" })
       .populate({ path: "order", select: "orderNumber customerName" })
       .populate("customer", "name email mobile")
-      .sort({ createdAt: -1 })
-      .skip((Number(page) - 1) * Number(limit))
-      .limit(Number(limit));
+      .sort({ [sortField]: sortDir })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
 
     const total = await Return.countDocuments(query);
 
@@ -86,7 +167,7 @@ export const getReturnRequests = asyncHandler(
         orderItemId: item?._id?.toString() || ret._id?.toString(),
         product: item?.productName || "Unknown Product",
         productName: item?.productName || "Unknown Product",
-        variant: item?.sku || "Standard",
+        variant: item?.variantTitle || item?.variation || item?.sku || "Standard",
         requestType: ret.requestType || "RETURN",
         price,
         discPrice: price,
@@ -98,6 +179,7 @@ export const getReturnRequests = asyncHandler(
         status: ret.status,
         date: ret.createdAt,
         returnReason: ret.reason,
+        rejectionReason: (ret as any).rejectionReason || (ret as any).qcReason,
         image: item?.productImage,
         lifecycleStage: (() => {
           const stages: Record<string, number> = {
@@ -113,7 +195,7 @@ export const getReturnRequests = asyncHandler(
     return res.status(200).json({
       success: true,
       data: formattedReturns,
-      pagination: { total, page: Number(page), pages: Math.ceil(total / Number(limit)) },
+      pagination: { total, page: pageNum, pages: Math.max(1, Math.ceil(total / limitNum)) },
     });
   }
 );
@@ -158,16 +240,33 @@ export const getReturnRequestById = asyncHandler(
     const formattedDetail = {
       id: fullReturn._id,
       orderId: orderDoc?.orderNumber,
+      orderItemId: item?._id?.toString() || fullReturn._id?.toString(),
+      productName: item?.productName || "Unknown Product",
+      variantTitle: (item as any)?.variantTitle || (item as any)?.variation || item?.sku || "Standard",
+      price: item?.unitPrice || 0,
+      discPrice: item?.unitPrice || 0,
+      quantity: fullReturn.quantity,
       status: fullReturn.status,
       requestType: fullReturn.requestType || "RETURN",
+      returnDate: fullReturn.createdAt,
       lifecycle,
-      customerName: orderDoc?.customerName,
-      customerEmail: (fullReturn.customer as any)?.email,
-      customerPhone: (fullReturn.customer as any)?.mobile,
+      customerName: orderDoc?.customerName || (fullReturn.customer as any)?.name || "Unknown Customer",
+      customerEmail: (fullReturn.customer as any)?.email || "",
+      customerPhone: (fullReturn.customer as any)?.mobile || "",
+      customerAddress: orderDoc?.deliveryAddress
+        ? `${orderDoc.deliveryAddress.address}, ${orderDoc.deliveryAddress.city}, ${orderDoc.deliveryAddress.pincode}`
+        : "N/A",
       shippingAddress: orderDoc?.deliveryAddress
         ? `${orderDoc.deliveryAddress.address}, ${orderDoc.deliveryAddress.city}, ${orderDoc.deliveryAddress.pincode}`
         : "N/A",
       paymentMethod: orderDoc?.paymentMethod,
+      deliveryBoy: fullReturn.deliveryBoy
+        ? {
+            _id: (fullReturn.deliveryBoy as any)?._id,
+            name: (fullReturn.deliveryBoy as any)?.name,
+            phone: (fullReturn.deliveryBoy as any)?.mobile,
+          }
+        : null,
       deliveryPartner: fullReturn.deliveryBoy
         ? {
             name: (fullReturn.deliveryBoy as any)?.name,
@@ -189,6 +288,7 @@ export const getReturnRequestById = asyncHandler(
       total: (item?.unitPrice || 0) * fullReturn.quantity,
       reason: fullReturn.reason,
       reasonDescription: fullReturn.description,
+      rejectionReason: (fullReturn as any).rejectionReason || (fullReturn as any).qcReason,
       // Lifecycle timestamps
       approvedAt: fullReturn.approvedAt,
       pickedUpAt: fullReturn.pickedUpAt,
@@ -419,13 +519,18 @@ export const confirmSellerReceipt = asyncHandler(
 export const rejectSellerReturnQc = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   const sellerId = (req as any).user?.userId;
+  const rawReason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!rawReason) {
+    return res.status(400).json({
+      success: false,
+      message: "A reason is required when rejecting product verification (QC).",
+    });
+  }
   try {
     await assertReturnBelongsToSeller(id, sellerId!);
     const updated = await processReturnQc(id, false, sellerId);
-    if (req.body?.reason) {
-      updated.qcReason = String(req.body.reason).trim();
-      await updated.save();
-    }
+    updated.qcReason = rawReason;
+    await updated.save();
     return res.status(200).json({ success: true, message: "Product verification rejected. No refund or replacement was released.", data: updated });
   } catch (error: any) {
     if (error instanceof ReturnLogisticsError) {

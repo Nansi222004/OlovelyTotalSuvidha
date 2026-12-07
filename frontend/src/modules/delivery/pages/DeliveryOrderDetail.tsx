@@ -143,6 +143,8 @@ export default function DeliveryOrderDetail() {
         fetchOrder();
     }, [id]);
 
+    const orderRoomSocketRef = useRef<ReturnType<typeof io> | null>(null);
+
     // Socket.IO listener for real-time order acceptance and status synchronization
     useEffect(() => {
         if (!id) return;
@@ -152,6 +154,7 @@ export default function DeliveryOrderDetail() {
             auth: { token },
             transports: ['websocket', 'polling'],
         });
+        orderRoomSocketRef.current = socket;
 
         socket.on('connect', () => {
             socket.emit('join-order-room', id);
@@ -170,6 +173,7 @@ export default function DeliveryOrderDetail() {
         });
 
         return () => {
+            orderRoomSocketRef.current = null;
             socket.disconnect();
         };
     }, [id]);
@@ -246,6 +250,14 @@ export default function DeliveryOrderDetail() {
             ? (order.deliveryBoy._id?.toString() === user?.id || order.deliveryBoy.id?.toString() === user?.id)
             : order.deliveryBoy?.toString() === user?.id)
     );
+
+    // The server only admits the assigned rider to the order room, so re-join once this rider is assigned
+    useEffect(() => {
+        const socket = orderRoomSocketRef.current;
+        if (id && isAssignedToMe && socket?.connected) {
+            socket.emit('join-order-room', id);
+        }
+    }, [id, isAssignedToMe]);
 
     const isOfferPending = Boolean(
         order &&
@@ -663,17 +675,16 @@ export default function DeliveryOrderDetail() {
     const handleStatusChange = async (newStatus: DeliveryOrderStatus) => {
         if (!id) return;
         try {
-            setLoading(true); // Or use a separate loading state for the action
+            setLoading(true);
             const updatedOrder = await updateOrderStatus(id, newStatus);
-            // Verify the update was successful and update local state
-            if (updatedOrder && updatedOrder.data) {
-                setOrder(updatedOrder.data);
-            } else {
-                // Fallback - re-fetch everything
+            if (updatedOrder?.success !== false) {
                 await fetchOrder();
+            } else {
+                showToast(updatedOrder?.message || "Failed to update status", "error");
             }
         } catch (err: any) {
             showToast(err.message || "Failed to update status", "error");
+        } finally {
             setLoading(false);
         }
     };
