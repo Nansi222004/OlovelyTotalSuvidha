@@ -440,7 +440,7 @@ export default function AdminBillingSettings() {
                                     <input
                                         type="number"
                                         min="0"
-                                        step="0.1"
+                                        step="0.5"
                                         value={baseDistance === 0 ? '' : baseDistance}
                                         onChange={(e) => setBaseDistance(e.target.value === '' ? 0 : Number(e.target.value))}
                                         className="w-full pl-4 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
@@ -466,7 +466,7 @@ export default function AdminBillingSettings() {
                                         placeholder="0"
                                     />
                                 </div>
-                                <p className="mt-1 text-xs text-gray-500">Charged for every km after base distance.</p>
+                                <p className="mt-1 text-xs text-gray-500">Charged for every km after base distance. Each started km counts as a full km (e.g. 1.2 km with a 1 km base = 1 extra km).</p>
                             </div>
 
                             <div className="md:col-span-2 border-t pt-5 -mb-2">
@@ -502,7 +502,7 @@ export default function AdminBillingSettings() {
                                     <input
                                         type="number"
                                         min="0"
-                                        step="0.1"
+                                        step="0.5"
                                         value={deliveryBoyBaseDistance === 0 ? '' : deliveryBoyBaseDistance}
                                         onChange={(e) => setDeliveryBoyBaseDistance(e.target.value === '' ? 0 : Number(e.target.value))}
                                         className="w-full pl-4 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
@@ -531,16 +531,25 @@ export default function AdminBillingSettings() {
                                 <p className="mt-1 text-xs text-gray-500">
                                     Paid for every km after the partner's base distance
                                     {deliveryBoyBaseCharge === 0 && deliveryBoyBaseDistance === 0 ? ' (with no base set: per km for the whole ride)' : ''}.
+                                    {' '}Each started km counts as a full km.
                                 </p>
                             </div>
 
                             {/* Live example: what each side pays/earns for a ride of N km */}
                             {(() => {
                                 const km = Math.max(0, previewKm || 0);
-                                const customerFee = Math.ceil(baseCharge + Math.max(0, km - baseDistance) * kmRate);
+                                // Same rule as the server (backend riderPayService): every started km beyond
+                                // the base distance is a full km; the distance is rounded to the metre first.
+                                const billableKm = (d: number, base: number) => {
+                                    const extra = Math.round((Math.max(0, d) - Math.max(0, base)) * 1000) / 1000;
+                                    return extra > 0 ? Math.ceil(extra) : 0;
+                                };
+                                const customerFee = Math.ceil(
+                                    Math.round((baseCharge + billableKm(km, baseDistance) * kmRate) * 100) / 100
+                                );
                                 const partnerConfigured = deliveryBoyBaseCharge > 0 || deliveryBoyKmRate > 0;
                                 const partnerPay = Math.round(
-                                    (deliveryBoyBaseCharge + Math.max(0, km - deliveryBoyBaseDistance) * deliveryBoyKmRate) * 100
+                                    (deliveryBoyBaseCharge + billableKm(km, deliveryBoyBaseDistance) * deliveryBoyKmRate) * 100
                                 ) / 100;
                                 const platform = Math.round((customerFee - partnerPay) * 100) / 100;
                                 return (
@@ -550,7 +559,7 @@ export default function AdminBillingSettings() {
                                             <input
                                                 type="number"
                                                 min="0"
-                                                step="0.5"
+                                                step="0.1"
                                                 value={previewKm}
                                                 onChange={(e) => setPreviewKm(e.target.value === '' ? 0 : Number(e.target.value))}
                                                 className="w-20 px-2 py-1 border border-gray-300 rounded-md text-sm"

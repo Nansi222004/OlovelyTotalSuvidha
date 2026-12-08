@@ -11,8 +11,17 @@ export interface ICommission extends Document {
 
   // Commission Info
   orderAmount: number;
-  commissionRate: number; // Percentage
+  /**
+   * SELLER and percentage rider pay: a percentage. Distance rider pay (payBasis "DISTANCE"):
+   * the effective ₹ per km (pay ÷ distance), which may be above 100.
+   */
+  commissionRate: number;
   commissionAmount: number;
+
+  /** Rider commissions only: how the pay was worked out. Missing on records made before this field. */
+  payBasis?: "PERCENTAGE" | "DISTANCE";
+  /** Rider commissions paid by distance: the measured delivery distance in km. */
+  distanceKm?: number;
 
   // Status
   status: "Pending" | "OnHold" | "Paid" | "Cancelled";
@@ -71,7 +80,24 @@ const CommissionSchema = new Schema<ICommission>(
       type: Number,
       required: [true, "Commission rate is required"],
       min: [0, "Commission rate cannot be negative"],
-      max: [100, "Commission rate cannot exceed 100%"],
+      // A percentage cannot exceed 100, but distance rider pay stores ₹/km here, which can
+      // (e.g. ₹40 base pay for a 0.3 km drop = ₹133/km). Capping it made Commission.create
+      // throw and the rider got no earning at all.
+      validate: {
+        validator: function (this: any, v: number) {
+          if (this?.payBasis === "DISTANCE") return true;
+          return v <= 100;
+        },
+        message: "Commission rate cannot exceed 100%",
+      },
+    },
+    payBasis: {
+      type: String,
+      enum: ["PERCENTAGE", "DISTANCE"],
+    },
+    distanceKm: {
+      type: Number,
+      min: [0, "Distance cannot be negative"],
     },
     commissionAmount: {
       type: Number,

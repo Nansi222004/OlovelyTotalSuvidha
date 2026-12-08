@@ -866,7 +866,7 @@ export async function notifyDeliveryBoyOfAssignment(
 ): Promise<void> {
     try {
         // Calculate estimated delivery boy earning for this order
-        const deliveryBoyEarning = await calculateEstimatedDeliveryBoyEarning(order);
+        const deliveryBoyEarning = await calculateEstimatedDeliveryBoyEarning(order, deliveryBoyId);
 
         // Prepare order data for notification
         const orderData = {

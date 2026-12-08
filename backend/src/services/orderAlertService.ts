@@ -263,7 +263,7 @@ export async function getDeliveryPendingOrderAlerts(
 
     const deliveryBoyEarning =
       offer?.deliveryBoyEarning ??
-      (await calculateEstimatedDeliveryBoyEarning(order));
+      (await calculateEstimatedDeliveryBoyEarning(order, deliveryBoyId));
 
     if (!offer) {
       await upsertDeliveryOrderOffers(orderId, [deliveryBoyId], deliveryBoyEarning);

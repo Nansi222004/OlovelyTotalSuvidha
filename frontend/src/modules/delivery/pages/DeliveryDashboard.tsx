@@ -433,10 +433,11 @@ export default function DeliveryDashboard() {
         <SummaryBar
           leftIcon={earningIcon}
           leftLabel={t("delivery.todaysEarning", "Today's Earning")}
-          leftValue={`₹ ${stats?.todayEarning || 0}`}
+          // Commissions + tips, the same amounts that reach the wallet
+          leftValue={`₹ ${(Number(stats?.todayEarning || 0) + Number(stats?.todayTips || 0)).toFixed(2)}`}
           rightIcon={cashBalanceIcon}
           rightLabel={t("delivery.totalEarning", "Total Earning")}
-          rightValue={`₹ ${stats?.totalEarning?.toFixed(2) || "0.00"}`}
+          rightValue={`₹ ${(Number(stats?.totalEarning || 0) + Number(stats?.totalTips || 0)).toFixed(2)}`}
           accentColor="#16a34a"
         />
 

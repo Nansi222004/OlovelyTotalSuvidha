@@ -323,6 +323,9 @@ export default function DeliveryWallet() {
           <p className="text-lg font-bold text-gray-900">
             ₹{commissions.total?.toFixed(2) || "0.00"}
           </p>
+          {Number(commissions.tips) > 0 && (
+            <p className="text-[10px] text-gray-500 mt-0.5">Incl. tips ₹{Number(commissions.tips).toFixed(2)}</p>
+          )}
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <p className="text-xs text-gray-600 mb-1">{t("status.delivered", "Paid")}</p>
@@ -484,7 +487,9 @@ export default function DeliveryWallet() {
                           {t("delivery.earnings", "Delivery Commission")}
                         </p>
                         <p className="text-xs text-gray-600">
-                          Rate: {comm.rate}%
+                          {comm.payBasis === "DISTANCE"
+                            ? `Distance pay · ₹${Number(comm.rate || 0).toFixed(2)}/km`
+                            : `Rate: ${Number(comm.rate || 0)}%`}
                         </p>
                       </div>
                       <p className="font-bold text-green-600">
@@ -492,7 +497,11 @@ export default function DeliveryWallet() {
                       </p>
                     </div>
                     <div className="flex justify-between text-xs text-gray-500">
-                      <span>{t("delivery.orderAmount", "Order Amount")}: ₹{comm.orderAmount.toFixed(2)}</span>
+                      <span>
+                        {comm.payBasis === "DISTANCE"
+                          ? `Distance: ${Number(comm.distanceKm ?? comm.orderAmount ?? 0).toFixed(2)} km`
+                          : `${t("delivery.orderAmount", "Order Amount")}: ₹${Number(comm.orderAmount || 0).toFixed(2)}`}
+                      </span>
                       <span>
                         {new Date(comm.createdAt).toLocaleDateString("en-IN")}
                       </span>

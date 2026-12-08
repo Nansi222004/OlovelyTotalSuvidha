@@ -17,8 +17,14 @@ export interface DeliveryDashboardStats {
   allOrders: number;
   returnOrders: number;
   returnItems: number;
+  /** Delivery commissions only (tips are reported separately below). */
   todayEarning: number;
   totalEarning: number;
+  /** Customer tips credited to the wallet (B-1: 100% the rider's). */
+  todayTips?: number;
+  totalTips?: number;
+  /** Number of non-cancelled rider commissions (paid-for deliveries). */
+  totalEarningDeliveries?: number;
   walletBalance: number;
   todayDeliveredCount: number;
   totalDeliveredCount: number;

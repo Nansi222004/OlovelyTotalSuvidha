@@ -3,6 +3,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import Delivery from "../../../models/Delivery";
 import Order from "../../../models/Order";
 import mongoose from "mongoose";
+import { istDayBounds } from "../../../utils/istDay";
 
 /**
  * Get Dashboard Stats
@@ -27,11 +28,9 @@ export const getDashboardStats = asyncHandler(
       });
     }
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    // IST business day, the same calendar as the Recent Earnings list (getEarningsHistory).
+    // Server-local setHours() is UTC in production, so "today" started at 05:30 IST.
+    const { start: todayStart, end: todayEnd } = istDayBounds();
 
     // 2. Fetch Orders Assigned to this Partner
     // We need:
@@ -125,6 +124,7 @@ export const getDashboardStats = asyncHandler(
               $group: {
                 _id: null,
                 total: { $sum: "$commissionAmount" },
+                count: { $sum: 1 },
               },
             },
           ],
@@ -134,6 +134,9 @@ export const getDashboardStats = asyncHandler(
 
     const todayEarning = earningStats[0]?.today[0]?.total || 0;
     const totalEarning = earningStats[0]?.total[0]?.total || 0;
+    // Number of paid-for deliveries (non-cancelled rider commissions): the right divisor for an
+    // average earning per delivery.
+    const totalEarningDeliveries = earningStats[0]?.total[0]?.count || 0;
 
     // Daily Collection: Cash collected from COD orders delivered TODAY by this delivery partner
     let dailyCollectionAmount = 0;
@@ -265,8 +268,9 @@ export const getDashboardStats = asyncHandler(
         allOrders: result.allOrdersToday,
         returnOrders: activeReturnPickupsCount || result.returnOrdersToday,
         returnItems: activeReturnPickupsCount,
-        todayEarning: todayEarning,
-        totalEarning: totalEarning,
+        todayEarning: Math.round(todayEarning * 100) / 100,
+        totalEarning: Math.round(totalEarning * 100) / 100,
+        totalEarningDeliveries,
         totalTips: Math.round((tipAgg?.total || 0) * 100) / 100,
         todayTips: Math.round((tipAgg?.today || 0) * 100) / 100,
         walletBalance: walletBalance,

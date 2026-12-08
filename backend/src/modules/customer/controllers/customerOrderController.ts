@@ -13,6 +13,7 @@ import { sendOrderStatusNotification } from "../../../services/notificationServi
 import { generateDeliveryOtp } from "../../../services/deliveryOtpService";
 import AppSettings from "../../../models/AppSettings";
 import { getRoadDistances } from "../../../services/mapService";
+import { computeCustomerDistanceFee } from "../../../services/riderPayService";
 import { Server as SocketIOServer } from "socket.io";
 import { hasGatewayPaymentForOrder } from "../../../services/paymentService";
 import { getOrderItemCommissionRate } from "../../../services/commissionService";
@@ -1026,14 +1027,9 @@ export const createOrder = async (req: Request, res: Response) => {
           // Take the maximum distance (furthest seller)
           deliveryDistanceKm = Math.max(...distances);
 
-          // Calculate Fee
-          // Formula: BaseCharge + (Max(0, Distance - BaseDistance) * KmRate)
-          const extraKm = Math.max(0, deliveryDistanceKm - config.baseDistance);
-          const calculatedDeliveryFee =
-            config.baseCharge + extraKm * config.kmRate;
-
-          // Override the delivery fee
-          deliveryFee = Math.ceil(calculatedDeliveryFee);
+          // Fee = BaseCharge + every started km beyond BaseDistance × KmRate, rounded up to ₹1
+          // (shared with the cart preview and rider pay: riderPayService)
+          deliveryFee = computeCustomerDistanceFee(config, deliveryDistanceKm);
 
           console.log(
             `DEBUG: Instant Delivery (Distance-based): MaxDistance=${deliveryDistanceKm}km, Fee=${deliveryFee} (Base: ${config.baseCharge}, Rate: ${config.kmRate}/km)`,

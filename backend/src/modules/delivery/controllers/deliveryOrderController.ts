@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { istDayBounds } from "../../../utils/istDay";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import Order from "../../../models/Order";
 import { notifySellersOfOrderUpdate } from "../../../services/sellerNotificationService";
@@ -103,6 +104,20 @@ const mapOrderItems = (items: any[]) => {
 };
 
 /**
+ * Rider's earning on one order: delivery commission plus the tip, counted only once it has been
+ * credited to this rider (creditOrderTip sets tipCreditedTo). Rounded to paise.
+ */
+const riderOrderEarning = (commissionAmount: number, order: any, riderId: string) => {
+  const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const tip =
+    order?.tipCreditedAt && order?.tipCreditedTo && order.tipCreditedTo.toString() === String(riderId)
+      ? r2(order.tipAmount)
+      : 0;
+  const commission = r2(commissionAmount);
+  return { deliveryCommission: commission, deliveryTip: tip, deliveryEarning: r2(commission + tip) };
+};
+
+/**
  * Get All Orders History
  * Returns all past orders with pagination
  */
@@ -130,14 +145,18 @@ export const getAllOrdersHistory = asyncHandler(
     // Batched Commission Fetch for Efficiency
     const { default: Commission } = await import("../../../models/Commission");
     const orderIds = orders.map((o) => o._id);
+    // Same basis as the dashboard / Earnings screen: a cancelled earning is not an earning,
+    // and only this rider's own commission counts (an order may have been reassigned).
     const commissions = await Commission.find({
       order: { $in: orderIds },
       type: "DELIVERY_BOY",
+      deliveryBoy: deliveryId,
+      status: { $ne: "Cancelled" },
     });
 
-    const commissionMap = new Map();
+    const commissionMap = new Map<string, number>();
     commissions.forEach((c) => {
-      commissionMap.set(c.order.toString(), c.commissionAmount);
+      commissionMap.set(c.order.toString(), Number(c.commissionAmount) || 0);
     });
 
     // Format orders for frontend - only showing assigned QC items and QC subtotal
@@ -162,7 +181,9 @@ export const getAllOrdersHistory = asyncHandler(
         // Cash the rider must collect (0 when prepaid); list cards show this, not totalAmount.
         codAmountToCollect: qcCtx.assignedQcCodAmount,
         paymentMethod: order.paymentMethod,
-        deliveryEarning: commissionMap.get(order._id.toString()) || 0, // Add Earning
+        // Earning = delivery commission + the customer's tip once credited to this rider
+        // (the wallet balance includes both).
+        ...riderOrderEarning(commissionMap.get(order._id.toString()) || 0, order, deliveryId!),
         items: mapOrderItems(qcCtx.assignedQcItems),
         createdAt: order.createdAt,
         estimatedDeliveryTime: order.estimatedDeliveryDate
@@ -194,11 +215,8 @@ export const getTodayOrders = asyncHandler(
   async (req: Request, res: Response) => {
     const deliveryId = req.user?.userId;
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    // IST business day (server-local setHours() is UTC in production)
+    const { start: todayStart, end: todayEnd } = istDayBounds();
 
     const orders = await Order.find({
       deliveryBoy: deliveryId,
@@ -377,6 +395,8 @@ export const getOrderDetails = asyncHandler(
     const commission = await Commission.findOne({
       order: id,
       type: "DELIVERY_BOY",
+      deliveryBoy: deliveryId,
+      status: { $ne: "Cancelled" },
     });
 
     // Order-level charges, so the rider app can label exactly what the cash amount includes.
@@ -421,7 +441,7 @@ export const getOrderDetails = asyncHandler(
       isCod: String(order.paymentMethod || "").toUpperCase() === "COD",
       createdAt: order.createdAt,
       distance: null,
-      deliveryEarning: commission ? commission.commissionAmount : 0,
+      ...riderOrderEarning(commission ? Number(commission.commissionAmount) || 0 : 0, order, deliveryId!),
     };
 
     return res.status(200).json({

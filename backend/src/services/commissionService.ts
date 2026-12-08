@@ -142,7 +142,7 @@ export const computeRiderCommission = async (
   order: any,
   riderId: string,
   session?: mongoose.ClientSession,
-): Promise<{ amount: number; rate: number; base: number; usedDistance: boolean }> => {
+): Promise<{ amount: number; rate: number; base: number; usedDistance: boolean; distanceKm?: number }> => {
   try {
     // @ts-ignore
     const settings = await AppSettings.getSettings();
@@ -153,6 +153,7 @@ export const computeRiderCommission = async (
         rate: effectiveRiderKmRate(distancePay, order.deliveryDistanceKm),
         base: order.deliveryDistanceKm,
         usedDistance: true,
+        distanceKm: Number(order.deliveryDistanceKm),
       };
     }
   } catch (err) {
@@ -189,6 +190,8 @@ const ensureRiderCommissionPaid = async (order: any, riderId: string, session: m
           orderAmount: calc.base,
           commissionRate: calc.rate,
           commissionAmount: calc.amount,
+          payBasis: calc.usedDistance ? "DISTANCE" : "PERCENTAGE",
+          ...(calc.usedDistance ? { distanceKm: calc.distanceKm } : {}),
           status: "Paid",
           paidAt: new Date(),
         },
@@ -445,25 +448,51 @@ export const getCommissionSummary = async (
         ? { seller: userId, type: "SELLER" }
         : { deliveryBoy: userId, type: "DELIVERY_BOY" };
 
+    const isRider = userType === "DELIVERY_BOY";
     const commissions = await Commission.find(query).sort({ createdAt: -1 });
 
-    const summary = {
+    // Rider records made before payBasis existed: distance pay stored the km as orderAmount,
+    // so match it against the order's recorded distance to label them correctly.
+    const distanceByOrder = new Map<string, number>();
+    if (isRider) {
+      const legacyOrderIds = commissions.filter((c) => !c.payBasis).map((c) => c.order);
+      if (legacyOrderIds.length) {
+        const orders = await Order.find({ _id: { $in: legacyOrderIds }, deliveryDistanceKm: { $ne: null } })
+          .select("deliveryDistanceKm")
+          .lean();
+        orders.forEach((o: any) => distanceByOrder.set(o._id.toString(), Number(o.deliveryDistanceKm)));
+      }
+    }
+    const riderPayBasis = (c: any): "PERCENTAGE" | "DISTANCE" => {
+      if (c.payBasis) return c.payBasis;
+      const km = distanceByOrder.get(c.order.toString());
+      return km !== undefined && Number.isFinite(km) && Math.abs(Number(c.orderAmount) - km) < 0.01 ? "DISTANCE" : "PERCENTAGE";
+    };
+
+    const summary: any = {
       total: 0,
       paid: 0,
       pending: 0,
       onHold: 0,
       cancelled: 0,
       count: commissions.length,
-      commissions: commissions.map((c) => ({
-        id: c._id,
-        orderId: c.order,
-        amount: c.commissionAmount,
-        rate: c.commissionRate,
-        orderAmount: c.orderAmount,
-        status: c.status,
-        paidAt: c.paidAt,
-        createdAt: c.createdAt,
-      })),
+      commissions: commissions.map((c) => {
+        const base: any = {
+          id: c._id,
+          orderId: c.order,
+          amount: c.commissionAmount,
+          rate: c.commissionRate,
+          orderAmount: c.orderAmount,
+          status: c.status,
+          paidAt: c.paidAt,
+          createdAt: c.createdAt,
+        };
+        if (isRider) {
+          base.payBasis = riderPayBasis(c);
+          if (base.payBasis === "DISTANCE") base.distanceKm = c.distanceKm ?? c.orderAmount;
+        }
+        return base;
+      }),
     };
 
     commissions.forEach((c) => {
@@ -489,6 +518,25 @@ export const getCommissionSummary = async (
         summary.onHold += earningAmount;
       }
     });
+    // B-1: rider tips are credited to the wallet as soon as the order is delivered, separately
+    // from commissions. Count them so "Total earned" matches what reached the wallet.
+    if (isRider) {
+      const [tipAgg] = await Order.aggregate([
+        {
+          $match: {
+            tipCreditedTo: new mongoose.Types.ObjectId(userId),
+            tipCreditedAt: { $ne: null },
+            tipAmount: { $gt: 0 },
+          },
+        },
+        { $group: { _id: null, total: { $sum: "$tipAmount" } } },
+      ]);
+      const tips = round2(tipAgg?.total || 0);
+      summary.tips = tips;
+      summary.commissionTotal = round2(summary.total);
+      summary.total += tips;
+      summary.paid += tips;
+    }
     summary.total = round2(summary.total);
     summary.paid = round2(summary.paid);
     summary.pending = round2(summary.pending);
@@ -608,6 +656,12 @@ export interface ICODOrderBreakdown {
   // Metadata
   deliveryBoyId?: string;
   deliveryDistanceKm?: number;
+  /** How the rider's pay was worked out (set only when a rider delivered). */
+  deliveryPayBasis?: "PERCENTAGE" | "DISTANCE";
+  /** Quick-commerce subtotal the rider's percentage applies to. */
+  deliveryScopedSubtotal?: number;
+  /** Rider's percentage (percentage mode only). */
+  deliveryBoyRate?: number;
   /** True when no Olovely rider delivered (courier-only or legacy). No delivery fee goes to sellers (B-7). */
   isSelfAssign?: boolean;
 }
@@ -737,6 +791,7 @@ export const calculateCODOrderBreakdown = async (
       const distancePay = computeDistanceRiderPay(settings?.deliveryConfig, order.deliveryDistanceKm);
       if (distancePay !== null) {
         breakdown.deliveryBoyCommission = distancePay;
+        breakdown.deliveryPayBasis = "DISTANCE";
 
         // Admin gets the rest of the delivery charge (possibly negative if they pay extra)
         breakdown.adminDeliveryCommission =
@@ -753,6 +808,9 @@ export const calculateCODOrderBreakdown = async (
         // This ensures the delivery boy always gets paid even if shipping is free.
         breakdown.deliveryBoyCommission = round2(
           (deliveryScopedSubtotal * deliveryBoyRate) / 100);
+        breakdown.deliveryPayBasis = "PERCENTAGE";
+        breakdown.deliveryScopedSubtotal = round2(deliveryScopedSubtotal);
+        breakdown.deliveryBoyRate = deliveryBoyRate;
 
         // Use subtotal based delivery boy pay, but admin still keeps the full delivery charge 
         // We will subtract the DB commission from total admin earning later
@@ -951,13 +1009,25 @@ export const processCODOrderDelivery = async (
             order: orderId,
             deliveryBoy: deliveryBoy._id,
             type: "DELIVERY_BOY",
-            orderAmount: breakdown.deliveryDistanceKm || breakdown.totalDeliveryCharge,
-            commissionRate:
-              breakdown.deliveryDistanceKm && breakdown.deliveryDistanceKm > 0
-                ? breakdown.deliveryBoyCommission / breakdown.deliveryDistanceKm
-                : breakdown.totalDeliveryCharge && breakdown.totalDeliveryCharge > 0
-                  ? Math.min(100, (breakdown.deliveryBoyCommission / breakdown.totalDeliveryCharge) * 100)
-                  : 5,
+            // Same shape as prepaid rider commissions (ensureRiderCommissionPaid):
+            // distance → orderAmount = km, rate = effective ₹/km; percentage → the QC subtotal
+            // the rider's own rate was applied to. (Previously percentage COD stored the
+            // delivery charge and a back-computed rate, e.g. ₹0 / 100% on free delivery.)
+            ...(breakdown.deliveryPayBasis === "DISTANCE"
+              ? {
+                  orderAmount: Math.max(0, Number(breakdown.deliveryDistanceKm) || 0),
+                  commissionRate: effectiveRiderKmRate(
+                    breakdown.deliveryBoyCommission,
+                    Number(breakdown.deliveryDistanceKm) || 0,
+                  ),
+                  payBasis: "DISTANCE",
+                  distanceKm: Math.max(0, Number(breakdown.deliveryDistanceKm) || 0),
+                }
+              : {
+                  orderAmount: Math.max(0, Number(breakdown.deliveryScopedSubtotal) || 0),
+                  commissionRate: Math.min(100, Math.max(0, Number(breakdown.deliveryBoyRate ?? 5))),
+                  payBasis: "PERCENTAGE",
+                }),
             commissionAmount: breakdown.deliveryBoyCommission,
             status: "Paid",
             paidAt: new Date(),
@@ -1134,5 +1204,39 @@ export const recordDeliveryFinancials = async (orderId: string, riderIdHint?: st
     await Order.updateOne({ _id: order._id, paymentStatus: order.paymentStatus }, { $set: { paymentStatus: "Paid" } });
   }
   if (order.status === "Delivered") return distributeCommissions(orderId);
+
+  // Prepaid MIXED order whose quick-commerce part is delivered while the courier part is still
+  // in transit: the rider's work is done, so pay the rider (and the tip) now instead of days later
+  // when the courier shipment lands. Seller settlement still waits for the whole order.
+  // Idempotent: distributeCommissions reuses this Paid commission and the RIDER_EARNING_/TIP_
+  // ledger references, so the rider is never paid twice.
+  if (!isCod && hasQc && isQcPartDelivered(order)) {
+    const riderId = riderIdHint || resolveQcRiderId(order);
+    if (riderId) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const fresh = await Order.findById(orderId).session(session);
+          if (!fresh) throw new Error("Order not found");
+          await ensureRiderCommissionPaid(fresh, riderId, session);
+          await creditOrderTip(orderId, riderId, session);
+        });
+      } catch (error: any) {
+        console.error(`Rider pay for delivered QC part of order ${orderId} failed:`, error);
+        return { success: false, message: error.message || "Failed to pay rider for quick-commerce delivery" };
+      } finally {
+        await session.endSession();
+      }
+      return { success: true, message: "Quick-commerce part delivered: rider paid; seller settlement runs when the order is fully delivered" };
+    }
+  }
   return { success: true, message: "Partial delivery recorded; settlement runs when the order is fully delivered" };
+};
+
+/** Every non-cancelled quick-commerce fulfillment group of the order has been delivered. */
+const isQcPartDelivered = (order: any): boolean => {
+  const groups: any[] = Array.isArray(order?.fulfillmentGroups) ? order.fulfillmentGroups : [];
+  const qcGroups = groups.filter((g) => g.fulfillmentType === "LOCAL_DELIVERY" && String(g.status || "") !== "Cancelled");
+  if (qcGroups.length > 0) return qcGroups.every((g) => String(g.status || "") === "Delivered");
+  return String(order?.deliveryBoyStatus || "") === "Delivered";
 };

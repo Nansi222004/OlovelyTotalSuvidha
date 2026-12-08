@@ -26,6 +26,7 @@ import {
 import { checkPincode } from '../../../services/shipping/shippingService';
 import { BogoLine, bogoLabel, round2 } from '../../../services/bogoEngine';
 import { evaluatePromotionsForLines } from '../../../services/promotionService';
+import { computeCustomerDistanceFee } from '../../../services/riderPayService';
 
 const evaluateQuickCommerceProduct = async (
     product: any,
@@ -133,11 +134,8 @@ const calculateDeliveryStuff = async (total: number, items: any[], userLat: numb
 
                         if (distances.length > 0) {
                             const maxDistance = Math.max(...distances);
-                            if (maxDistance > config.baseDistance) {
-                                const extraDistance = maxDistance - config.baseDistance;
-                                const extraCharge = Math.ceil(extraDistance * config.kmRate);
-                                estimatedDeliveryFee += extraCharge;
-                            }
+                            // Same formula as order placement (every started km is a full km)
+                            estimatedDeliveryFee = computeCustomerDistanceFee(config, maxDistance);
                         }
                     }
                 }

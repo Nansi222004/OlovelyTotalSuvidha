@@ -41,6 +41,32 @@ export const getEarningsHistory = asyncHandler(async (req: Request, res: Respons
         { $limit: 30 } // Last 30 days
     ]);
 
+    // B-1 tips are credited to the wallet separately from commissions. Include them per IST day
+    // so the earnings list adds up to what reached the wallet.
+    const { default: Order } = await import("../../../models/Order");
+    const tipDays = await Order.aggregate([
+        { $match: { tipCreditedTo: objectId, tipCreditedAt: { $ne: null }, tipAmount: { $gt: 0 } } },
+        {
+            $group: {
+                _id: { $dateToString: { format: "%Y-%m-%d", date: "$tipCreditedAt", timezone: "Asia/Kolkata" } },
+                tips: { $sum: "$tipAmount" },
+            },
+        },
+        { $sort: { _id: -1 } },
+        { $limit: 30 },
+    ]);
+    const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+    const byDay = new Map<string, { commission: number; tips: number; deliveries: number }>();
+    for (const d of earnings) byDay.set(String(d._id), { commission: Number(d.amount) || 0, tips: 0, deliveries: Number(d.deliveries) || 0 });
+    for (const t of tipDays) {
+        const row = byDay.get(String(t._id)) || { commission: 0, tips: 0, deliveries: 0 };
+        row.tips += Number(t.tips) || 0;
+        byDay.set(String(t._id), row);
+    }
+    const days = [...byDay.entries()]
+        .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
+        .slice(0, 30);
+
     // Labels use the same IST calendar day as the grouping above. Comparing against the server
     // clock (UTC) made today's earnings show as "1 days ago" between 00:00 and 05:30 IST.
     const istDayKey = (d: Date) =>
@@ -48,18 +74,21 @@ export const getEarningsHistory = asyncHandler(async (req: Request, res: Respons
     const dayNumber = (key: string) => Math.round(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / 86400000);
     const todayNumber = dayNumber(istDayKey(new Date()));
 
-    const formattedEarnings = earnings.map(day => {
+    const formattedEarnings = days.map(([key, day]) => {
         // Humanize date labels like "Today", "Yesterday", "3 days ago"
-        const diffDays = todayNumber - dayNumber(String(day._id));
-        let dateLabel = day._id;
+        const diffDays = todayNumber - dayNumber(key);
+        let dateLabel = key;
         if (diffDays === 0) dateLabel = "Today";
         else if (diffDays === 1) dateLabel = "Yesterday";
         else if (diffDays > 1 && diffDays <= 7) dateLabel = `${diffDays} days ago`;
 
         return {
             date: dateLabel,
-            rawDate: day._id, // Keep raw date for sorting/logic if needed
-            amount: day.amount,
+            rawDate: key, // Keep raw date for sorting/logic if needed
+            // amount = commission + tips (what reached the wallet that day)
+            amount: r2(day.commission + day.tips),
+            commission: r2(day.commission),
+            tips: r2(day.tips),
             deliveries: day.deliveries
         };
     });

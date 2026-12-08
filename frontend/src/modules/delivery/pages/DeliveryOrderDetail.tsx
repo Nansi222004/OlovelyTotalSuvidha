@@ -1061,7 +1061,10 @@ export default function DeliveryOrderDetail() {
                         <div className="flex justify-between items-center">
                             <div>
                                 <p className="text-green-100 text-xs font-medium mb-1">{t("delivery.yourEarning", "Your Earning")}</p>
-                                <h3 className="text-2xl font-bold">₹ {order.deliveryEarning?.toFixed(2) || '0.00'}</h3>
+                                <h3 className="text-2xl font-bold">₹ {Number(order.deliveryEarning || 0).toFixed(2)}</h3>
+                                {Number((order as any).deliveryTip || 0) > 0 && (
+                                    <p className="text-green-100 text-xs mt-0.5">Includes tip ₹ {Number((order as any).deliveryTip).toFixed(2)}</p>
+                                )}
                             </div>
                             <div className="bg-white/20 p-2 rounded-lg">
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

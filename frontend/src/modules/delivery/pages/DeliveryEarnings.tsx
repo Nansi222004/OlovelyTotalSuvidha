@@ -61,10 +61,15 @@ export default function DeliveryEarnings() {
     );
   }
 
-  const totalDeliveries = earningsHistory.reduce(
-    (sum, day) => sum + day.deliveries,
-    0,
-  );
+  // Earnings = delivery commissions + customer tips (both are credited to the wallet).
+  const money = (v: unknown) => (Number(v) || 0).toFixed(2);
+  const totalTips = Number(stats?.totalTips || 0);
+  const todayTips = Number(stats?.todayTips || 0);
+  const lifetimeEarning = Number(stats?.totalEarning || 0) + totalTips;
+  const todayTotalEarning = Number(stats?.todayEarning || 0) + todayTips;
+  // Average delivery pay: lifetime commissions ÷ paid-for deliveries (tips are not per delivery).
+  const paidDeliveries = Number(stats?.totalEarningDeliveries || 0);
+  const avgPerDelivery = paidDeliveries > 0 ? Number(stats?.totalEarning || 0) / paidDeliveries : 0;
 
   const handleWithdrawClick = () => {
     const amount = parseFloat(withdrawAmount);
@@ -153,11 +158,11 @@ export default function DeliveryEarnings() {
         <div className="bg-gradient-to-br from-orange-400 to-orange-600 rounded-xl p-6 text-white mb-4 shadow-sm">
           <p className="text-orange-100 text-sm mb-2">{t("delivery.totalEarning", "Total Earnings")}</p>
           <p className="text-3xl font-bold mb-1">
-            ₹ {stats?.totalEarning?.toFixed(2) || "0.00"}
+            ₹ {money(lifetimeEarning)}
           </p>
-          {/* B-1: customer tips (100% yours) are credited to your wallet separately */}
+          {/* B-1: customer tips (100% yours) are included in the total */}
           <p className="text-orange-100 text-xs">
-            + Tips received: ₹ {Number((stats as any)?.totalTips || 0).toFixed(2)}
+            Includes tips: ₹ {money(totalTips)}
           </p>
         </div>
 
@@ -167,8 +172,11 @@ export default function DeliveryEarnings() {
             <div>
               <p className="text-neutral-500 text-xs mb-1">{t("delivery.todaysEarning", "Today's Earnings")}</p>
               <p className="text-neutral-900 text-2xl font-bold">
-                ₹ {stats?.todayEarning || 0}
+                ₹ {money(todayTotalEarning)}
               </p>
+              {todayTips > 0 && (
+                <p className="text-neutral-500 text-[11px] mt-0.5">Includes tips: ₹ {money(todayTips)}</p>
+              )}
             </div>
             <div className="text-right">
               <p className="text-neutral-500 text-xs mb-1">{t("delivery.totalDeliveries", "Deliveries Today")}</p>
@@ -196,10 +204,11 @@ export default function DeliveryEarnings() {
                     </p>
                     <p className="text-neutral-500 text-xs mt-1">
                       {day.deliveries} {t("delivery.items", "deliveries")}
+                      {Number(day.tips) > 0 ? ` · tips ₹ ${money(day.tips)}` : ""}
                     </p>
                   </div>
                   <p className="text-neutral-900 text-lg font-bold">
-                    ₹ {day.amount}
+                    ₹ {money(day.amount)}
                   </p>
                 </div>
               ))
@@ -217,19 +226,13 @@ export default function DeliveryEarnings() {
             <div className="text-center">
               <p className="text-neutral-500 text-xs mb-1">{t("delivery.totalEarning", "Total (Lifetime)")}</p>
               <p className="text-neutral-900 text-xl font-bold">
-                ₹ {stats?.totalEarning || 0}
+                ₹ {money(lifetimeEarning)}
               </p>
             </div>
             <div className="text-center">
               <p className="text-neutral-500 text-xs mb-1">{t("delivery.yourEarning", "Avg per Delivery")}</p>
               <p className="text-neutral-900 text-xl font-bold">
-                ₹{" "}
-                {totalDeliveries > 0
-                  ? Math.round(
-                      (stats?.totalEarning || 0) /
-                        (stats?.totalDeliveredCount || 1),
-                    )
-                  : 0}
+                ₹ {money(avgPerDelivery)}
               </p>
             </div>
           </div>

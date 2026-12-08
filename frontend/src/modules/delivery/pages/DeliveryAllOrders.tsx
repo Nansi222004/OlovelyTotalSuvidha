@@ -109,7 +109,7 @@ export default function DeliveryAllOrders() {
                     <div className="text-right">
                       <p className="text-neutral-900 font-bold">{String((order as any).paymentMethod || "").toUpperCase() === "COD" ? `Collect ₹ ${(order as any).codAmountToCollect ?? order.totalAmount}` : (order as any).paymentMethod ? "Prepaid" : `₹ ${order.totalAmount}`}</p>
                       {order.deliveryEarning > 0 && (
-                        <p className="text-green-600 text-xs font-semibold">+ ₹{order.deliveryEarning}</p>
+                        <p className="text-green-600 text-xs font-semibold">+ ₹{Number(order.deliveryEarning || 0).toFixed(2)}</p>
                       )}
                     </div>
                   </div>
