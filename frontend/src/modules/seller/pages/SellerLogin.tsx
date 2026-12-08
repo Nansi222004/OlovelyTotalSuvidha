@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { sendOTP, verifyOTP } from '../../../services/api/auth/sellerAuthService';
 import OTPInput from '../../../components/OTPInput';
+import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import { useAuth } from '../../../context/AuthContext';
 import sellerLogo from '@assets/seller_logo.jpg';
 
@@ -14,6 +15,7 @@ export default function SellerLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const mobileInputRef = useRef<HTMLInputElement>(null);
+  const otpGuard = useOtpSendGuard();
 
   useEffect(() => {
     const input = mobileInputRef.current;
@@ -23,14 +25,16 @@ export default function SellerLogin() {
     }
   }, []);
 
+  // One request at a time + resend countdown, so a double tap or impatient "Resend" cannot
+  // send 2–3 OTPs (the backend also refuses a new SMS inside its cooldown).
   const handleMobileLogin = async () => {
     if (mobileNumber.length !== 10) return;
 
-    setLoading(true);
     setError('');
 
     try {
-      const response = await sendOTP(mobileNumber);
+      const response = await otpGuard.send(() => sendOTP(mobileNumber));
+      if (!response) return; // blocked: a send is in flight or the countdown is running
       if (response.success) {
         // Only show OTP screen on success
         setShowOTP(true);
@@ -42,8 +46,6 @@ export default function SellerLogin() {
     } catch (err: any) {
       // On error, show error message and stay on the same page
       setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -154,13 +156,13 @@ export default function SellerLogin() {
 
               <button
                 onClick={handleMobileLogin}
-                disabled={mobileNumber.length !== 10 || loading}
-                className={`w-full py-2.5 rounded-lg font-semibold text-sm transition-colors ${mobileNumber.length === 10 && !loading
+                disabled={mobileNumber.length !== 10 || loading || otpGuard.sending}
+                className={`w-full py-2.5 rounded-lg font-semibold text-sm transition-colors ${mobileNumber.length === 10 && !loading && !otpGuard.sending
                   ? 'bg-teal-600 text-white hover:bg-teal-700 shadow-md'
                   : 'bg-neutral-300 text-neutral-500 cursor-not-allowed'
                   }`}
               >
-                {loading ? 'Sending...' : 'Continue'}
+                {otpGuard.sending ? 'Sending...' : 'Continue'}
               </button>
             </div>
           ) : (
@@ -186,18 +188,19 @@ export default function SellerLogin() {
                   onClick={() => {
                     setShowOTP(false);
                     setError('');
+                    otpGuard.reset();
                   }}
-                  disabled={loading}
+                  disabled={loading || otpGuard.sending}
                   className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition-colors border border-neutral-300"
                 >
                   Change Number
                 </button>
                 <button
                   onClick={async () => {
-                    setLoading(true);
                     setError('');
                     try {
-                      const response = await sendOTP(mobileNumber);
+                      const response = await otpGuard.send(() => sendOTP(mobileNumber));
+                      if (!response) return;
                       if (response.success) {
                         // OTP resent successfully, clear any previous errors
                         setError('');
@@ -208,14 +211,16 @@ export default function SellerLogin() {
                     } catch (err: any) {
                       // Show error but stay on page
                       setError(err.response?.data?.message || 'Failed to resend OTP. Please try again.');
-                    } finally {
-                      setLoading(false);
                     }
                   }}
-                  disabled={loading}
-                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors"
+                  disabled={loading || !otpGuard.canResend}
+                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Sending...' : 'Resend OTP'}
+                  {otpGuard.sending
+                    ? 'Sending...'
+                    : otpGuard.secondsLeft > 0
+                      ? `Resend in ${otpGuard.secondsLeft}s`
+                      : 'Resend OTP'}
                 </button>
               </div>
             </div>

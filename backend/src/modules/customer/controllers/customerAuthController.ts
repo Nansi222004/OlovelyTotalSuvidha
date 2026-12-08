@@ -30,6 +30,8 @@ export const sendSmsOtp = asyncHandler(async (req: Request, res: Response) => {
       success: true,
       message: result.message,
       sessionId: result.sessionId,
+      retryAfterSeconds: result.retryAfterSeconds,
+      alreadySent: result.alreadySent || undefined,
     });
   } catch (error: any) {
     console.error(`[CUSTOMER_AUTH] send-sms-otp error for ${mobile}:`, error.message);

@@ -92,6 +92,71 @@ interface OtpResponse {
   success: boolean;
   sessionId?: string;
   message: string;
+  /** Seconds before another OTP can be requested for this mobile (client shows a countdown). */
+  retryAfterSeconds?: number;
+  /** True when a recent OTP is still valid, so no new SMS was sent. */
+  alreadySent?: boolean;
+}
+
+/**
+ * Minimum gap between two OTP SMS to the same mobile and user type. A request inside the gap
+ * gets the earlier (still valid) OTP's session back without a new SMS, so double taps, repeated
+ * "Continue" and impatient "Resend" can no longer send 2–3 different codes.
+ */
+export function getOtpResendCooldownSeconds(): number {
+  const configured = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS);
+  return Number.isFinite(configured) && configured >= 0 ? Math.floor(configured) : 30;
+}
+
+/** Sends in progress, per mobile + user type: concurrent requests share one send (one SMS). */
+const inFlightOtpSends = new Map<string, Promise<OtpResponse>>();
+
+/**
+ * Wrap an OTP send with (1) in-flight de-duplication and (2) a per-mobile resend cooldown read
+ * from the stored OTP. Default/test OTP mode sends no SMS, so it skips the cooldown.
+ * Production runs one backend process (PM2 fork mode); the stored-OTP cooldown also covers
+ * requests that arrive after the first send finished.
+ */
+async function guardOtpSend(
+  mobile: string,
+  userType: UserType,
+  sessionIdFor: (mobile10: string) => string | undefined,
+  send: () => Promise<OtpResponse>,
+): Promise<OtpResponse> {
+  const mobile10 = normalizeMobileTo10(mobile);
+  const key = `${userType}:${mobile10}`;
+  const pending = inFlightOtpSends.get(key);
+  if (pending) return pending;
+
+  const run = (async (): Promise<OtpResponse> => {
+    const cooldown = getOtpResendCooldownSeconds();
+    if (!isDefaultOtpMode() && cooldown > 0 && mobile10.length === 10) {
+      const recent: any = await Otp.findOne({ mobile: mobile10, userType, expiresAt: { $gt: new Date() } })
+        .sort({ createdAt: -1 })
+        .select("createdAt")
+        .lean();
+      const ageSeconds = recent?.createdAt ? (Date.now() - new Date(recent.createdAt).getTime()) / 1000 : Infinity;
+      if (ageSeconds < cooldown) {
+        const retryAfterSeconds = Math.max(1, Math.ceil(cooldown - ageSeconds));
+        return {
+          success: true,
+          alreadySent: true,
+          retryAfterSeconds,
+          sessionId: sessionIdFor(mobile10),
+          message: `OTP already sent. You can request a new one in ${retryAfterSeconds} seconds.`,
+        };
+      }
+    }
+    const result = await send();
+    return { ...result, retryAfterSeconds: cooldown };
+  })();
+
+  inFlightOtpSends.set(key, run);
+  try {
+    return await run;
+  } finally {
+    inFlightOtpSends.delete(key);
+  }
 }
 
 /**
@@ -494,6 +559,15 @@ export async function sendSmsOtp(
     isDefaultOtpMode: isDefaultOtpMode(),
   });
 
+  return guardOtpSend(
+    mobileStr,
+    userType,
+    (m10) => (isDefaultOtpMode() ? "DEFAULT_OTP_SESSION_" + mobileStr : "OTP_SESSION_" + m10),
+    () => sendSmsOtpNow(mobileStr, userType),
+  );
+}
+
+async function sendSmsOtpNow(mobileStr: string, userType: "Customer" | "Delivery"): Promise<OtpResponse> {
   try {
     const defaultMode = isDefaultOtpMode();
     const otp = defaultMode ? DEFAULT_TEST_OTP : generateOTP(4);
@@ -600,6 +674,10 @@ export async function sendOTP(
   userType: "Seller" | "Admin" | "Customer" | "Delivery",
   _isLogin: boolean = true,
 ): Promise<OtpResponse> {
+  return guardOtpSend(mobile, userType, () => undefined, () => sendOtpNow(mobile, userType));
+}
+
+async function sendOtpNow(mobile: string, userType: "Seller" | "Admin" | "Customer" | "Delivery"): Promise<OtpResponse> {
   try {
     const defaultMode = isDefaultOtpMode();
     const otp = defaultMode ? DEFAULT_TEST_OTP : generateOTP(4);

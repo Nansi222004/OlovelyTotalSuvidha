@@ -8,7 +8,8 @@ import {
 import { removeAuthToken } from "../../../services/api/config";
 import { uploadDocument } from "../../../services/api/uploadService";
 import { validateDocumentFile, compressImage } from "../../../utils/imageUpload";
-import OTPInput from "../../../components/OTPInput";
+import OTPInput from "../../../components/OTPInput";
+import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import DateOfBirthSelect from "../../../components/DateOfBirthSelect";
 import GoogleMapsAutocomplete from "../../../components/GoogleMapsAutocomplete";
 import deliveryLogo from "@assets/delivery_logo.jpg";
@@ -41,6 +42,7 @@ export default function DeliverySignUp() {
   const [showOTP, setShowOTP] = useState(false);
   const [sessionId, setSessionId] = useState("");
   const [loading, setLoading] = useState(false);
+  const otpGuard = useOtpSendGuard();
   const [error, setError] = useState("");
   const [isCityLoading, setIsCityLoading] = useState(false);
 
@@ -261,8 +263,8 @@ export default function DeliverySignUp() {
         removeAuthToken('delivery');
         // Registration successful, now send SMS OTP for verification
         try {
-          const otpRes = await sendOTP(formData.mobile);
-          if (otpRes.sessionId) setSessionId(otpRes.sessionId);
+          const otpRes = await otpGuard.send(() => sendOTP(formData.mobile));
+          if (otpRes?.sessionId) setSessionId(otpRes.sessionId);
           setShowOTP(true);
         } catch (otpErr: any) {
           setError(
@@ -679,22 +681,23 @@ export default function DeliverySignUp() {
                 </button>
                 <button
                   onClick={async () => {
-                    setLoading(true);
                     setError("");
                     try {
-                      const res = await sendOTP(formData.mobile);
-                      if (res.sessionId) setSessionId(res.sessionId);
+                      const res = await otpGuard.send(() => sendOTP(formData.mobile));
+                      if (res?.sessionId) setSessionId(res.sessionId);
                     } catch (err: any) {
                       setError(
                         err.message || "Failed to resend OTP."
                       );
-                    } finally {
-                      setLoading(false);
                     }
                   }}
-                  disabled={loading}
-                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors">
-                  {loading ? "Calling..." : "Resend OTP"}
+                  disabled={loading || !otpGuard.canResend}
+                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                  {otpGuard.sending
+                    ? 'Sending...'
+                    : otpGuard.secondsLeft > 0
+                      ? `Resend in ${otpGuard.secondsLeft}s`
+                      : 'Resend OTP'}
                 </button>
               </div>
             </div>

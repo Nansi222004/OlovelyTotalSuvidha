@@ -21,6 +21,7 @@
     "test:bogo-engine": "node scripts/runTypeScriptTest.cjs src/scripts/testBogoEngineSuite.ts",
     "test:bogo-integration": "node scripts/runTypeScriptTest.cjs src/scripts/testBogoIntegrationIsolated.ts",
     "test:rider-earnings": "node scripts/runTypeScriptTest.cjs src/scripts/testRiderEarningsIsolated.ts",
+    "test:auth-session-otp": "node scripts/runTypeScriptTest.cjs src/scripts/testAuthSessionAndOtpIsolated.ts",
     "test:partial-cancellation": "node scripts/runTypeScriptTest.cjs src/scripts/testPartialCancellationIsolated.ts",
     "test:vendor-approval": "tsx src/scripts/test-vendor-approval.ts",
     "test:pos-unit": "tsx src/scripts/testPosBillingUnit.ts",

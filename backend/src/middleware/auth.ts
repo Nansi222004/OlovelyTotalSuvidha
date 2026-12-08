@@ -1,6 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
-import { verifyToken, TokenPayload } from '../services/jwtService';
+import { verifyToken, TokenPayload, shouldRenewToken, generateToken } from '../services/jwtService';
+
+/** Response header carrying a renewed token (sliding session); the frontend stores it. */
+export const REFRESHED_TOKEN_HEADER = 'X-Refreshed-Token';
 
 export type AuthUserType = 'Admin' | 'Seller' | 'Customer' | 'Delivery';
 
@@ -110,6 +113,16 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
             message: 'Seller account is no longer available. Please log in again.',
           });
           return;
+        }
+      }
+
+      // Sliding session for the customer / seller / delivery apps: a valid token older than a day
+      // is replaced by a fresh one, so people who use the app are not logged out after a few days.
+      if (shouldRenewToken(decoded)) {
+        try {
+          res.setHeader(REFRESHED_TOKEN_HEADER, generateToken(decoded.userId, decoded.userType, decoded.role));
+        } catch (renewError: any) {
+          console.error('Token renewal failed (request continues with the current token):', renewError?.message);
         }
       }
 
@@ -297,7 +310,7 @@ export const requireApprovedDelivery = [authenticate, requireUserType('Delivery'
  * Optional authentication: Attaches req.user if a valid Bearer token is present,
  * but allows the request to continue unauthenticated if no token or an invalid token is provided.
  */
-export const optionalAuthenticate = (req: Request, _res: Response, next: NextFunction): void => {
+export const optionalAuthenticate = (req: Request, res: Response, next: NextFunction): void => {
   try {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -305,6 +318,14 @@ export const optionalAuthenticate = (req: Request, _res: Response, next: NextFun
       try {
         const decoded = verifyToken(token);
         req.user = decoded;
+        // Same sliding renewal as authenticate (screens that only call public endpoints)
+        if (shouldRenewToken(decoded)) {
+          try {
+            res.setHeader(REFRESHED_TOKEN_HEADER, generateToken(decoded.userId, decoded.userType, decoded.role));
+          } catch {
+            // keep the current token
+          }
+        }
       } catch (err) {
         // Ignore token errors for optional auth
       }

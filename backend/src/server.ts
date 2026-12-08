@@ -107,7 +107,8 @@ const corsOptions = {
     "X-Channel",
     "X-Seller-Channel",
   ],
-  exposedHeaders: ["Content-Length", "Content-Type"],
+  // X-Refreshed-Token: renewed login token (sliding session, see middleware/auth.ts)
+  exposedHeaders: ["Content-Length", "Content-Type", "X-Refreshed-Token"],
   maxAge: 86400,
 };
 

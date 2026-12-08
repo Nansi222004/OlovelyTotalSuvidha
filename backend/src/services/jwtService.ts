@@ -5,6 +5,9 @@ export interface TokenPayload {
   userId: string;
   userType: UserType;
   role?: string;
+  /** Issued-at (seconds), set by jsonwebtoken. */
+  iat?: number;
+  exp?: number;
 }
 
 const getJwtSecret = (): string => {
@@ -14,7 +17,32 @@ const getJwtSecret = (): string => {
   }
   return secret;
 };
-const getExpiresIn = () => process.env.JWT_EXPIRES_IN || '7d';
+/**
+ * Token lifetime. Customer, seller and delivery apps keep the user signed in like a normal
+ * mobile app: a long-lived token (JWT_APP_EXPIRES_IN, default 30 days) that is renewed while the
+ * app is in use (see shouldRenewToken / auth middleware), so an active user is never asked for
+ * an OTP again. Admin keeps the shorter JWT_EXPIRES_IN (default 7 days).
+ */
+const getExpiresIn = (userType?: UserType) =>
+  userType && userType !== 'Admin'
+    ? process.env.JWT_APP_EXPIRES_IN || '30d'
+    : process.env.JWT_EXPIRES_IN || '7d';
+
+/** Renew an app token once it is older than this (JWT_RENEW_AFTER_HOURS, default 24 h). */
+const renewAfterSeconds = () => {
+  const h = Number(process.env.JWT_RENEW_AFTER_HOURS);
+  return (Number.isFinite(h) && h > 0 ? h : 24) * 3600;
+};
+
+/**
+ * Sliding session: true when a valid customer / seller / delivery token is old enough to be
+ * swapped for a fresh one. Admin tokens are never renewed this way.
+ */
+export function shouldRenewToken(decoded: TokenPayload, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  if (!decoded?.userId || !decoded.userType || decoded.userType === 'Admin') return false;
+  if (!decoded.iat) return true; // very old tokens without iat
+  return nowSeconds - decoded.iat >= renewAfterSeconds();
+}
 
 /**
  * Generate JWT token for authenticated user
@@ -31,7 +59,7 @@ export function generateToken(
   };
 
   return jwt.sign(payload, getJwtSecret(), {
-    expiresIn: getExpiresIn(),
+    expiresIn: getExpiresIn(userType),
   } as jwt.SignOptions);
 }
 

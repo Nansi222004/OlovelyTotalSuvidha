@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { register, sendOTP, verifyOTP } from '../../../services/api/auth/sellerAuthService';
 import { removeAuthToken } from '../../../services/api/config';
-import OTPInput from '../../../components/OTPInput';
+import OTPInput from '../../../components/OTPInput';
+import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import GoogleMapsAutocomplete from '../../../components/GoogleMapsAutocomplete';
 import { useAuth } from '../../../context/AuthContext';
 import { getHeaderCategoriesPublic, HeaderCategory } from '../../../services/api/headerCategoryService';
@@ -41,6 +42,7 @@ export default function SellerSignUp() {
   });
   const [showOTP, setShowOTP] = useState(false);
   const [loading, setLoading] = useState(false);
+  const otpGuard = useOtpSendGuard();
   const [error, setError] = useState('');
   const [locationError, setLocationError] = useState('');
   const [locationLoading, setLocationLoading] = useState(false);
@@ -300,7 +302,7 @@ export default function SellerSignUp() {
         removeAuthToken('seller');
         // Registration successful, now send OTP for verification
         try {
-          await sendOTP(formData.mobile);
+          await otpGuard.send(() => sendOTP(formData.mobile));
           setShowOTP(true);
         } catch (otpErr: any) {
           setError(otpErr.response?.data?.message || 'Registration successful but failed to send OTP.');
@@ -836,20 +838,21 @@ export default function SellerSignUp() {
                 </button>
                 <button
                   onClick={async () => {
-                    setLoading(true);
                     setError('');
                     try {
-                      await sendOTP(formData.mobile);
+                      await otpGuard.send(() => sendOTP(formData.mobile));
                     } catch (err: any) {
                       setError(err.response?.data?.message || 'Failed to resend OTP.');
-                    } finally {
-                      setLoading(false);
                     }
                   }}
-                  disabled={loading}
-                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors"
+                  disabled={loading || !otpGuard.canResend}
+                  className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-teal-600 text-white hover:bg-teal-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Sending...' : 'Resend OTP'}
+                  {otpGuard.sending
+                    ? 'Sending...'
+                    : otpGuard.secondsLeft > 0
+                      ? `Resend in ${otpGuard.secondsLeft}s`
+                      : 'Resend OTP'}
                 </button>
               </div>
             </div>

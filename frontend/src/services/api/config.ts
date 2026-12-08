@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from "axios";
-import { shouldTerminateCustomerSession } from "./authSessionPolicy";
+import { shouldTerminateCustomerSession, shouldTerminatePartnerSession } from "./authSessionPolicy";
 import {
   persistPanelSession,
   readPanelToken,
@@ -133,12 +133,38 @@ api.interceptors.request.use(
   }
 );
 
+/**
+ * Sliding session: the backend sends a renewed token in X-Refreshed-Token once the current one is
+ * a day old. Store it for the panel whose token was sent with this request (matched by value, so
+ * a renewal can never overwrite another panel's session). Keeps active users signed in.
+ */
+const REFRESHED_TOKEN_HEADER = "x-refreshed-token";
+const PANELS: UserPanel[] = ["customer", "seller", "delivery", "admin"];
+const applyRefreshedToken = (response: any) => {
+  try {
+    const renewed = response?.headers?.[REFRESHED_TOKEN_HEADER];
+    const sentAuth = String(response?.config?.headers?.Authorization || "");
+    if (typeof renewed !== "string" || !renewed.trim() || !sentAuth.startsWith("Bearer ")) return;
+    const sentToken = sentAuth.slice(7);
+    if (sentToken === renewed) return;
+    const panel = PANELS.find((p) => readPanelToken(p) === sentToken);
+    if (panel && persistPanelSession(panel, renewed) && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("olovely:token-refreshed", { detail: { panel, token: renewed } }));
+    }
+  } catch {
+    // Never let token renewal break a response
+  }
+};
+
 // Response interceptor - Handle authentication errors cleanly
 api.interceptors.response.use(
   (response) => {
+    applyRefreshedToken(response);
     return response;
   },
   (error: any) => {
+    // Error responses from authenticated routes (400/403/404...) can also carry a renewed token
+    if (error?.response) applyRefreshedToken(error.response);
     const status = error.response?.status;
     const errorCode = error.response?.data?.code;
     const isCustomerDeleted = errorCode === 'CUSTOMER_DELETED';
@@ -225,6 +251,17 @@ api.interceptors.response.use(
             }
           }
           return Promise.reject(error);
+        }
+
+        // Seller / delivery: only an expired/invalid token ends the session (same as customer).
+        if (panel === 'seller' || panel === 'delivery') {
+          const code = error.response?.data?.code;
+          if (!shouldTerminatePartnerSession(status, code)) {
+            if (import.meta.env.DEV) {
+              console.warn(`[AUTH] Non-terminal 401 on ${apiUrl} - preserving ${panel} session.`);
+            }
+            return Promise.reject(error);
+          }
         }
 
         // Clean up role-specific session

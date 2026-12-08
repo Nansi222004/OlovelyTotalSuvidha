@@ -66,6 +66,8 @@ export const sendOTP = asyncHandler(async (req: Request, res: Response) => {
   return res.status(200).json({
     success: true,
     message: result.message,
+    retryAfterSeconds: result.retryAfterSeconds,
+    alreadySent: result.alreadySent || undefined,
   });
 });
 

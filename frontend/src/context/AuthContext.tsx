@@ -354,6 +354,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Sliding session: keep the in-memory token in step when the API layer stores a renewed one
+  useEffect(() => {
+    const onRefreshed = (event: Event) => {
+      const { panel, token: renewed } = (event as CustomEvent).detail || {};
+      const activePanel = getPanelFromContext(userRef.current?.userType, window.location.pathname);
+      if (renewed && panel === activePanel && tokenRef.current && tokenRef.current !== renewed) {
+        setToken(renewed);
+      }
+    };
+    window.addEventListener('olovely:token-refreshed', onRefreshed);
+    return () => window.removeEventListener('olovely:token-refreshed', onRefreshed);
+  }, []);
+
   const updateUser = useCallback((userData: User) => {
     const currentUser = userRef.current;
     const userType = userData.userType || currentUser?.userType || inferLegacyUserType(userData);
@@ -362,7 +375,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Prevent redundant state updates and re-renders if user object is unchanged
     if (JSON.stringify(currentUser) !== JSON.stringify(fullUser)) {
       setUser(fullUser);
-      const effectiveToken = tokenRef.current || getAuthToken(userType);
+      // Stored token first: it may have been renewed (sliding session) since login
+      const effectiveToken = getAuthToken(userType) || tokenRef.current;
       if (effectiveToken) {
         setAuthToken(effectiveToken, userType, fullUser);
       }

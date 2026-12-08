@@ -4,6 +4,7 @@ import { sendOTP, verifyOTP } from '../../services/api/auth/customerAuthService'
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import OTPInput from '../../components/OTPInput';
+import { useOtpSendGuard } from '../../hooks/useOtpSendGuard';
 import userLogo from '@assets/user_logo.jpg';
 
 export default function Login() {
@@ -17,6 +18,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const mobileInputRef = useRef<HTMLInputElement>(null);
+  const otpGuard = useOtpSendGuard();
   const [sessionNotice] = useState<string | null>(() => {
     if (typeof sessionStorage !== 'undefined') {
       const notice = sessionStorage.getItem('customer_session_notice');
@@ -36,22 +38,20 @@ export default function Login() {
     }
   }, []);
 
+  // Double taps and impatient "Resend" no longer send 2–3 OTPs: one request at a time, then a
+  // resend countdown (the backend also refuses a new SMS inside its cooldown).
   const handleContinue = async () => {
     if (mobileNumber.length !== 10) return;
-
-    setLoading(true);
     setError('');
-
     try {
-      const response = await sendOTP(mobileNumber);
+      const response = await otpGuard.send(() => sendOTP(mobileNumber));
+      if (!response) return; // blocked: a send is in flight or the countdown is running
       if (response.sessionId) {
         setSessionId(response.sessionId);
       }
       setShowOTP(true);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to initiate call. Please try again.');
-    } finally {
-      setLoading(false);
+      setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
     }
   };
 
@@ -230,15 +230,15 @@ export default function Login() {
               <div className="w-full mb-2">
                 <button
                   onClick={handleContinue}
-                  disabled={mobileNumber.length !== 10 || loading}
+                  disabled={mobileNumber.length !== 10 || loading || otpGuard.sending}
                   id="customer-login-continue-btn"
                   className={`w-full h-12 rounded-xl font-semibold text-sm tracking-wide transition-all shadow-md active:scale-[0.99] flex items-center justify-center ${
-                    mobileNumber.length === 10 && !loading
+                    mobileNumber.length === 10 && !loading && !otpGuard.sending
                       ? 'bg-gradient-to-r from-blue-700 via-blue-600 to-teal-600 hover:from-blue-800 hover:to-teal-700 text-white shadow-blue-900/20 cursor-pointer'
                       : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
                   }`}
                 >
-                  {loading ? (
+                  {otpGuard.sending ? (
                     <span className="inline-flex items-center gap-2 text-white">
                       <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -283,18 +283,23 @@ export default function Login() {
                   onClick={() => {
                     setShowOTP(false);
                     setError('');
+                    otpGuard.reset();
                   }}
-                  disabled={loading}
+                  disabled={loading || otpGuard.sending}
                   className="flex-1 h-10 rounded-xl font-semibold text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition-all border border-slate-200 cursor-pointer flex items-center justify-center"
                 >
                   Change Number
                 </button>
                 <button
                   onClick={handleContinue}
-                  disabled={loading}
-                  className="flex-1 h-10 rounded-xl font-semibold text-xs bg-blue-50 text-blue-700 border border-blue-200/80 hover:bg-blue-100 active:scale-95 transition-all cursor-pointer flex items-center justify-center"
+                  disabled={loading || !otpGuard.canResend}
+                  className="flex-1 h-10 rounded-xl font-semibold text-xs bg-blue-50 text-blue-700 border border-blue-200/80 hover:bg-blue-100 active:scale-95 transition-all cursor-pointer flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Verifying...' : 'Resend OTP'}
+                  {otpGuard.sending
+                    ? 'Sending...'
+                    : otpGuard.secondsLeft > 0
+                      ? `Resend in ${otpGuard.secondsLeft}s`
+                      : 'Resend OTP'}
                 </button>
               </div>
             </>
