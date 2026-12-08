@@ -225,6 +225,9 @@ export interface GetProductsParams {
   seller?: string;
   status?: "Active" | "Inactive" | "Pending" | "Rejected";
   publish?: boolean;
+  productType?: "QUICK_COMMERCE" | "ECOMMERCE";
+  /** Only products under this header category */
+  headerCategoryId?: string;
 }
 
 export interface BulkImportProductsData {

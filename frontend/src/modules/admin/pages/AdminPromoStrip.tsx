@@ -13,6 +13,41 @@ import { getHeaderCategoriesAdmin, type HeaderCategory } from "../../../services
 import { getProducts as getAdminProducts, type Product } from "../../../services/api/admin/adminProductService";
 import ConfirmationModal from "../../../components/ConfirmationModal";
 
+/** What the product picker shows for a featured product (name, picture, channel, price). */
+type PickedProductInfo = {
+  name: string;
+  image?: string;
+  productType?: string;
+  price?: number;
+  status?: string;
+  publish?: boolean;
+};
+
+const toPickedInfo = (p: any): PickedProductInfo => ({
+  name: p?.productName || p?.name || "Unnamed product",
+  image: p?.mainImage || p?.mainImageUrl || undefined,
+  productType: p?.productType,
+  price: Number(p?.discPrice) > 0 ? Number(p.discPrice) : Number(p?.price) || undefined,
+  status: p?.status,
+  publish: p?.publish,
+});
+
+/** Quick Commerce / Ecommerce badge (products without a type are Quick Commerce by default). */
+function ChannelBadge({ productType }: { productType?: string }) {
+  if (productType === "ECOMMERCE") {
+    return (
+      <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+        📦 Ecommerce
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+      ⚡ Quick Commerce
+    </span>
+  );
+}
+
 export default function AdminPromoStrip() {
   // Form state
   const [headerCategorySlug, setHeaderCategorySlug] = useState("");
@@ -32,6 +67,8 @@ export default function AdminPromoStrip() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [productSearch, setProductSearch] = useState("");
+  // Name / image / channel of every selected featured product, so chips show names instead of ids
+  const [selectedProductInfo, setSelectedProductInfo] = useState<Record<string, PickedProductInfo>>({});
 
   // UI state
   const [loading, setLoading] = useState(false);
@@ -52,7 +89,13 @@ export default function AdminPromoStrip() {
     fetchCategories();
   }, []);
 
-  // Fetch products when search changes
+  // Header category chosen in the form ("all" or empty = every product)
+  const selectedHeaderCategoryId =
+    headerCategorySlug && headerCategorySlug !== "all"
+      ? headerCategories.find((hc) => hc.slug === headerCategorySlug)?._id || ""
+      : "";
+
+  // Fetch products when search or the selected header category changes
   useEffect(() => {
     if (productSearch.length > 2) {
       const timeoutId = setTimeout(() => {
@@ -60,12 +103,12 @@ export default function AdminPromoStrip() {
       }, 300);
       return () => clearTimeout(timeoutId);
     } else if (productSearch.length === 0) {
-      // Load initial products when search is cleared
+      // Load initial products (of the selected header category) when search is cleared
       fetchProducts("");
     } else {
       setProducts([]);
     }
-  }, [productSearch]);
+  }, [productSearch, selectedHeaderCategoryId]);
 
   const fetchPromoStrips = async () => {
     try {
@@ -104,7 +147,11 @@ export default function AdminPromoStrip() {
 
   const fetchProducts = async (search: string) => {
     try {
-      const response = await getAdminProducts({ search, limit: 20 });
+      const response = await getAdminProducts({
+        search,
+        limit: 20,
+        ...(selectedHeaderCategoryId ? { headerCategoryId: selectedHeaderCategoryId } : {}),
+      });
       if (response.success && response.data) {
         // Admin products API returns data directly as array
         setProducts(Array.isArray(response.data) ? response.data : []);
@@ -207,6 +254,12 @@ export default function AdminPromoStrip() {
         return (p as any)?._id || p;
       })
     );
+    // The list API returns the featured products populated: keep their names for the chips
+    const info: Record<string, PickedProductInfo> = {};
+    promoStrip.featuredProducts.forEach((p: any) => {
+      if (p && typeof p === "object" && p._id) info[String(p._id)] = toPickedInfo(p);
+    });
+    setSelectedProductInfo(info);
     setCrazyDealsTitle(promoStrip.crazyDealsTitle || "CRAZY DEALS");
     setIsActive(promoStrip.isActive);
     setOrder(promoStrip.order);
@@ -240,6 +293,7 @@ export default function AdminPromoStrip() {
     setEndDate("");
     setCategoryCards([]);
     setFeaturedProducts([]);
+    setSelectedProductInfo({});
     setCrazyDealsTitle("CRAZY DEALS");
     setIsActive(true);
     setOrder(0);
@@ -289,10 +343,12 @@ export default function AdminPromoStrip() {
     setCategoryCards(categoryCards.filter((_, i) => i !== index));
   };
 
-  const addFeaturedProduct = (productId: string) => {
+  const addFeaturedProduct = (product: Product) => {
+    const productId = product._id;
     if (!featuredProducts.includes(productId)) {
       setFeaturedProducts([...featuredProducts, productId]);
     }
+    setSelectedProductInfo((prev) => ({ ...prev, [productId]: toPickedInfo(product) }));
     setProductSearch("");
     setProducts([]);
   };
@@ -531,38 +587,73 @@ export default function AdminPromoStrip() {
                   placeholder="Search products (type at least 3 characters)..."
                   className="w-full px-3 py-2 border border-neutral-300 rounded bg-white focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none mb-2"
                 />
+                <p className="text-xs text-neutral-500 mb-2">
+                  {selectedHeaderCategoryId
+                    ? `Showing products of "${headerCategories.find((hc) => hc._id === selectedHeaderCategoryId)?.name || headerCategorySlug}" only.`
+                    : headerCategorySlug === "all"
+                      ? "Showing products of all header categories."
+                      : "Select a header category above to see only its products."}
+                </p>
                 {productSearch.length > 0 && productSearch.length < 3 && (
                   <p className="text-xs text-neutral-500 mb-2">Type at least 3 characters to search</p>
                 )}
                 {products.length > 0 && (
-                  <div className="border border-neutral-300 rounded max-h-40 overflow-y-auto mb-2">
-                    {products.map((product) => (
-                      <div
-                        key={product._id}
-                        onClick={() => addFeaturedProduct(product._id)}
-                        className="p-2 hover:bg-neutral-50 cursor-pointer text-sm"
-                      >
-                        {product.productName}
-                      </div>
-                    ))}
+                  <div className="border border-neutral-300 rounded max-h-56 overflow-y-auto mb-2 divide-y divide-neutral-100">
+                    {products.map((product) => {
+                      const info = toPickedInfo(product);
+                      const alreadyAdded = featuredProducts.includes(product._id);
+                      return (
+                        <div
+                          key={product._id}
+                          onClick={() => !alreadyAdded && addFeaturedProduct(product)}
+                          className={`p-2 flex items-center gap-2 text-sm ${alreadyAdded ? "bg-neutral-50 opacity-60 cursor-default" : "hover:bg-neutral-50 cursor-pointer"}`}
+                        >
+                          {info.image ? (
+                            <img src={info.image} alt="" className="w-8 h-8 rounded object-cover shrink-0 bg-neutral-100" />
+                          ) : (
+                            <div className="w-8 h-8 rounded bg-neutral-100 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-neutral-900">{info.name}</p>
+                            <p className="text-xs text-neutral-500">
+                              {info.price ? `₹${info.price}` : ""}
+                              {product.status !== "Active" || product.publish === false ? " · Not live" : ""}
+                              {alreadyAdded ? " · Added" : ""}
+                            </p>
+                          </div>
+                          <ChannelBadge productType={info.productType} />
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 {productSearch.length >= 3 && products.length === 0 && (
                   <p className="text-xs text-neutral-500 mb-2">No products found</p>
                 )}
-                <div className="flex flex-wrap gap-2 mb-2">
+                <div className="flex flex-col gap-2 mb-2">
                   {featuredProducts.map((productId) => {
-                    const product = products.find((p) => p._id === productId);
+                    const listed = products.find((p) => p._id === productId);
+                    const info = selectedProductInfo[productId] || (listed ? toPickedInfo(listed) : null);
                     return (
                       <div
                         key={productId}
-                        className="flex items-center gap-1 bg-teal-50 text-teal-700 px-2 py-1 rounded text-sm"
+                        className="flex items-center gap-2 bg-teal-50 text-teal-800 px-2 py-1.5 rounded text-sm"
                       >
-                        <span>{product?.productName || productId}</span>
+                        {info?.image ? (
+                          <img src={info.image} alt="" className="w-8 h-8 rounded object-cover shrink-0 bg-white" />
+                        ) : (
+                          <div className="w-8 h-8 rounded bg-white shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{info?.name || "Product (details not loaded)"}</p>
+                          {info?.price ? <p className="text-xs text-teal-700">₹{info.price}</p> : null}
+                        </div>
+                        {info && <ChannelBadge productType={info.productType} />}
                         <button
                           type="button"
                           onClick={() => removeFeaturedProduct(productId)}
-                          className="text-teal-700 hover:text-teal-900"
+                          className="text-teal-700 hover:text-teal-900 px-1 text-base leading-none"
+                          aria-label="Remove product"
                         >
                           ×
                         </button>

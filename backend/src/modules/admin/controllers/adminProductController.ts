@@ -1168,10 +1168,15 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
     status,
     publish,
     productType,
+    headerCategoryId,
   } = req.query;
 
   const query: any = {};
   if (productType) query.productType = productType;
+  // Optional: only products under one header category (e.g. Admin → Promo Strip product picker)
+  if (typeof headerCategoryId === "string" && /^[a-f\d]{24}$/i.test(headerCategoryId)) {
+    query.headerCategoryId = headerCategoryId;
+  }
 
   if (search) {
     query.$or = [
