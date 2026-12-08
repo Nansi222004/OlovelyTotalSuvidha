@@ -1030,6 +1030,13 @@ export default function DeliveryOrderDetail() {
                                         return (order.address || 'N/A').replace(/^Current Location,?\s*/i, '');
                                     })()}
                                 </p>
+                                {/* Trip distance by road (store → customer): the distance the delivery charge and
+                                    your pay are based on. The live "km from customer" below is a straight line from you. */}
+                                {typeof (order as any).deliveryDistanceKm === 'number' && Number.isFinite((order as any).deliveryDistanceKm) && (
+                                    <p className="mt-1 text-xs font-semibold text-teal-700">
+                                        📍 Trip distance: {(order as any).deliveryDistanceKm.toFixed(2)} km (store → customer)
+                                    </p>
+                                )}
                                 {customerLat && customerLng && customerLat !== 0 && (
                                     <div className="mt-2 flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-mono text-neutral-500">

@@ -36,6 +36,7 @@ import {
 } from "../services/commissionService";
 import { calculateEstimatedDeliveryBoyEarning } from "../services/orderNotificationHelpers";
 import { istDayBounds } from "../utils/istDay";
+import { orderTripDistanceKm, formatTripDistance } from "../utils/deliveryDistance";
 import { getEarningsHistory } from "../modules/delivery/controllers/deliveryEarningController";
 import { getAllOrdersHistory } from "../modules/delivery/controllers/deliveryOrderController";
 
@@ -318,6 +319,19 @@ async function main() {
       expectEq("paid order earning (50 + 30 tip)", byId.get(String(paid._id))?.deliveryEarning, 80);
       expectEq("paid order tip", byId.get(String(paid._id))?.deliveryTip, 30);
       expectEq("cancelled commission not shown", byId.get(String(cancelled._id))?.deliveryEarning, 0);
+    });
+
+    await check("Rider order list shows the trip distance (3.208 km → 3.21 km, same as admin); none when not measured", async () => {
+      const rider = await mkRider(10);
+      const withKm = await mkOrder({ rider, seller, paymentMethod: "COD", qc: [89], distanceKm: 3.208, status: "Out for Delivery", qcGroupStatus: "OutForDelivery" });
+      const noKm = await mkOrder({ rider, seller, paymentMethod: "COD", qc: [50], status: "Out for Delivery", qcGroupStatus: "OutForDelivery" });
+      const list = await callHandler(getAllOrdersHistory, { user: { userId: String(rider._id) }, query: {} });
+      const byId = new Map<string, any>(list.body.data.map((o: any) => [String(o.id), o]));
+      expectEq("deliveryDistanceKm", byId.get(String(withKm._id))?.deliveryDistanceKm, 3.21);
+      expectTrue(`distance label (${byId.get(String(withKm._id))?.distance})`, byId.get(String(withKm._id))?.distance === "3.21 km");
+      expectTrue("no distance when not measured", byId.get(String(noKm._id))?.distance === null);
+      expectTrue("helper: 0 km is a real distance", formatTripDistance(orderTripDistanceKm({ deliveryDistanceKm: 0 })) === "0.00 km");
+      expectTrue("helper: missing → null", orderTripDistanceKm({}) === null);
     });
 
     await check("Legacy distance record (no payBasis, orderAmount = km) is labelled DISTANCE in the summary", async () => {

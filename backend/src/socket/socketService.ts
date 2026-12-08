@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { handleOrderAcceptance, handleOrderRejection } from '../services/orderNotificationService';
 import Order from '../models/Order';
 import DeliveryTracking from '../models/DeliveryTracking';
+import Delivery from '../models/Delivery';
 
 // In-memory cache for order destinations (lat, lng) to avoid DB reads on every update
 // Key: orderId, Value: { latitude, longitude }
@@ -13,6 +14,13 @@ const orderDestinationsCache = new Map<string, { latitude: number; longitude: nu
 // Throttler for DB updates
 // Key: orderId, Value: last timestamp
 const locationUpdateThrottler = new Map<string, number>();
+/**
+ * Per-rider throttle for saving Delivery.location from live order tracking. Admin "Live Tracking"
+ * and rider assignment read Delivery.location; before this it only changed through the
+ * background 30 s update, so a rider who had left could still show at the warehouse for minutes.
+ */
+const riderLocationSaveThrottler = new Map<string, number>();
+const RIDER_LOCATION_SAVE_MS = 10000;
 
 // Haversine formula to calculate distance
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
@@ -404,6 +412,23 @@ export const initializeSocket = (httpServer: HttpServer) => {
                 };
 
                 io.to(`order-${orderId}`).emit('location-update', locationUpdatePayload);
+
+                // 5b. Keep the rider's own saved location current (admin tracking map, assignment)
+                const riderKey = String(deliveryBoyId);
+                const lastRiderSave = riderLocationSaveThrottler.get(riderKey) || 0;
+                const lat = Number(latitude);
+                const lng = Number(longitude);
+                if (
+                    Date.now() - lastRiderSave > RIDER_LOCATION_SAVE_MS &&
+                    Number.isFinite(lat) && Number.isFinite(lng) &&
+                    Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+                ) {
+                    riderLocationSaveThrottler.set(riderKey, Date.now());
+                    Delivery.updateOne(
+                        { _id: deliveryBoyId },
+                        { $set: { location: { type: 'Point', coordinates: [lng, lat] } } },
+                    ).catch((e: any) => console.error('Error saving rider location:', e?.message || e));
+                }
 
                 // 6. Throttled DB Update (Slow Path)
                 const lastUpdate = locationUpdateThrottler.get(orderId) || 0;

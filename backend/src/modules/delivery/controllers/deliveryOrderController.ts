@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { istDayBounds } from "../../../utils/istDay";
+import { orderTripDistanceKm, formatTripDistance } from "../../../utils/deliveryDistance";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import Order from "../../../models/Order";
 import { notifySellersOfOrderUpdate } from "../../../services/sellerNotificationService";
@@ -181,6 +182,8 @@ export const getAllOrdersHistory = asyncHandler(
         // Cash the rider must collect (0 when prepaid); list cards show this, not totalAmount.
         codAmountToCollect: qcCtx.assignedQcCodAmount,
         paymentMethod: order.paymentMethod,
+        deliveryDistanceKm: orderTripDistanceKm(order),
+        distance: formatTripDistance(orderTripDistanceKm(order)),
         // Earning = delivery commission + the customer's tip once credited to this rider
         // (the wallet balance includes both).
         ...riderOrderEarning(commissionMap.get(order._id.toString()) || 0, order, deliveryId!),
@@ -258,8 +261,9 @@ export const getTodayOrders = asyncHandler(
           })
           : "N/A",
         createdAt: order.createdAt,
-        // Distance calculation to be implemented. sending null/undefined for now to avoid fake data
-        distance: null,
+        // Trip distance (pickup → customer road km, same as admin / pay basis)
+        deliveryDistanceKm: orderTripDistanceKm(order),
+        distance: formatTripDistance(orderTripDistanceKm(order)),
       });
       return acc;
     }, []);
@@ -319,7 +323,9 @@ export const getPendingOrders = asyncHandler(
           })
           : "N/A",
         createdAt: order.createdAt,
-        distance: null,
+        // Trip distance (pickup → customer road km, same as admin / pay basis)
+        deliveryDistanceKm: orderTripDistanceKm(order),
+        distance: formatTripDistance(orderTripDistanceKm(order)),
       });
       return acc;
     }, []);
@@ -440,7 +446,9 @@ export const getOrderDetails = asyncHandler(
       paymentStatus: order.paymentStatus,
       isCod: String(order.paymentMethod || "").toUpperCase() === "COD",
       createdAt: order.createdAt,
-      distance: null,
+      // Trip distance (pickup → customer road km, same as admin / pay basis)
+      deliveryDistanceKm: orderTripDistanceKm(order),
+      distance: formatTripDistance(orderTripDistanceKm(order)),
       ...riderOrderEarning(commission ? Number(commission.commissionAmount) || 0 : 0, order, deliveryId!),
     };
 
@@ -690,7 +698,9 @@ export const getReturnOrders = asyncHandler(
         codAmountToCollect: qcCtx.assignedQcCodAmount,
         paymentMethod: order.paymentMethod,
         createdAt: order.createdAt,
-        distance: null,
+        // Trip distance (pickup → customer road km, same as admin / pay basis)
+        deliveryDistanceKm: orderTripDistanceKm(order),
+        distance: formatTripDistance(orderTripDistanceKm(order)),
       });
       return acc;
     }, []);

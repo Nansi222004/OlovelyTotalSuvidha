@@ -14,6 +14,7 @@ import {
     getPendingDeliveryOfferState,
 } from './orderAlertService';
 import { calculateEstimatedDeliveryBoyEarning } from './orderNotificationHelpers';
+import { orderTripDistanceKm, formatTripDistance } from '../utils/deliveryDistance';
 
 // Track order notification state
 export interface OrderNotificationState {
@@ -437,6 +438,8 @@ export async function notifyDeliveryBoysOfNewOrder(
             subtotal: order.subtotal,
             shipping: order.shipping,
             deliveryBoyEarning: deliveryBoyEarning,
+            // Trip distance (pickup → customer road km, same as admin / pay basis); null if not measured
+            deliveryDistanceKm: orderTripDistanceKm(order),
             createdAt: order.createdAt,
             type: order.deliveryOption // passed to FE to show "Instant" tag
         };
@@ -460,7 +463,7 @@ export async function notifyDeliveryBoysOfNewOrder(
                 'Delivery',
                 idString,
                 'New Order Request',
-                `New ${order.deliveryOption} Order #${order.orderNumber} is available. Earning: ₹${deliveryBoyEarning}`,
+                `New ${order.deliveryOption} Order #${order.orderNumber} is available. Earning: ₹${deliveryBoyEarning}${formatTripDistance(orderTripDistanceKm(order)) ? ` · ${formatTripDistance(orderTripDistanceKm(order))}` : ''}`,
                 {
                     type: 'Order',
                     link: '/delivery',
@@ -884,6 +887,8 @@ export async function notifyDeliveryBoyOfAssignment(
             subtotal: order.subtotal,
             shipping: order.shipping,
             deliveryBoyEarning: deliveryBoyEarning,
+            // Trip distance (pickup → customer road km, same as admin / pay basis); null if not measured
+            deliveryDistanceKm: orderTripDistanceKm(order),
             createdAt: order.createdAt,
             isManualAssignment: true // Flag to distinguish from broadcast
         };
@@ -901,7 +906,7 @@ export async function notifyDeliveryBoyOfAssignment(
             'Delivery',
             deliveryBoyIdString,
             'New Order Assigned',
-            `You have been assigned to deliver order #${order.orderNumber}.`,
+            `You have been assigned to deliver order #${order.orderNumber}.${formatTripDistance(orderTripDistanceKm(order)) ? ` Trip: ${formatTripDistance(orderTripDistanceKm(order))}.` : ''}`,
             {
                 type: 'Order',
                 link: '/delivery',

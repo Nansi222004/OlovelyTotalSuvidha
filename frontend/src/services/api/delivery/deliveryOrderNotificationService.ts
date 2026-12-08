@@ -17,6 +17,8 @@ export interface OrderNotificationData {
     subtotal: number;
     shipping: number;
     deliveryBoyEarning: number; // Estimated earning for the delivery boy
+    /** Trip distance: pickup (store / warehouse) → customer by road, in km. Null if not measured. */
+    deliveryDistanceKm?: number | null;
     createdAt: string;
 }
 

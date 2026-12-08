@@ -4,6 +4,7 @@ import OrderItem from "../models/OrderItem";
 import DeliveryOrderOffer from "../models/DeliveryOrderOffer";
 import Notification from "../models/Notification";
 import { calculateEstimatedDeliveryBoyEarning } from "./orderNotificationHelpers";
+import { orderTripDistanceKm } from "../utils/deliveryDistance";
 
 export interface SellerOrderAlert {
   type: "NEW_ORDER";
@@ -59,6 +60,8 @@ export interface DeliveryOrderAlert {
   subtotal: number;
   shipping: number;
   deliveryBoyEarning: number;
+  /** Pickup → customer road distance in km (pay basis); null when not measured at checkout. */
+  deliveryDistanceKm: number | null;
   createdAt: string;
   type?: string;
   isManualAssignment?: boolean;
@@ -285,6 +288,7 @@ export async function getDeliveryPendingOrderAlerts(
       subtotal: order.subtotal,
       shipping: order.shipping,
       deliveryBoyEarning,
+      deliveryDistanceKm: orderTripDistanceKm(order),
       createdAt: order.createdAt?.toISOString?.() || new Date().toISOString(),
       type: order.deliveryOption,
       isManualAssignment,
