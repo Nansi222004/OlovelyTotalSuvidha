@@ -10,6 +10,7 @@ import { Product } from '../../../types/domain';
 import { useWishlist } from '../../../hooks/useWishlist';
 import { calculateProductPrice } from '../../../utils/priceUtils';
 import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
+import { useAppSettings } from '../../../context/AppSettingsContext';
 
 interface LowestPricesEverProps {
   activeTab?: string;
@@ -52,6 +53,8 @@ const ProductCard = memo(({
 
   // Resolve shop/store name (hidden when admin turned off "Show Seller Details")
   const showSellerDetails = useShowSellerDetails();
+  const { settings: appSettings } = useAppSettings();
+  const deliveryEta = (appSettings?.estimatedDeliveryTime || '12–15 mins').replace(/\s+/g, ' ').trim();
   const shopName = useMemo(() => {
     if (!showSellerDetails || (product as any).showSellerDetails === false) return null;
     if (product.seller && typeof product.seller === 'object') {
@@ -253,7 +256,7 @@ const ProductCard = memo(({
             {product.productType === 'ECOMMERCE' ? (
               <span className="text-blue-700 font-bold">📦 Courier Delivery</span>
             ) : (
-              <span className="text-emerald-800 font-bold">⚡ 12–15 MINS</span>
+              <span className="text-emerald-800 font-bold">⚡ {deliveryEta.toUpperCase()}</span>
             )}
           </div>
 

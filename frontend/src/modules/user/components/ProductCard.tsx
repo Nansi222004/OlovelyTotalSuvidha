@@ -398,7 +398,9 @@ export default function ProductCard({
         ) : (
           <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 mb-1 truncate">
             <span className="text-xs">⚡</span>
-            <span>{product.deliveryTime ? `${product.deliveryTime} MINS` : '12–15 MINS'}</span>
+            <span>{product.deliveryTime
+              ? `${product.deliveryTime} MINS`
+              : (settings?.estimatedDeliveryTime || '12–15 mins').replace(/\s+/g, ' ').trim().toUpperCase()}</span>
           </div>
         )}
 
