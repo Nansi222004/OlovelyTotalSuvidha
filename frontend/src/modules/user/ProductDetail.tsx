@@ -37,6 +37,7 @@ import {
   shouldShowQuickDelivery,
 } from '../../utils/productServiceabilityUi';
 import { isUnlimitedStock } from "../../utils/stockDisplay";
+import ProductOfferBadge from "../../components/promotions/ProductOfferBadge";
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
@@ -842,6 +843,9 @@ export default function ProductDetail() {
               )}
             </div>
           )}
+
+          {/* Buy X Get Y offers this product takes part in (retail only) */}
+          {!isWholesaleActive && <ProductOfferBadge product={product} variant="detail" className="mb-2" />}
 
           {/* Stock Status */}
           {isVariantAvailable ? (

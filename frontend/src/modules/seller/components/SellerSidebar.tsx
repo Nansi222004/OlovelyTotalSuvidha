@@ -27,6 +27,7 @@ const menuItems: MenuItem[] = [
   { keyPath: "seller.dashboard", label: "Dashboard", path: "/seller" },
   { keyPath: "common.orders", label: "Orders", path: "/seller/orders" },
   { keyPath: "seller.reviews", label: "Reviews", path: "/seller/reviews" },
+  { keyPath: "seller.offers", label: "Offers (Buy X Get Y)", path: "/seller/offers" },
   {
     keyPath: "seller.notifications",
     label: "Notifications",

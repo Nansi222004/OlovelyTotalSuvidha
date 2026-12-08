@@ -650,6 +650,15 @@ export const getOrderById = asyncHandler(
         isWholesale: Boolean(item.isWholesale),
         wholesalePrice: item.wholesalePrice,
         wholesaleMinimumQuantity: item.wholesaleMinimumQuantity,
+        // Buy X Get Y on this line (null when no offer applied)
+        promotion: (item as any).promotion && ((item as any).promotion.freeQuantity > 0 || (item as any).promotion.promoDiscount > 0)
+          ? {
+              freeQuantity: (item as any).promotion.freeQuantity,
+              promoDiscount: (item as any).promotion.promoDiscount,
+              sellerFundedDiscount: (item as any).promotion.sellerFundedDiscount,
+              platformFundedDiscount: (item as any).promotion.platformFundedDiscount,
+            }
+          : null,
       };
     });
 
@@ -1108,6 +1117,8 @@ export const updateOrderStatus = asyncHandler(
             console.error("Error releasing first order free shipping claim on seller all_rejected:", relErr);
           }
         }
+        const { releasePromotionUsageSafely } = await import("../../../services/promotionService");
+        await releasePromotionUsageSafely(order, "seller all_rejected");
       } else if (fulfillment.outcome === "ready_for_delivery") {
         console.log(`✅ [MULTI-SELLER] Seller resolution complete for ${order.orderNumber}. Delivery assignment flow started.`);
       } else if (fulfillment.outcome === "self_delivery") {
@@ -1228,6 +1239,10 @@ export const updateOrderStatus = asyncHandler(
             } catch (relErr) {
               console.error("Error releasing first order free shipping claim on seller cancellation:", relErr);
             }
+          }
+          {
+            const { releasePromotionUsageSafely } = await import("../../../services/promotionService");
+            await releasePromotionUsageSafely(order, "seller cancellation");
           }
 
           const customerActuallyPaid =

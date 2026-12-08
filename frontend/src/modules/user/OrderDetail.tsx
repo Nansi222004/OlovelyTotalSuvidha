@@ -1381,6 +1381,10 @@ export default function OrderDetail() {
           const smallCartFee = Number(order.smallCartFee ?? order.fees?.smallCartFee ?? 0);
           const tip = Number(order.tipAmount || 0);
           const discount = Number(order.discount || 0);
+          // order.discount = coupon + Buy X Get Y offer; show them separately
+          const offerDiscount = Math.min(discount, Math.max(0, Number(order.promotionDiscount || 0)));
+          const couponDiscount = Math.max(0, Math.round((discount - offerDiscount) * 100) / 100);
+          const offerLabels = Array.from(new Set(((order.appliedPromotions || []) as any[]).map((a: any) => a?.label).filter(Boolean))).join(" + ");
           const total = Number(order.total ?? order.totalAmount ?? 0);
           const wallet = Number(order.walletAmountUsed || 0);
           const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";
@@ -1392,7 +1396,8 @@ export default function OrderDetail() {
             ...(platformFee > 0 ? [["Handling", money(platformFee)] as [string, string]] : []),
             ...(smallCartFee > 0 ? [["Small cart fee", money(smallCartFee)] as [string, string]] : []),
             ...(tip > 0 ? [["Delivery partner tip", money(tip)] as [string, string]] : []),
-            ...(discount > 0 ? [["Coupon discount", `−${money(discount)}`, "text-green-700"] as [string, string, string]] : []),
+            ...(offerDiscount > 0 ? [[offerLabels ? `Offer (${offerLabels})` : "Offer discount", `−${money(offerDiscount)}`, "text-green-700"] as [string, string, string]] : []),
+            ...(couponDiscount > 0 ? [["Coupon discount", `−${money(couponDiscount)}`, "text-green-700"] as [string, string, string]] : []),
           ];
           return (
             <motion.div

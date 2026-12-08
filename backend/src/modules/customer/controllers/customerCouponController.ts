@@ -2,6 +2,21 @@ import { Request, Response } from "express";
 import Coupon from "../../../models/Coupon";
 import Product from "../../../models/Product";
 import { hasReachedPerUserCouponLimit, computeCouponDiscount, ICouponLine } from "../../../services/couponService";
+import { listPublicActivePromotions } from "../../../services/promotionService";
+
+// Live automatic Buy X Get Y offers (no code needed): used for product badges and cart nudges.
+export const getActivePromotions = async (_req: Request, res: Response) => {
+    try {
+        const data = await listPublicActivePromotions();
+        return res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        return res.status(500).json({
+            success: false,
+            message: "Error fetching offers",
+            error: error.message,
+        });
+    }
+};
 
 // Get available coupons
 export const getCoupons = async (_req: Request, res: Response) => {
@@ -12,6 +27,8 @@ export const getCoupons = async (_req: Request, res: Response) => {
 
         const coupons = await Coupon.find({
             isActive: true,
+            // Buy X Get Y offers apply automatically; they are not codes to pick
+            discountType: { $ne: "BuyXGetY" },
             startDate: { $lte: now },
             endDate: { $gte: startOfToday },
         }).sort({ endDate: 1 });
@@ -45,6 +62,7 @@ export const validateCoupon = async (req: Request, res: Response) => {
         const coupon = await Coupon.findOne({
             code: code.toUpperCase(),
             isActive: true,
+            discountType: { $ne: "BuyXGetY" },
         });
 
         if (!coupon) {

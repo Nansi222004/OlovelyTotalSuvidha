@@ -19,6 +19,7 @@ const CART_STORAGE_KEY = 'saved_cart';
 type CartCharges = Pick<
   Cart,
   'smallCartFee' | 'amountToAvoidSmallCartFee' | 'configuredSmallCartFee' | 'ecomFreeShippingThreshold' | 'amountToFreeCourierShipping'
+  | 'promotionDiscount' | 'promotions'
 >;
 const pickCartCharges = (data: any): CartCharges => ({
   smallCartFee: Number(data?.smallCartFee) || 0,
@@ -26,6 +27,8 @@ const pickCartCharges = (data: any): CartCharges => ({
   configuredSmallCartFee: Number(data?.configuredSmallCartFee) || 0,
   ecomFreeShippingThreshold: Number(data?.ecomFreeShippingThreshold) || 0,
   amountToFreeCourierShipping: Number(data?.amountToFreeCourierShipping) || 0,
+  promotionDiscount: Number(data?.promotionDiscount) || 0,
+  promotions: data?.promotions && typeof data.promotions === 'object' ? data.promotions : undefined,
 });
 
 interface AddToCartEvent {

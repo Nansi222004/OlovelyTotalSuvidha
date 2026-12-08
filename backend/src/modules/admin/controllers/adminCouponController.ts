@@ -1,12 +1,30 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import Coupon from "../../../models/Coupon";
+import { buildPromotionPayload, getPromotionStats } from "../../../services/promotionValidation";
+
+/** Fields a client may never set on any coupon/offer (ownership, funding, counters). */
+const PROTECTED_FIELDS = ["ownerType", "seller", "fundedBy", "isAutomatic", "usageCount", "createdBy", "_id", "createdAt", "updatedAt"];
 
 /**
  * Create a new coupon
  */
 export const createCoupon = asyncHandler(
   async (req: Request, res: Response) => {
+    // Buy X Get Y: automatic, platform-funded offer (code generated server-side)
+    if (req.body?.discountType === "BuyXGetY") {
+      const built = await buildPromotionPayload(req.body, { ownerType: "Admin" });
+      if (!built.ok) {
+        return res.status(400).json({ success: false, message: built.message });
+      }
+      const offer = await Coupon.create({ ...built.data, createdBy: req.user?.userId });
+      return res.status(201).json({
+        success: true,
+        message: "Buy X Get Y offer created successfully",
+        data: offer,
+      });
+    }
+
     const {
       code,
       title,
@@ -91,9 +109,16 @@ export const getCoupons = asyncHandler(async (req: Request, res: Response) => {
   const query: any = {};
 
   if (isActive !== undefined) query.isActive = isActive === "true";
+  // ?discountType=BuyXGetY lists offers; ?discountType=codes lists Percentage/Fixed only
+  const { discountType, ownerType } = req.query as any;
+  if (discountType === "codes") query.discountType = { $in: ["Percentage", "Fixed"] };
+  else if (["Percentage", "Fixed", "BuyXGetY"].includes(String(discountType))) query.discountType = discountType;
+  if (ownerType === "Seller") query.ownerType = "Seller";
+  else if (ownerType === "Admin") query.ownerType = { $ne: "Seller" };
   if (search) {
     query.$or = [
       { code: { $regex: search as string, $options: "i" } },
+      { title: { $regex: search as string, $options: "i" } },
       { description: { $regex: search as string, $options: "i" } },
     ];
   }
@@ -106,16 +131,28 @@ export const getCoupons = asyncHandler(async (req: Request, res: Response) => {
   const [coupons, total] = await Promise.all([
     Coupon.find(query)
       .populate("createdBy", "firstName lastName")
+      .populate("seller", "storeName sellerName")
+      .populate("bogo.buyProductIds bogo.getProductIds", "productName mainImage")
+      .populate("bogo.buyCategoryIds bogo.getCategoryIds", "name")
       .sort(sort)
       .skip(skip)
       .limit(parseInt(limit as string)),
     Coupon.countDocuments(query),
   ]);
 
+  // Redemption stats for Buy X Get Y offers on this page (read-only aggregation)
+  const bogoIds = coupons.filter((c: any) => c.discountType === "BuyXGetY").map((c: any) => c._id);
+  const stats = await getPromotionStats(bogoIds);
+  const data = coupons.map((c: any) => {
+    const obj = c.toObject();
+    if (c.discountType === "BuyXGetY") obj.stats = stats.get(String(c._id)) || { orders: 0, discount: 0, freeUnits: 0 };
+    return obj;
+  });
+
   return res.status(200).json({
     success: true,
     message: "Coupons fetched successfully",
-    data: coupons,
+    data,
     pagination: {
       page: parseInt(page as string),
       limit: parseInt(limit as string),
@@ -158,7 +195,48 @@ export const getCouponById = asyncHandler(
 export const updateCoupon = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
-    const updateData = req.body;
+    const updateData = { ...(req.body || {}) };
+    for (const f of PROTECTED_FIELDS) delete updateData[f];
+
+    const current = await Coupon.findById(id);
+    if (!current) {
+      return res.status(404).json({ success: false, message: "Coupon not found" });
+    }
+    const wantsBogo = updateData.discountType === "BuyXGetY";
+    if (current.discountType === "BuyXGetY" || wantsBogo) {
+      if (current.discountType !== "BuyXGetY" || (updateData.discountType && !wantsBogo)) {
+        return res.status(400).json({
+          success: false,
+          message: "A coupon code cannot be converted to a Buy X Get Y offer (or back). Create a new one instead.",
+        });
+      }
+      if (current.ownerType === "Seller") {
+        // Seller-funded offers stay the seller's: admin may only switch them on/off.
+        const keys = Object.keys(updateData).filter((k) => k !== "isActive");
+        if (keys.length > 0 || typeof updateData.isActive !== "boolean") {
+          return res.status(400).json({
+            success: false,
+            message: "Seller offers can only be activated or deactivated by admin",
+          });
+        }
+        current.isActive = updateData.isActive;
+      } else {
+        const built = await buildPromotionPayload(updateData, { ownerType: "Admin" }, current);
+        if (!built.ok) {
+          return res.status(400).json({ success: false, message: built.message });
+        }
+        current.set(built.data!);
+      }
+      await current.save();
+      await current.populate("createdBy", "firstName lastName");
+      return res.status(200).json({
+        success: true,
+        message: "Offer updated successfully",
+        data: current,
+      });
+    }
+    delete updateData.bogo;
+    delete updateData.priority;
 
     // Convert code to uppercase if provided
     if (updateData.code) {
@@ -230,7 +308,7 @@ export const validateCoupon = asyncHandler(
       });
     }
 
-    const coupon = await Coupon.findOne({ code: code.toUpperCase() });
+    const coupon = await Coupon.findOne({ code: code.toUpperCase(), discountType: { $ne: "BuyXGetY" } });
 
     if (!coupon) {
       return res.status(404).json({

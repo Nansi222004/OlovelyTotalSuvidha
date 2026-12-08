@@ -32,6 +32,14 @@ import { createEcommerceShipment, checkPincode, isCourierGroupPastPickup, reques
 import { IFulfillmentGroup } from "../../../models/Order";
 import InventoryTransaction from "../../../models/InventoryTransaction";
 import { mutateStock } from "../../../services/inventoryService";
+import { BogoLine, round2 } from "../../../services/bogoEngine";
+import {
+  evaluatePromotionsForLines,
+  buildAppliedPromotionSnapshots,
+  reservePromotionUsage,
+  releaseUnpersistedReservation,
+  releasePromotionUsageSafely,
+} from "../../../services/promotionService";
 import { resolveAvailableStock } from "../../../utils/stockHelper";
 import {
   evaluateFirstOrderFreeShipping,
@@ -54,6 +62,8 @@ import { buildForwardShipmentOrderId, buildReplacementShipmentOrderId } from "..
 export const createOrder = async (req: Request, res: Response) => {
   let session: mongoose.ClientSession | null = null;
   let claimedFirstOrderPromo = false;
+  // Buy X Get Y uses reserved for this checkout; given back if the order is not persisted.
+  let reservedPromotions: { promotionId: any }[] = [];
   const userId = req.user!.userId;
   // Stock is deducted via mutateStock outside the checkout transaction. If the order is then
   // rejected/aborted, that stock must be put back or it is silently lost.
@@ -689,10 +699,40 @@ export const createOrder = async (req: Request, res: Response) => {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
+    // BUY X GET Y (automatic). Evaluated on server prices only, before any coupon code.
+    // ══════════════════════════════════════════════════════════════════════════
+    const bogoLines: BogoLine[] = validatedItems.map((v, idx) => ({
+      lineId: String(idx),
+      productId: v.product._id.toString(),
+      categoryId: v.product.category ? String((v.product.category as any)?._id || v.product.category) : undefined,
+      subcategoryId: v.product.subcategory ? String((v.product.subcategory as any)?._id || v.product.subcategory) : undefined,
+      sellerId: v.product.seller ? v.product.seller.toString() : undefined,
+      unitPrice: v.itemPrice,
+      quantity: v.qty,
+      isWholesale: v.authoritativeIsWholesale,
+    }));
+    const { docs: promotionDocs, result: bogoResult } = await evaluatePromotionsForLines(bogoLines, userId);
+    const appliedPromotionSnapshots = buildAppliedPromotionSnapshots(promotionDocs, bogoResult);
+    if (appliedPromotionSnapshots.length > 0) {
+      const reservation = await reservePromotionUsage(appliedPromotionSnapshots);
+      if (!reservation.ok) {
+        const err: any = new Error(
+          `The offer "${reservation.failed.title || reservation.failed.label}" has just reached its usage limit. Please review your cart and try again.`
+        );
+        err.statusCode = 409;
+        err.errorCode = "PROMOTION_LIMIT_REACHED";
+        throw err;
+      }
+      reservedPromotions = appliedPromotionSnapshots;
+    }
+    const promotionDiscount = round2(bogoResult.totalDiscount);
+    const sellerFundedPromotionDiscount = round2(bogoResult.sellerFundedDiscount);
+
+    // ══════════════════════════════════════════════════════════════════════════
     // PASS 2: EXECUTION & INVENTORY MUTATION
     // All items have been validated. Mutate stock and create OrderItems.
     // ══════════════════════════════════════════════════════════════════════════
-    for (const vItem of validatedItems) {
+    for (const [lineIndex, vItem] of validatedItems.entries()) {
       const {
         item,
         product,
@@ -759,15 +799,26 @@ export const createOrder = async (req: Request, res: Response) => {
         });
       }
 
+      // Buy X Get Y outcome for this line (all zero when no offer applied)
+      const linePromo = bogoResult.lines[String(lineIndex)];
+      const lineSellerFunded = round2(linePromo?.sellerFundedDiscount || 0);
+      // When any offer applied, every line keeps a snapshot (zeros if unused): a return can make
+      // an unused line part of a cycle, and the re-evaluation needs its category.
+      const lineHasPromo = appliedPromotionSnapshots.length > 0;
+      // GST is on the seller's consideration: a seller-funded free unit reduces it; a
+      // platform-funded one does not (the platform pays the seller the difference, like coupons).
+      const lineTaxBase = round2(Math.max(0, itemTotal - lineSellerFunded));
+
       calculatedSubtotal += itemTotal;
       couponLines.push({
         productId: product._id.toString(),
         categoryId: product.category ? String((product.category as any)?._id || product.category) : undefined,
         sellerId: product.seller ? product.seller.toString() : undefined,
-        total: itemTotal,
+        // Coupon codes apply after Buy X Get Y: free units are not discounted twice.
+        total: round2(Math.max(0, itemTotal - (linePromo?.promoDiscount || 0))),
       });
       if (taxRate > 0) {
-        calculatedTax += itemTotal * taxRate / (100 + taxRate);
+        calculatedTax += lineTaxBase * taxRate / (100 + taxRate);
       }
 
       // Calculate commission rate snapshot
@@ -806,8 +857,19 @@ export const createOrder = async (req: Request, res: Response) => {
         taxRate,
         // Prices are tax-inclusive in the existing checkout architecture.
         taxAmount: taxRate > 0
-          ? Number((itemTotal * taxRate / (100 + taxRate)).toFixed(2))
+          ? Number((lineTaxBase * taxRate / (100 + taxRate)).toFixed(2))
           : 0,
+        promotion: lineHasPromo
+          ? {
+              promotionIds: linePromo?.promotionIds || [],
+              freeQuantity: linePromo?.freeQuantity || 0,
+              promoDiscount: round2(linePromo?.promoDiscount || 0),
+              platformFundedDiscount: round2(linePromo?.platformFundedDiscount || 0),
+              sellerFundedDiscount: lineSellerFunded,
+              categoryId: bogoLines[lineIndex].categoryId,
+              subcategoryId: bogoLines[lineIndex].subcategoryId,
+            }
+          : undefined,
         commissionRate: commRate,
         variation: resolvedVarLabel || (typeof variationValue === 'string' ? variationValue : variationValue?.title || variationValue?.name || String(variationValue || 'Standard')),
         variantTitle: resolvedVarLabel,
@@ -1046,7 +1108,8 @@ export const createOrder = async (req: Request, res: Response) => {
 
     // BUSINESS RULE: Coupon applies strictly to PRODUCT SUBTOTAL (calculatedSubtotal)
     // Delivery fees, platform fees, and tips are NOT eligible for coupon discount.
-    const productSubtotalForCoupon = calculatedSubtotal;
+    // Buy X Get Y is applied first, so the coupon works on what is still payable.
+    const productSubtotalForCoupon = round2(Math.max(0, calculatedSubtotal - promotionDiscount));
     let discountAmount = 0;
 
     // Validate and Apply Coupon
@@ -1056,6 +1119,8 @@ export const createOrder = async (req: Request, res: Response) => {
         const coupon = await Coupon.findOne({
           code: normalizedCode,
           isActive: true,
+          // Buy X Get Y offers are applied automatically above, never as a code
+          discountType: { $ne: "BuyXGetY" },
         });
 
         if (coupon) {
@@ -1136,6 +1201,17 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
         finalTipAmount
     );
 
+    // order.discount stays the single total-discount field existing consumers read
+    // (invoices, courier COD amount, refunds); the split is stored alongside it.
+    newOrder.couponDiscount = Number(discountAmount.toFixed(2));
+    newOrder.promotionDiscount = promotionDiscount;
+    newOrder.sellerFundedPromotionDiscount = sellerFundedPromotionDiscount;
+    newOrder.discount = Number((discountAmount + promotionDiscount).toFixed(2));
+    if (appliedPromotionSnapshots.length > 0) {
+      newOrder.appliedPromotions = appliedPromotionSnapshots as any;
+      newOrder.promotionUsageReserved = true;
+    }
+
     let walletAmountUsed = 0;
     if (useWallet) {
       const availWallet = customer.walletAmount || 0;
@@ -1157,6 +1233,10 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
           await compensateDeductedStock();
           if (claimedFirstOrderPromo) {
             await releaseFirstOrderFreeShippingClaim(userId);
+          }
+          if (reservedPromotions.length > 0) {
+            await releaseUnpersistedReservation(reservedPromotions);
+            reservedPromotions = [];
           }
           return res.status(400).json({
             success: false,
@@ -1286,6 +1366,8 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     }
     // Order is persisted: the stock deductions now belong to it and must not be compensated.
     deductedStock.length = 0;
+    // Same for Buy X Get Y uses: from now on they are released only by cancellation/payment failure.
+    reservedPromotions = [];
 
     // Commit coupon usage if order is confirmed at creation time (100% Wallet paid or COD)
     if (newOrder.couponCode && (newOrder.paymentStatus === "Paid" || newOrder.paymentMethod === "COD")) {
@@ -1367,6 +1449,15 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
       } catch (relErr) {
         console.error("Error releasing first order free shipping claim on order creation failure:", relErr);
       }
+    }
+
+    if (reservedPromotions.length > 0) {
+      try {
+        await releaseUnpersistedReservation(reservedPromotions);
+      } catch (relErr) {
+        console.error("[BOGO] Error releasing reserved offer usage on order creation failure:", relErr);
+      }
+      reservedPromotions = [];
     }
 
     if (error.message && error.message.includes("Insufficient stock")) {
@@ -2063,6 +2154,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
         console.error("Error releasing first order free shipping claim on customer cancellation:", relErr);
       }
     }
+    await releasePromotionUsageSafely(order, "customer cancellation");
 
     // ─── PRE-FULFILLMENT CANCELLATION REFUND ────────────────────────────
     // BUG FIX: Old code only triggered for paymentMethod === "Online",

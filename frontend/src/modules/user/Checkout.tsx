@@ -495,8 +495,27 @@ export default function Checkout() {
     fetchSimilar();
   }, [cart?.items?.length]);
 
+  // Buy X Get Y (automatic offers): every amount comes from the backend cart response.
+  // promoByLine = free units and discount per cart item id.
+  const cartPromotions = cart?.promotions;
+  const promotionDiscount = Math.max(0, Number(cart?.promotionDiscount) || 0);
+  const promoByLine = useMemo(() => {
+    const byLine: Record<string, { freeQuantity: number; discount: number }> = {};
+    (cartPromotions?.applied || []).forEach((offer) =>
+      (offer.freeItems || []).forEach((f) => {
+        const cur = byLine[f.lineId] || { freeQuantity: 0, discount: 0 };
+        byLine[f.lineId] = {
+          freeQuantity: cur.freeQuantity + (Number(f.quantity) || 0),
+          discount: Math.round((cur.discount + (Number(f.discount) || 0)) * 100) / 100,
+        };
+      }),
+    );
+    return byLine;
+  }, [cartPromotions]);
+
   // Coupon preview must equal what checkout charges: the backend computes it
   // (scope + rounding). Re-validate whenever the cart lines change.
+  // Coupons apply after Buy X Get Y, so each line is sent net of its free-unit discount.
   const couponCartLines = useMemo(
     () =>
       (cart?.items || [])
@@ -508,13 +527,14 @@ export default function Checkout() {
             item.isWholesale,
             item.wholesalePrice,
           );
+          const freeDiscount = promoByLine[String(item.id)]?.discount || 0;
           return {
             productId: String((item.product as any)?._id || (item.product as any)?.id || ""),
-            total: Math.round(displayPrice * (item.quantity || 0) * 100) / 100,
+            total: Math.max(0, Math.round((displayPrice * (item.quantity || 0) - freeDiscount) * 100) / 100),
           };
         })
         .filter((l) => l.productId),
-    [cart?.items],
+    [cart?.items, promoByLine],
   );
   const couponLinesKey = JSON.stringify(couponCartLines);
   const couponLinesSubtotal = couponCartLines.reduce((s, l) => s + l.total, 0);
@@ -680,7 +700,8 @@ export default function Checkout() {
   // but for simplicity, we'll re-calculate locally if possible or trust the previous validation if acceptable (better to re-validate)
   // BUSINESS RULE: Coupon applies strictly to PRODUCT SUBTOTAL (discountedTotal)
   // Delivery fee, handling/platform fee, and tip are NOT eligible for coupon discount.
-  const productSubtotalForCoupon = discountedTotal;
+  // Buy X Get Y discount comes first; the coupon applies to what is still payable.
+  const productSubtotalForCoupon = Math.max(0, discountedTotal - promotionDiscount);
 
   // Backend-validated amount (same function checkout uses), capped by the subtotal.
   const currentCouponDiscount = selectedCoupon
@@ -696,6 +717,7 @@ export default function Checkout() {
   const grandTotal = Math.max(
     0,
     discountedTotal -
+      promotionDiscount -
       currentCouponDiscount +
       handlingCharge +
       deliveryCharge +
@@ -2090,6 +2112,11 @@ export default function Checkout() {
                             <span className="text-[9px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.2 rounded">
                               ⚡ Quick
                             </span>
+                            {(promoByLine[String(item.id)]?.freeQuantity || 0) > 0 && (
+                              <span className="text-[9px] font-bold text-white bg-rose-600 px-1.5 py-0.2 rounded" title="Free with offer">
+                                🎁 {promoByLine[String(item.id)].freeQuantity} FREE
+                              </span>
+                            )}
                             {isItemWholesale && (
                               <span className="text-[9px] font-bold text-purple-800 bg-purple-50 border border-purple-200/70 px-1.5 py-0.2 rounded">
                                 🏷️ Wholesale
@@ -2397,6 +2424,11 @@ export default function Checkout() {
                             <span className="text-[9px] font-bold text-blue-800 bg-blue-50 border border-blue-200/70 px-1.5 py-0.2 rounded">
                               📦 Courier
                             </span>
+                            {(promoByLine[String(item.id)]?.freeQuantity || 0) > 0 && (
+                              <span className="text-[9px] font-bold text-white bg-rose-600 px-1.5 py-0.2 rounded" title="Free with offer">
+                                🎁 {promoByLine[String(item.id)].freeQuantity} FREE
+                              </span>
+                            )}
                             {isItemWholesale && (
                               <span className="text-[9px] font-bold text-purple-800 bg-purple-50 border border-purple-200/70 px-1.5 py-0.2 rounded">
                                 🏷️ Wholesale
@@ -2969,6 +3001,32 @@ export default function Checkout() {
         </div>
       )}
 
+      {/* Buy X Get Y: applied offers and "add N more" nudges (backend-computed) */}
+      {((cartPromotions?.applied?.length || 0) > 0 || (cartPromotions?.nudges?.length || 0) > 0) && (
+        <div className="px-4 py-2 border-b border-neutral-200 space-y-1.5">
+          {(cartPromotions?.applied || []).map((offer) => (
+            <div key={`applied-${offer.promotionId}`} className="flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-base flex-shrink-0" aria-hidden="true">🎉</span>
+              <div className="flex-1 min-w-0">
+                <span className="text-xs font-bold text-rose-800">{offer.label} applied</span>
+                <p className="text-[10px] text-rose-700 mt-0.5 truncate">
+                  {offer.title ? `${offer.title} · ` : ""}{offer.freeUnits} free {offer.freeUnits === 1 ? "item" : "items"}, you save ₹{offer.discount.toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+          ))}
+          {(cartPromotions?.nudges || []).map((n) => (
+            <div key={`nudge-${n.promotionId}`} className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-base flex-shrink-0" aria-hidden="true">🛍️</span>
+              <div className="flex-1 min-w-0">
+                <span className="text-xs font-bold text-amber-900">{n.label}</span>
+                <p className="text-[10px] text-amber-800 mt-0.5">{n.message}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Coupon Section */}
       {selectedCoupon ? (
         <div className="px-4 py-1.5 border-b border-neutral-200">
@@ -3427,6 +3485,22 @@ export default function Checkout() {
             </div>
           )}
 
+          {/* Buy X Get Y offer savings (backend-computed) */}
+          {promotionDiscount > 0 && (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs" aria-hidden="true">🎁</span>
+                <span className="text-xs text-neutral-700">Offer discount</span>
+                <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-medium truncate">
+                  {(cartPromotions?.applied || []).map((a) => a.label).filter((v, i, arr) => arr.indexOf(v) === i).join(" + ")}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-green-600">
+                -₹{promotionDiscount.toLocaleString("en-IN")}
+              </span>
+            </div>
+          )}
+
           {/* Discount / Savings */}
           {selectedCoupon && currentCouponDiscount > 0 && (
             <div className="flex items-center justify-between">
@@ -3794,7 +3868,7 @@ export default function Checkout() {
                 </div>
               ) : (
                 availableCoupons.map((coupon, index) => {
-                  const subtotalForCoupon = discountedTotal;
+                  const subtotalForCoupon = productSubtotalForCoupon;
                   const meetsMinOrder =
                     !coupon.minOrderValue ||
                     subtotalForCoupon >= coupon.minOrderValue;

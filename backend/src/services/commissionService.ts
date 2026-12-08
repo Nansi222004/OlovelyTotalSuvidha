@@ -9,7 +9,7 @@ import mongoose from "mongoose";
 import Category from "../models/Category";
 import Product from "../models/Product";
 import WalletTransaction from "../models/WalletTransaction";
-import { itemSellerCommission } from "./financeMath";
+import { itemSellerCommission, sellerBasisItem } from "./financeMath";
 import { computeDistanceRiderPay, effectiveRiderKmRate } from "./riderPayService";
 import { ensureSellerCommissions, settleSellerCommissions, creditOrderTip, resolveQcRiderId, isQcItem, hasOpenReturn } from "./sellerSettlementService";
 
@@ -707,8 +707,10 @@ export const calculateCODOrderBreakdown = async (
       const commissionRate = await resolveItemCommissionRate(item);
 
       // Calculate commission and seller earning for this item
-      const itemCommission = itemSellerCommission(item as any, commissionRate);
-      const itemSellerEarning = item.total - itemCommission;
+      // Seller-funded Buy X Get Y discount reduces the seller's base (platform-funded does not)
+      const basis = sellerBasisItem(item as any);
+      const itemCommission = itemSellerCommission(basis, commissionRate);
+      const itemSellerEarning = (Number(basis.total) || 0) - itemCommission;
 
       breakdown.adminProductCommission += itemCommission;
 
@@ -855,8 +857,9 @@ export const getOrderEarningBreakdown = async (
     if (item.status === "Cancelled") continue; // never delivered → no earning (matches createPendingCommissions)
 
     const commissionRate = await resolveItemCommissionRate(item);
-    const itemCommission = itemSellerCommission(item as any, commissionRate);
-    const itemSellerEarning = item.total - itemCommission;
+    const basis = sellerBasisItem(item as any);
+    const itemCommission = itemSellerCommission(basis, commissionRate);
+    const itemSellerEarning = (Number(basis.total) || 0) - itemCommission;
 
     breakdown.adminProductCommission += itemCommission;
     const sellerId = (item.seller?.toString?.() ?? item.seller).toString();

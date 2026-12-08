@@ -41,6 +41,26 @@ export const itemSellerCommission = (item: ItemTaxSnapshot, ratePercent: number)
   return round2((itemTaxableValue(item) * rate) / 100);
 };
 
+/**
+ * Buy X Get Y: the value the SELLER is paid on for an item.
+ * Seller-funded offers (seller-created) reduce the seller's consideration by the free-unit
+ * discount, so commission and payout use `total − sellerFundedDiscount`, with GST recomputed on
+ * that reduced value. Platform-funded offers (admin-created) behave like coupons: the seller is
+ * paid on the full price. Items without a seller-funded discount are returned unchanged.
+ */
+export const sellerBasisItem = <T extends ItemTaxSnapshot & { promotion?: { sellerFundedDiscount?: number } }>(
+  item: T,
+): ItemTaxSnapshot => {
+  const sellerFunded = Math.max(0, Number(item?.promotion?.sellerFundedDiscount) || 0);
+  if (sellerFunded <= 0) return { total: item?.total, taxAmount: item?.taxAmount, taxRate: item?.taxRate };
+  const gross = Math.max(0, Number(item?.total) || 0);
+  const net = round2(Math.max(0, gross - sellerFunded));
+  const rate = Number(item?.taxRate);
+  const tax = Number.isFinite(rate) && rate > 0 ? round2((net * rate) / (100 + rate)) : 0;
+  // taxAmount 0 with rate 0 → itemIncludedGst treats it as 0% GST (correct for exempt items)
+  return { total: net, taxAmount: tax, taxRate: Number.isFinite(rate) ? rate : 0 };
+};
+
 /** Seller net for an item: gross − commission (GST stays with the seller). */
 export const itemSellerNet = (item: ItemTaxSnapshot, ratePercent: number): number =>
   round2(Math.max(0, Number(item?.total) || 0) - itemSellerCommission(item, ratePercent));

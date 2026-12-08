@@ -24,6 +24,8 @@ import {
     toCustomerProductServiceability,
 } from '../../../services/productServiceabilityService';
 import { checkPincode } from '../../../services/shipping/shippingService';
+import { BogoLine, bogoLabel, round2 } from '../../../services/bogoEngine';
+import { evaluatePromotionsForLines } from '../../../services/promotionService';
 
 const evaluateQuickCommerceProduct = async (
     product: any,
@@ -176,6 +178,21 @@ const buildUnifiedCartResponse = async (
 
     let qcSubtotal = 0;
     let ecomSubtotal = 0;
+    // Server-priced lines of the available items, for automatic Buy X Get Y offers
+    const promotionLines: BogoLine[] = [];
+    const refId = (v: any) => (v ? String(v._id ?? v) : undefined);
+    const addPromotionLine = (item: any, product: any, price: number) => {
+        promotionLines.push({
+            lineId: String(item._id),
+            productId: String(product._id),
+            categoryId: refId(product.category),
+            subcategoryId: refId(product.subcategory),
+            sellerId: refId(product.seller),
+            unitPrice: price,
+            quantity: Number(item.quantity) || 0,
+            isWholesale: Boolean(item.isWholesale),
+        });
+    };
 
     for (const item of (cart.items as any[] || [])) {
         const product = item.product;
@@ -255,6 +272,7 @@ const buildUnifiedCartResponse = async (
                     serviceability: toCustomerProductServiceability(serviceability),
                 });
                 ecomSubtotal += itemTotal;
+                addPromotionLine(item, product, price);
             }
         } else {
             if (!channelAvailability.quickCommerceEnabled) {
@@ -274,6 +292,7 @@ const buildUnifiedCartResponse = async (
             } else if (!hasValidLocation || serviceability.isServiceable === true) {
                 qcItems.push(itemWithStock);
                 qcSubtotal += itemTotal;
+                addPromotionLine(item, product, price);
             }
         }
     }
@@ -336,6 +355,40 @@ const buildUnifiedCartResponse = async (
 
     const finalCombinedDeliveryFee = promoResult.finalShippingAmount;
 
+    // Automatic Buy X Get Y offers (same engine and rules as order placement).
+    // Thresholds above stay on the full product subtotal, exactly as order placement does.
+    let promotions: any = { totalDiscount: 0, platformFundedDiscount: 0, sellerFundedDiscount: 0, applied: [], nudges: [] };
+    try {
+        const { result } = await evaluatePromotionsForLines(promotionLines, resolvedCustomerId ? String(resolvedCustomerId) : null);
+        const lineById = result.lines;
+        for (const list of [qcItems, ecomItems]) {
+            for (const it of list) {
+                const lr = lineById[String(it._id)];
+                it.promotion = lr && (lr.promoDiscount > 0 || lr.freeQuantity > 0)
+                    ? { freeQuantity: lr.freeQuantity, promoDiscount: round2(lr.promoDiscount), promotionIds: lr.promotionIds }
+                    : null;
+            }
+        }
+        promotions = {
+            totalDiscount: round2(result.totalDiscount),
+            platformFundedDiscount: round2(result.platformFundedDiscount),
+            sellerFundedDiscount: round2(result.sellerFundedDiscount),
+            applied: result.applications.map((a) => ({
+                promotionId: a.promotionId,
+                title: a.title,
+                label: bogoLabel(a.buyQuantity, a.getQuantity, a.freeDiscountPercent),
+                cycles: a.cycles,
+                freeUnits: a.freeUnits.reduce((s, u) => s + u.quantity, 0),
+                discount: round2(a.discount),
+                freeItems: a.freeUnits.map((u) => ({ lineId: u.lineId, productId: u.productId, quantity: u.quantity, discount: round2(u.discount) })),
+            })),
+            nudges: result.nudges,
+        };
+    } catch (promoErr) {
+        // Offers are a bonus: a failure here must never break the cart. Checkout re-evaluates.
+        console.error('[BOGO] Cart promotion evaluation failed:', promoErr);
+    }
+
     const groups = {
         quickCommerce: {
             fulfillmentType: 'LOCAL_DELIVERY',
@@ -377,6 +430,9 @@ const buildUnifiedCartResponse = async (
         unavailableItems,
         groups,
         total: totalProductSubtotal,
+        // Buy X Get Y: discount on free units (subtract from total for the payable product amount)
+        promotionDiscount: promotions.totalDiscount,
+        promotions,
         estimatedDeliveryFee: finalCombinedDeliveryFee,
         normalEstimatedDeliveryFee: normalCombinedDeliveryFee,
         firstOrderFreeShippingEligible: promoResult.isEligible,

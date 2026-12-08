@@ -32,6 +32,13 @@ import Refund from "../models/Refund";
 import { processRefund } from "./paymentService";
 import { creditWallet } from "./walletManagementService";
 import { calculateItemRefundAmount } from "./refundSettlementService";
+import {
+  orderHasPromotions,
+  orderHasSellerFundedPromotions,
+  promotionAwareRefundForOrder,
+  reconcileSellerFundedCommissions,
+  unitsGoneBefore,
+} from "./promotionSettlementService";
 import { isQcItem } from "./sellerSettlementService";
 import { areAllFulfillmentGroupsDelivered } from "../utils/fulfillmentStatus";
 
@@ -144,8 +151,18 @@ export async function settleCancelledOrderItems(
 
       // ── Value of the cancelled part (what the customer no longer owes) ──────────────
       let itemsValue = 0;
-      for (const item of targets) {
-        itemsValue += calculateItemRefundAmount(item, item.quantity, order.subtotal || 0, order.discount || 0).customerRefundAmount;
+      const isPromotionOrder = orderHasPromotions(order);
+      let promoGoneBefore: Record<string, number> = {};
+      const promoLeaving: Record<string, number> = {};
+      if (isPromotionOrder) {
+        // Buy X Get Y: re-evaluate the offer on the kept units (claw back the free benefit)
+        for (const item of targets) promoLeaving[String(item._id)] = Number(item.quantity) || 0;
+        promoGoneBefore = await unitsGoneBefore(order._id, allItems, session, targetIds);
+        itemsValue = promotionAwareRefundForOrder(order, allItems, promoGoneBefore, promoLeaving).refund;
+      } else {
+        for (const item of targets) {
+          itemsValue += calculateItemRefundAmount(item, item.quantity, order.subtotal || 0, order.discount || 0).customerRefundAmount;
+        }
       }
 
       let shippingValue = 0;
@@ -266,6 +283,18 @@ export async function settleCancelledOrderItems(
         { $set: { status: "Cancelled" } },
         { session },
       );
+      if (isPromotionOrder && orderHasSellerFundedPromotions(order) && !fullMode) {
+        // Kept lines of a seller-funded offer may lose (part of) their free benefit: the
+        // seller is then paid on the units the customer now pays for.
+        await reconcileSellerFundedCommissions({
+          order,
+          items: allItems,
+          goneBefore: promoGoneBefore,
+          leaving: promoLeaving,
+          eventKey: `PART_CANCEL_${batchKey}`,
+          session,
+        });
+      }
 
       // ── Order status ─────────────────────────────────────────────────────────────────
       const wasCancelled = order.status === "Cancelled";
@@ -313,6 +342,10 @@ export async function settleCancelledOrderItems(
           } catch (e) {
             console.error("[PartCancel] Free-shipping claim release failed:", e);
           }
+        }
+        {
+          const { releasePromotionUsageSafely } = await import("./promotionService");
+          await releasePromotionUsageSafely(order, "full cancellation");
         }
         if (order.customer) {
           import("./notificationService").then(({ sendOrderStatusNotification }) =>

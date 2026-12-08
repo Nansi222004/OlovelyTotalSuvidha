@@ -194,7 +194,9 @@ export function getDeliveryPartnerQcContext(
       typeof item.total === "number" && !isNaN(item.total)
         ? item.total
         : (Number(item.unitPrice || item.price || 0) * Number(item.quantity || 1));
-    return acc + Number(itemTotal || 0);
+    // Buy X Get Y: free units are not collected at the door
+    const promoDiscount = Math.max(0, Number(item?.promotion?.promoDiscount) || 0);
+    return acc + Math.max(0, Number(itemTotal || 0) - promoDiscount);
   }, 0);
 
   // Calculate assigned QC shipping fee

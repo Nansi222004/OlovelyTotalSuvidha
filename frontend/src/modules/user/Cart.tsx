@@ -22,7 +22,9 @@ export default function Cart() {
   const deliveryFee = cart.firstOrderFreeShippingApplied
     ? 0
     : (cart.estimatedDeliveryFee ?? (cart.total >= freeDeliveryThreshold ? 0 : appConfig.deliveryFee));
-  const totalAmount = cart.total + deliveryFee + platformFee;
+  // Buy X Get Y discount is computed by the backend cart
+  const promotionDiscount = Math.max(0, Number(cart.promotionDiscount) || 0);
+  const totalAmount = cart.total - promotionDiscount + deliveryFee + platformFee;
   const minimumOrderValue = cart.minimumOrderValue ?? 0;
   const meetsMinimumOrder = minimumOrderValue <= 0 || cart.total >= minimumOrderValue;
   const amountNeededForMinimumOrder = Math.max(0, minimumOrderValue - cart.total);
@@ -473,6 +475,12 @@ export default function Cart() {
               <span>{t("customer.subtotal", "Subtotal")}</span>
               <span className="font-medium">₹{cart.total.toLocaleString('en-IN')}</span>
             </div>
+            {promotionDiscount > 0 && (
+              <div className="flex justify-between text-neutral-700 md:text-base">
+                <span>Offer discount</span>
+                <span className="font-medium text-green-600">-₹{promotionDiscount.toLocaleString('en-IN')}</span>
+              </div>
+            )}
             <div className="flex justify-between text-neutral-700 md:text-base">
               <span>{t("customer.platformFee", "Platform Fee")}</span>
               <span className="font-medium">₹{platformFee.toLocaleString('en-IN')}</span>

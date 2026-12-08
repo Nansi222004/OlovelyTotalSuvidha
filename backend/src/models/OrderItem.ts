@@ -56,6 +56,22 @@ export interface IOrderItem extends Document {
   returnWindowDays: number;
   returnDeadline?: Date;
 
+  /**
+   * Buy X Get Y snapshot (checkout time). `total` stays the gross line value; the free-unit
+   * discount on this line is `promoDiscount`, split by who funds it. Seller-funded discount
+   * reduces the seller's commission base and payout (see sellerBasisItem in financeMath).
+   */
+  promotion?: {
+    promotionIds: string[];
+    freeQuantity: number;
+    promoDiscount: number;
+    platformFundedDiscount: number;
+    sellerFundedDiscount: number;
+    /** Category snapshot so the offer can be re-evaluated on returns/cancellations. */
+    categoryId?: string;
+    subcategoryId?: string;
+  };
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -212,6 +228,21 @@ const OrderItemSchema = new Schema<IOrderItem>(
     isReturnable: {
       type: Boolean,
       default: true,
+    },
+    promotion: {
+      type: new Schema(
+        {
+          promotionIds: [{ type: String }],
+          freeQuantity: { type: Number, default: 0, min: 0 },
+          promoDiscount: { type: Number, default: 0, min: 0 },
+          platformFundedDiscount: { type: Number, default: 0, min: 0 },
+          sellerFundedDiscount: { type: Number, default: 0, min: 0 },
+          categoryId: { type: String },
+          subcategoryId: { type: String },
+        },
+        { _id: false },
+      ),
+      default: undefined,
     },
     returnWindowDays: {
       type: Number,

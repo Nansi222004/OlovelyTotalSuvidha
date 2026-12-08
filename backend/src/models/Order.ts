@@ -1,5 +1,30 @@
 import mongoose, { Document, Schema } from "mongoose";
 
+export interface IAppliedPromotion {
+  promotionId: mongoose.Types.ObjectId;
+  code?: string;
+  title?: string;
+  label: string;
+  ownerType: "Admin" | "Seller";
+  seller?: mongoose.Types.ObjectId;
+  fundedBy: "PLATFORM" | "SELLER";
+  priority?: number;
+  promotionCreatedAt?: Date;
+  minimumPurchase?: number;
+  maximumDiscount?: number;
+  buyQuantity: number;
+  getQuantity: number;
+  freeDiscountPercent: number;
+  buyProductIds: string[];
+  buyCategoryIds: string[];
+  getProductIds: string[];
+  getCategoryIds: string[];
+  sameProductOnly: boolean;
+  cycles: number;
+  freeUnits: number;
+  discount: number;
+}
+
 export interface IOrder extends Document {
   // Order Info
   orderNumber: string;
@@ -40,9 +65,22 @@ export interface IOrder extends Document {
   smallCartFee?: number;
   /** Set when the customer abandoned online payment and switched this same order to COD. */
   paymentSwitchedToCodAt?: Date;
+  /** Total order discount = couponDiscount + promotionDiscount (one field, as existing consumers expect). */
   discount: number;
   couponCode?: string;
   couponUsageCommitted?: boolean;
+  /** Coupon-code part of `discount` (set on orders created after Buy X Get Y support). */
+  couponDiscount?: number;
+  /** Automatic Buy X Get Y part of `discount`. */
+  promotionDiscount?: number;
+  /** Part of promotionDiscount absorbed by sellers (seller-created offers). */
+  sellerFundedPromotionDiscount?: number;
+  /** Immutable snapshot of each Buy X Get Y offer applied at checkout (config + result). */
+  appliedPromotions?: IAppliedPromotion[];
+  /** Usage of appliedPromotions was reserved (atomic $inc) at order creation. */
+  promotionUsageReserved?: boolean;
+  /** Reserved usage was given back (payment failed / order cancelled); prevents double release. */
+  promotionUsageReleased?: boolean;
   total: number;
   grandTotal?: number; // Alias or computed total used in some controllers
 
@@ -366,6 +404,43 @@ const OrderSchema = new Schema<IOrder>(
       type: Boolean,
       default: false,
     },
+    couponDiscount: { type: Number, min: 0 },
+    promotionDiscount: { type: Number, min: 0 },
+    sellerFundedPromotionDiscount: { type: Number, min: 0 },
+    appliedPromotions: {
+      type: [
+        new Schema(
+          {
+            promotionId: { type: Schema.Types.ObjectId, ref: "Coupon", required: true },
+            code: String,
+            title: String,
+            label: { type: String, required: true },
+            ownerType: { type: String, enum: ["Admin", "Seller"], required: true },
+            seller: { type: Schema.Types.ObjectId, ref: "Seller" },
+            fundedBy: { type: String, enum: ["PLATFORM", "SELLER"], required: true },
+            priority: Number,
+            promotionCreatedAt: Date,
+            minimumPurchase: Number,
+            maximumDiscount: Number,
+            buyQuantity: { type: Number, required: true },
+            getQuantity: { type: Number, required: true },
+            freeDiscountPercent: { type: Number, required: true },
+            buyProductIds: [String],
+            buyCategoryIds: [String],
+            getProductIds: [String],
+            getCategoryIds: [String],
+            sameProductOnly: { type: Boolean, default: false },
+            cycles: { type: Number, default: 0 },
+            freeUnits: { type: Number, default: 0 },
+            discount: { type: Number, default: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
+    promotionUsageReserved: { type: Boolean, default: false },
+    promotionUsageReleased: { type: Boolean, default: false },
     total: {
       type: Number,
       required: [true, "Total is required"],
@@ -725,6 +800,8 @@ OrderSchema.index({ orderDate: -1 });
 OrderSchema.index({ sellerConfirmationStatus: 1, deliveryAssignmentStatus: 1 });
 OrderSchema.index({ deliveryBoy: 1 });
 OrderSchema.index({ orderType: 1 });
+// Per-customer Buy X Get Y usage limit lookups
+OrderSchema.index({ "appliedPromotions.promotionId": 1, customer: 1 });
 
 const Order =
   (mongoose.models.Order as mongoose.Model<IOrder>) ||

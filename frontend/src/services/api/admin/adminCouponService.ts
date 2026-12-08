@@ -47,6 +47,8 @@ export interface CreateCouponData {
 export interface GetCouponsParams {
   page?: number;
   limit?: number;
+  /** "codes" = Percentage/Fixed only; "BuyXGetY" = automatic offers only */
+  discountType?: "codes" | "Percentage" | "Fixed" | "BuyXGetY";
   isActive?: boolean;
   search?: string;
   sortBy?: string;

@@ -1,4 +1,5 @@
 import { Product } from './domain';
+import type { CartPromotions } from '../services/api/promotionService';
 
 export interface CartItem {
   id?: string;
@@ -36,6 +37,10 @@ export interface Cart {
   /** Courier free-shipping threshold (0 = follows freeDeliveryThreshold). */
   ecomFreeShippingThreshold?: number;
   amountToFreeCourierShipping?: number;
+  /** Automatic Buy X Get Y discount on free units. Server-computed; subtract from total. */
+  promotionDiscount?: number;
+  /** Applied offers (with free items by cart item id) and "add N more" nudges. Server-computed. */
+  promotions?: CartPromotions;
   firstOrderFreeShippingEligible?: boolean;
   firstOrderFreeShippingApplied?: boolean;
   normalEstimatedDeliveryFee?: number;

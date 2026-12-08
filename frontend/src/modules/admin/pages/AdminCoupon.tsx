@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { uploadImage } from "../../../services/api/uploadService";
 import {
   validateImageFile,
@@ -14,6 +14,20 @@ import {
 import { useAuth } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
 import ConfirmationModal from "../../../components/ConfirmationModal";
+import BogoOfferForm, { type PickerOption } from "../../../components/promotions/BogoOfferForm";
+import BogoOffersManager, { type OffersApi } from "../../../components/promotions/BogoOffersManager";
+import {
+  adminCreateOffer,
+  adminDeleteOffer,
+  adminListOffers,
+  adminSetOfferActive,
+  adminUpdateOffer,
+  type PromotionInput,
+} from "../../../services/api/promotionService";
+import {
+  getProducts as getAdminProducts,
+  getCategories as getAdminCategories,
+} from "../../../services/api/admin/adminProductService";
 
 export default function AdminCoupon() {
   const { isAuthenticated, token } = useAuth();
@@ -46,12 +60,54 @@ export default function AdminCoupon() {
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
+  // ── Buy X Get Y (automatic, platform-funded) offers ─────────────────────────
+  const [offersRefreshKey, setOffersRefreshKey] = useState(0);
+  const [savingOffer, setSavingOffer] = useState(false);
+  const searchProducts = useCallback(async (q: string): Promise<PickerOption[]> => {
+    const res = await getAdminProducts({ search: q || undefined, limit: 20 });
+    return (res.data || []).map((p: any) => ({ id: p._id, name: p.productName, image: p.mainImage }));
+  }, []);
+  const loadCategories = useCallback(async (): Promise<PickerOption[]> => {
+    const res = await getAdminCategories({ includeChildren: true });
+    const flat: PickerOption[] = [];
+    const walk = (list: any[], prefix = "") =>
+      (list || []).forEach((c: any) => {
+        flat.push({ id: c._id, name: prefix + c.name });
+        if (Array.isArray(c.children) && c.children.length) walk(c.children, `${prefix}${c.name} › `);
+      });
+    walk(res.data || []);
+    return flat;
+  }, []);
+  const offersApi: OffersApi = useMemo(
+    () => ({
+      list: (params) => adminListOffers(params),
+      create: adminCreateOffer,
+      update: adminUpdateOffer,
+      setActive: adminSetOfferActive,
+      remove: adminDeleteOffer,
+    }),
+    [],
+  );
+  const createOfferFromCouponForm = async (input: PromotionInput) => {
+    setSavingOffer(true);
+    try {
+      const res = await adminCreateOffer(input);
+      if (!res.success) throw new Error(res.message || "Could not create the offer");
+      showToast("Buy X Get Y offer created", "success");
+      setFormData((prev) => ({ ...prev, couponType: "Percentage" }));
+      setOffersRefreshKey((k) => k + 1);
+    } finally {
+      setSavingOffer(false);
+    }
+  };
+
   // Fetch coupons from API
   const fetchCoupons = async () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await getCoupons({ limit: 100 });
+      // Code coupons only; Buy X Get Y offers have their own section below
+      const response = await getCoupons({ limit: 100, discountType: "codes" });
       if (response.success) {
         setCoupons(response.data);
       } else {
@@ -292,6 +348,31 @@ export default function AdminCoupon() {
             <h2 className="text-lg font-semibold">Add Coupon</h2>
           </div>
 
+          {formData.couponType === "BuyXGetY" ? (
+            <div className="p-6">
+              <div className="mb-5 max-w-xs">
+                <label className="block text-sm font-medium text-neutral-700 mb-2">
+                  Coupon Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  name="couponType"
+                  value={formData.couponType}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white">
+                  <option value="Percentage">Percentage</option>
+                  <option value="Fixed">Fixed</option>
+                  <option value="BuyXGetY">Buy X Get Y (automatic offer)</option>
+                </select>
+              </div>
+              <BogoOfferForm
+                mode="admin"
+                searchProducts={searchProducts}
+                loadCategories={loadCategories}
+                onSubmit={createOfferFromCouponForm}
+                submitting={savingOffer}
+              />
+            </div>
+          ) : (
           <form onSubmit={handleAddCoupon} className="p-6">
             {uploadError && (
               <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4">
@@ -506,6 +587,7 @@ export default function AdminCoupon() {
                   className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white">
                   <option value="Percentage">Percentage</option>
                   <option value="Fixed">Fixed</option>
+                  <option value="BuyXGetY">Buy X Get Y (automatic offer)</option>
                 </select>
               </div>
             </div>
@@ -536,6 +618,7 @@ export default function AdminCoupon() {
               {uploading ? "Creating Coupon..." : "Add Coupon"}
             </button>
           </form>
+          )}
         </div>
 
         {/* View Coupon Section */}
@@ -755,6 +838,23 @@ export default function AdminCoupon() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Buy X Get Y Offers (admin + seller-created) */}
+        <div className="bg-white rounded-lg shadow-sm border border-neutral-200 mt-6">
+          <div className="px-6 py-4 border-b border-neutral-200">
+            <h2 className="text-lg font-semibold text-neutral-800">Buy X Get Y Offers</h2>
+            <p className="text-xs text-neutral-500 mt-1">
+              Applied automatically at checkout. Admin offers are platform-funded; seller offers are seller-funded and can only be activated or deactivated here.
+            </p>
+          </div>
+          <BogoOffersManager
+            mode="admin"
+            api={offersApi}
+            searchProducts={searchProducts}
+            loadCategories={loadCategories}
+            refreshKey={offersRefreshKey}
+          />
         </div>
       </div>
 

@@ -185,6 +185,9 @@ const SellerDeliveryTracking = lazyWithRetry(
 const SellerReviews = lazyWithRetry(
   () => import("./modules/seller/pages/SellerReviews"), "SellerReviews"
 );
+const SellerPromotions = lazyWithRetry(
+  () => import("./modules/seller/pages/SellerPromotions"), "SellerPromotions"
+);
 const SellerLogin = lazyWithRetry(() => import("./modules/seller/pages/SellerLogin"), "SellerLogin");
 const SellerSignUp = lazyWithRetry(() => import("./modules/seller/pages/SellerSignUp"), "SellerSignUp");
 const SellerUnderReview = lazyWithRetry(() => import("./modules/seller/pages/SellerUnderReview"), "SellerUnderReview");
@@ -733,6 +736,10 @@ function App() {
                                       <Route
                                         path="reviews"
                                         element={<SellerReviews />}
+                                      />
+                                      <Route
+                                        path="offers"
+                                        element={<SellerPromotions />}
                                       />
                                       <Route
                                         path="category"

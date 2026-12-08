@@ -15,7 +15,9 @@
  * Platform earnings gross = Σ seller commissions (non-cancelled, i.e. after return reversals)
  *                         + platform fees + customer delivery/shipping fees
  *                         − rider earnings (non-cancelled) − Shiprocket charges (platform-borne)
- *                   net   = gross − net coupon cost (coupons are platform-funded, B-2)
+ *                   net   = gross − net coupon cost (coupons are platform-funded, B-2; seller-funded
+ *                           Buy X Get Y discount is excluded: sellers absorb it through a lower
+ *                           commission base, so it is already in seller commissions)
  *                   Excludes: seller earnings, GST (sellers keep and remit it, B-3), rider tips (B-1).
  * Seller earnings   Σ (commission.orderAmount − commission.commissionAmount), non-cancelled,
  *                   split Pending (money not yet received) / OnHold (return window) / Paid.
@@ -90,6 +92,10 @@ export interface FinanceKpis {
   gmv: number;
   gstIncludedInGmv: number;
   couponDiscount: number;
+  /** Buy X Get Y part of couponDiscount (automatic offers). */
+  promotionDiscount: number;
+  /** Part of promotionDiscount absorbed by sellers; not a platform cost. */
+  sellerFundedPromotionDiscount: number;
   returnedMerchandise: number;
   returnProductRefunds: number;
   returnedCouponShare: number;
@@ -121,6 +127,8 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
         _id: null,
         orders: { $sum: 1 },
         discount: { $sum: { $ifNull: ["$discount", 0] } },
+        sellerFundedPromotion: { $sum: { $ifNull: ["$sellerFundedPromotionDiscount", 0] } },
+        promotionDiscount: { $sum: { $ifNull: ["$promotionDiscount", 0] } },
         platformFees: { $sum: { $ifNull: ["$platformFee", 0] } },
         smallCartFees: { $sum: { $ifNull: ["$smallCartFee", 0] } },
         deliveryFees: { $sum: { $ifNull: ["$shipping", 0] } },
@@ -255,7 +263,8 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
   const smallCartFees = round2(orderAgg?.smallCartFees || 0);
   const deliveryFees = round2(orderAgg?.deliveryFees || 0);
   const courierCharges = round2(remitAgg?.charges || 0);
-  const couponCostNet = round2(couponDiscount - returnedCouponShare);
+  const sellerFundedPromotionDiscount = round2(orderAgg?.sellerFundedPromotion || 0);
+  const couponCostNet = round2(Math.max(0, couponDiscount - sellerFundedPromotionDiscount - returnedCouponShare));
   const platformEarningsGross = round2(sellerCommissions + platformFees + smallCartFees + deliveryFees - riderEarnings - courierCharges);
 
   const gateway = round2(payAgg?.refunded || 0);
@@ -273,6 +282,8 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
     gmv,
     gstIncludedInGmv: gst,
     couponDiscount,
+    promotionDiscount: round2(orderAgg?.promotionDiscount || 0),
+    sellerFundedPromotionDiscount,
     returnedMerchandise,
     returnProductRefunds,
     returnedCouponShare,

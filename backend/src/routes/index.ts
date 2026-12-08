@@ -29,6 +29,7 @@ import customerCartRoutes from "./customerCartRoutes";
 import wishlistRoutes from "./wishlistRoutes";
 import productReviewRoutes from "./productReviewRoutes";
 import sellerReviewRoutes from "./sellerReviewRoutes";
+import sellerPromotionRoutes from "./sellerPromotionRoutes";
 import adminRoutes from "./adminRoutes";
 import customerTrackingRoutes from "../modules/customer/routes/trackingRoutes";
 import deliveryTrackingRoutes from "../modules/delivery/routes/trackingRoutes";
@@ -235,6 +236,9 @@ router.use("/seller/dashboard", dashboardRoutes);
 
 // Seller review routes (protected, seller only)
 router.use("/seller/reviews", sellerReviewRoutes);
+
+// Seller Buy X Get Y offers (protected, seller only, seller-funded)
+router.use("/seller/promotions", sellerPromotionRoutes);
 
 // Seller management routes (protected, admin only)
 router.use("/sellers", sellerRoutes);

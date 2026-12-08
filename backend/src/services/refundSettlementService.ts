@@ -9,6 +9,13 @@ import Refund from "../models/Refund";
 import { processRefund } from "./paymentService";
 import { debitWallet, creditWallet } from "./walletManagementService";
 import { itemIncludedGst, itemSellerCommission } from "./financeMath";
+import {
+  orderHasPromotions,
+  orderHasSellerFundedPromotions,
+  promotionAwareRefundForOrder,
+  reconcileSellerFundedCommissions,
+  unitsGoneBefore,
+} from "./promotionSettlementService";
 
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -306,6 +313,10 @@ export const handleOnlineOrderCancellation = async (
           console.error("Error releasing first order free shipping claim in refundSettlementService:", relErr);
         }
       }
+      {
+        const { releasePromotionUsageSafely } = await import("./promotionService");
+        await releasePromotionUsageSafely(order, "refund settlement full cancel");
+      }
 
       // Immediately re-fetch from MongoDB to verify DB persistence
       const verifyOrder = await Order.findById(order._id).lean();
@@ -414,6 +425,21 @@ export const executeReturnRefundAndReversal = async (
       let productRefundTotal = breakdown.customerRefundAmount;
       let matchedPaymentPre: any = null;
 
+      // Buy X Get Y orders: claw back the free benefit instead of a proportional split
+      // (returning the free unit refunds ₹0; returning a buy unit refunds price − free discount).
+      const isPromotionOrder = orderHasPromotions(order);
+      let promoItems: any[] = [];
+      let promoGoneBefore: Record<string, number> = {};
+      const promoLeaving: Record<string, number> = { [String(orderItem._id)]: Number(returnReq.quantity) || 0 };
+      if (isPromotionOrder) {
+        promoItems = await OrderItem.find({ order: order._id }).session(session);
+        promoGoneBefore = await unitsGoneBefore(order._id, promoItems, session);
+        const promoRefund = promotionAwareRefundForOrder(order, promoItems, promoGoneBefore, promoLeaving);
+        productRefundTotal = promoRefund.refund;
+        breakdown.customerRefundAmount = promoRefund.refund;
+        console.log(`[BOGO REFUND] Order ${order.orderNumber}: paid before ₹${promoRefund.payableBefore}, after ₹${promoRefund.payableAfter}, refund ₹${promoRefund.refund}`);
+      }
+
       // Cumulative Refund Cap Safety Check:
       // Ensure cumulative customer refunds for this order never exceed order.total
       const existingRefunds = await Refund.find({ order: order._id, status: "Completed" }).session(session);
@@ -435,7 +461,21 @@ export const executeReturnRefundAndReversal = async (
       let sellerReversalShortfall = 0;
       const sellerId = orderItem.seller.toString();
 
-      if (existingCommission && existingCommission.status !== "Cancelled" && existingCommission.orderAmount > 0) {
+      if (isPromotionOrder && orderHasSellerFundedPromotions(order)) {
+        // Seller-funded offer: re-evaluate the offer on kept units and move every affected
+        // commission (this line and the kept lines whose free benefit changed) to its target.
+        const recon = await reconcileSellerFundedCommissions({
+          order,
+          items: promoItems,
+          goneBefore: promoGoneBefore,
+          leaving: promoLeaving,
+          eventKey: `RETURN_${returnReq._id.toString()}`,
+          session,
+        });
+        sellerReversed = recon.adjustedCommissions > 0;
+        sellerReversalShortfall = recon.shortfall;
+        breakdown.sellerNetReversal = round2(Math.max(0, -recon.netDelta));
+      } else if (existingCommission && existingCommission.status !== "Cancelled" && existingCommission.orderAmount > 0) {
         // Reverse exactly the portion of THIS commission record that corresponds to the returned
         // value (using the record's own amounts, i.e. what was actually held/credited).
         // A partial-quantity return shrinks the commission instead of cancelling it; previously the

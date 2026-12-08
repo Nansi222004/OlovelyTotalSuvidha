@@ -212,6 +212,10 @@ export async function recomputeOrderFulfillment(
         console.error(`First-order free shipping release failed on all_rejected for ${order.orderNumber}:`, releaseErr);
       }
     }
+    if (!wasAlreadyCancelled) {
+      const { releasePromotionUsageSafely } = await import("./promotionService");
+      await releasePromotionUsageSafely(order, "all_rejected");
+    }
 
     if (io) {
       io.to(`order-${orderId}`).emit("order-status-update", {

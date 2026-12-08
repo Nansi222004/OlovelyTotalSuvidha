@@ -1004,6 +1004,10 @@ const handlePaymentFailed = async (payload: any) => {
                         console.error('Error releasing first order free shipping claim on payment failure:', relErr);
                     }
                 }
+                {
+                    const { releasePromotionUsageSafely } = await import('./promotionService');
+                    await releasePromotionUsageSafely(order, 'payment failure');
+                }
 
                 // Restore stock for all items — use mutateStock for atomicity and variation isolation
                 const OrderItem = (await import('../models/OrderItem')).default;

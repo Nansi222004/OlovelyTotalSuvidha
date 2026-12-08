@@ -657,6 +657,10 @@ export const updateOrderStatus = asyncHandler(
         console.error("Error releasing first order free shipping claim on admin cancel/reject:", relErr);
       }
     }
+    if (canonicalStatus === "Cancelled" || canonicalStatus === "Rejected") {
+      const { releasePromotionUsageSafely } = await import("../../../services/promotionService");
+      await releasePromotionUsageSafely(order, "admin cancel/reject");
+    }
 
     const io: SocketIOServer = req.app.get("io");
 

@@ -50,7 +50,11 @@ const riderCodShare = async (order: any): Promise<number> => {
   }
   // No rider yet (e.g. at courier booking time): same rule as the rider app will apply.
   if (qcGroups.length > 0) {
-    const qcTotal = qcGroups.reduce((s, g) => s + Number(g.subtotal || 0) + Number(g.shippingFee || 0), 0);
+    // Buy X Get Y: free QC units are not collected by the rider (items populated)
+    const qcPromo = (order.items || [])
+      .filter((i: any) => isQcItem(i) && i?.status !== "Cancelled")
+      .reduce((s: number, i: any) => s + Math.max(0, Number(i?.promotion?.promoDiscount) || 0), 0);
+    const qcTotal = Math.max(0, qcGroups.reduce((s, g) => s + Number(g.subtotal || 0) + Number(g.shippingFee || 0), 0) - qcPromo);
     const tip = Math.max(0, Number(order.tipAmount) || 0);
     const smallCartFee = Math.max(0, Number(order.smallCartFee) || 0); // QC charge, collected by the rider
     return round2(Math.min(qcTotal + tip + smallCartFee, fullPending));

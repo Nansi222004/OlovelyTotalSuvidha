@@ -22,7 +22,7 @@ import OrderItem from "../models/OrderItem";
 import Seller from "../models/Seller";
 import Return from "../models/Return";
 import { creditWallet } from "./walletManagementService";
-import { itemSellerCommission, round2 } from "./financeMath";
+import { itemSellerCommission, round2, sellerBasisItem } from "./financeMath";
 
 export type SettlementChannel = "PREPAID" | "RIDER_COD" | "COURIER_COD" | "UNASSIGNED_COD";
 
@@ -100,6 +100,8 @@ export const ensureSellerCommissions = async (
       continue;
     }
     const rate = await resolveRate(item);
+    // Seller-funded Buy X Get Y discount reduces what the seller is paid on (platform-funded does not)
+    const basis = sellerBasisItem(item);
     try {
       const [created] = await Commission.create(
         [
@@ -108,9 +110,9 @@ export const ensureSellerCommissions = async (
             orderItem: item._id,
             seller: item.seller,
             type: "SELLER",
-            orderAmount: item.total,
+            orderAmount: round2(Number(basis.total) || 0),
             commissionRate: rate,
-            commissionAmount: itemSellerCommission(item, rate),
+            commissionAmount: itemSellerCommission(basis, rate),
             status: "Pending",
             settlementChannel: channel,
           },
@@ -299,13 +301,15 @@ export const buildSellerOrderEarning = async (orderId: string, sellerId: string)
       if (c.status === "Paid") status.paid = round2(status.paid + net);
     } else if (!["Cancelled", "Returned"].includes(String(item.status))) {
       const rate = await resolveRate(item);
-      const itemComm = itemSellerCommission(item as any, rate);
-      itemsTotal += item.total;
-      gstIncluded += itemIncludedGst(item as any);
-      taxableValue += itemTaxableValue(item as any);
+      const basis = sellerBasisItem(item as any);
+      const basisTotal = Number(basis.total) || 0;
+      const itemComm = itemSellerCommission(basis, rate);
+      itemsTotal += basisTotal;
+      gstIncluded += itemIncludedGst(basis);
+      taxableValue += itemTaxableValue(basis);
       commission += itemComm;
-      earning += item.total - itemComm;
-      status.pending = round2(status.pending + item.total - itemComm);
+      earning += basisTotal - itemComm;
+      status.pending = round2(status.pending + basisTotal - itemComm);
     }
   }
 
