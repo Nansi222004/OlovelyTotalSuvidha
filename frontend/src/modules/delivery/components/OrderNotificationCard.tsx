@@ -231,7 +231,7 @@ export default function OrderNotificationCard({
                                 <p className="text-lg sm:text-xl font-bold text-green-700">
                                     {notification.deliveryDistanceKm.toFixed(2)} km
                                 </p>
-                                <p className="text-[10px] text-green-700/80">Store → customer</p>
+                                <p className="text-[10px] text-green-700/80">By road · store → customer</p>
                             </div>
                         )}
                     </div>

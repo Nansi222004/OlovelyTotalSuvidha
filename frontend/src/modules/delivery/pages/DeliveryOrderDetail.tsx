@@ -907,7 +907,7 @@ export default function DeliveryOrderDetail() {
                                                     <p className={`text-xs mt-1 font-medium ${withinRange ? 'text-green-600' :
                                                         distance < 1000 ? 'text-yellow-600' : 'text-red-600'
                                                         }`}>
-                                                        {distance < 1000 ? `${distance}m away` : `${(distance / 1000).toFixed(1)}km away`}
+                                                        {distance < 1000 ? `${distance}m away` : `${(distance / 1000).toFixed(1)}km away`} (straight line)
                                                     </p>
                                                 )}
                                             </div>
@@ -1034,7 +1034,7 @@ export default function DeliveryOrderDetail() {
                                     your pay are based on. The live "km from customer" below is a straight line from you. */}
                                 {typeof (order as any).deliveryDistanceKm === 'number' && Number.isFinite((order as any).deliveryDistanceKm) && (
                                     <p className="mt-1 text-xs font-semibold text-teal-700">
-                                        📍 Trip distance: {(order as any).deliveryDistanceKm.toFixed(2)} km (store → customer)
+                                        🛣️ Trip by road: {(order as any).deliveryDistanceKm.toFixed(2)} km (store → customer)
                                     </p>
                                 )}
                                 {customerLat && customerLng && customerLat !== 0 && (
@@ -1248,6 +1248,13 @@ export default function DeliveryOrderDetail() {
                                 {customerProximity.distance < 1000
                                     ? `${customerProximity.distance}m from customer`
                                     : `${(customerProximity.distance / 1000).toFixed(1)}km from customer`}
+                                {' '}(straight line, live)
+                            </p>
+                        )}
+                        {/* Road distance (store → customer), the same figure admin shows and the fee / pay use */}
+                        {typeof (order as any).deliveryDistanceKm === 'number' && Number.isFinite((order as any).deliveryDistanceKm) && (
+                            <p className="text-xs mb-2 font-semibold text-teal-700">
+                                🛣️ Trip by road: {(order as any).deliveryDistanceKm.toFixed(2)} km (store → customer)
                             </p>
                         )}
 
