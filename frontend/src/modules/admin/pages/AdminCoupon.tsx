@@ -348,22 +348,27 @@ export default function AdminCoupon() {
             <h2 className="text-lg font-semibold">Add Coupon</h2>
           </div>
 
+          {/* Coupon Type first: it decides which fields the rest of the form shows */}
+          <div className="px-6 pt-6">
+            <div className="max-w-sm">
+              <label className="block text-sm font-medium text-neutral-700 mb-2">
+                Coupon Type <span className="text-red-500">*</span>
+              </label>
+              <select
+                name="couponType"
+                value={formData.couponType}
+                onChange={handleInputChange}
+                required
+                className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white">
+                <option value="Percentage">Percentage</option>
+                <option value="Fixed">Fixed</option>
+                <option value="BuyXGetY">Buy X Get Y (automatic offer)</option>
+              </select>
+            </div>
+          </div>
+
           {formData.couponType === "BuyXGetY" ? (
             <div className="p-6">
-              <div className="mb-5 max-w-xs">
-                <label className="block text-sm font-medium text-neutral-700 mb-2">
-                  Coupon Type <span className="text-red-500">*</span>
-                </label>
-                <select
-                  name="couponType"
-                  value={formData.couponType}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white">
-                  <option value="Percentage">Percentage</option>
-                  <option value="Fixed">Fixed</option>
-                  <option value="BuyXGetY">Buy X Get Y (automatic offer)</option>
-                </select>
-              </div>
               <BogoOfferForm
                 mode="admin"
                 searchProducts={searchProducts}
@@ -522,7 +527,7 @@ export default function AdminCoupon() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
               {/* Row 3 */}
               <div>
                 <label className="block text-sm font-medium text-neutral-700 mb-2">
@@ -573,22 +578,6 @@ export default function AdminCoupon() {
                   className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
                   placeholder="Enter coupon value"
                 />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-2">
-                  Coupon Type <span className="text-red-500">*</span>
-                </label>
-                <select
-                  name="couponType"
-                  value={formData.couponType}
-                  onChange={handleInputChange}
-                  required
-                  className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white">
-                  <option value="Percentage">Percentage</option>
-                  <option value="Fixed">Fixed</option>
-                  <option value="BuyXGetY">Buy X Get Y (automatic offer)</option>
-                </select>
               </div>
             </div>
 
