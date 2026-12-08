@@ -401,6 +401,11 @@ export default function Invoice() {
                     Wholesale (Qty: {quantity})
                   </span>
                 )}
+                {(item?.promotion?.freeQuantity || 0) > 0 && (
+                  <span className="inline-block px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-semibold">
+                    🎁 {item.promotion.freeQuantity} FREE (-{formatCurrency(item.promotion.promoDiscount || 0)})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -721,13 +726,27 @@ export default function Invoice() {
                 </div>
               )}
 
-              {/* Coupon / Promo Discount */}
-              {discount > 0 && (
-                <div className="flex justify-between text-green-700 font-medium">
-                  <span>Discount {order.couponCode ? `(${order.couponCode})` : ""}</span>
-                  <span>- {formatCurrency(discount)}</span>
-                </div>
-              )}
+              {/* Offer & Coupon Discounts */}
+              {discount > 0 && (() => {
+                const offerDisc = Math.min(discount, Math.max(0, Number(order.promotionDiscount || 0)));
+                const couponDisc = Math.max(0, Math.round((discount - offerDisc) * 100) / 100);
+                return (
+                  <>
+                    {offerDisc > 0 && (
+                      <div className="flex justify-between text-green-700 font-medium">
+                        <span>Offer Discount (BOGO)</span>
+                        <span>- {formatCurrency(offerDisc)}</span>
+                      </div>
+                    )}
+                    {couponDisc > 0 && (
+                      <div className="flex justify-between text-green-700 font-medium">
+                        <span>Coupon Discount {order.couponCode ? `(${order.couponCode})` : ""}</span>
+                        <span>- {formatCurrency(couponDisc)}</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {/* Tip (part of order total) */}
               {tipAmount > 0 && (

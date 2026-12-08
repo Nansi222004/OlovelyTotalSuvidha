@@ -284,12 +284,25 @@ export default function AdminOrderDetail() {
           : (it.billingEntityName || sellerObj?.storeName || 'Olovely Partner Store'),
         billingEntityGstin: it.billingEntityGstin,
         variation: it.variation || it.variantTitle,
+        promotion:
+          it.promotion && (Number(it.promotion.freeQuantity) > 0 || Number(it.promotion.promoDiscount) > 0)
+            ? {
+                freeQuantity: Number(it.promotion.freeQuantity) || 0,
+                promoDiscount: Number(it.promotion.promoDiscount) || 0,
+                sellerFundedDiscount: Number(it.promotion.sellerFundedDiscount) || 0,
+                platformFundedDiscount: Number(it.promotion.platformFundedDiscount) || 0,
+              }
+            : null,
       };
     }),
     subtotal: order.subtotal || 0,
     tax: order.tax || 0,
     shipping: order.shipping || 0,
     discount: order.discount || 0,
+    promotionDiscount: (order as any).promotionDiscount || 0,
+    couponDiscount: (order as any).couponDiscount,
+    sellerFundedPromotionDiscount: (order as any).sellerFundedPromotionDiscount || 0,
+    appliedPromotions: (order as any).appliedPromotions || [],
     platformFee: (order as any).platformFee || 0,
     smallCartFee: (order as any).smallCartFee || 0,
     tipAmount: orderTipAmount,
@@ -751,6 +764,13 @@ export default function AdminOrderDetail() {
                                   </span>
                                 )}
 
+                                {(item as any).promotion && (((item as any).promotion.freeQuantity || 0) > 0 || ((item as any).promotion.promoDiscount || 0) > 0) && (
+                                  <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold border border-emerald-200">
+                                    🎁 {(item as any).promotion.freeQuantity || 0} FREE (−₹{Number((item as any).promotion.promoDiscount || 0).toFixed(2)}
+                                    {Number((item as any).promotion.sellerFundedDiscount || 0) > 0 ? ', Seller-funded' : ', Platform-funded'})
+                                  </span>
+                                )}
+
                                 {item.variation && (
                                   <span className="px-1.5 py-0.5 bg-neutral-100 text-neutral-600 rounded text-[10px]">
                                     {item.variation}
@@ -872,12 +892,37 @@ export default function AdminOrderDetail() {
                   <span className="font-semibold text-neutral-900">₹{((order as any).platformFee || 0).toFixed(2)}</span>
                 </div>
               )}
-              {order.discount > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>Discount {order.couponCode ? `(${order.couponCode})` : ''}:</span>
-                  <span className="font-semibold">-₹{order.discount.toFixed(2)}</span>
-                </div>
-              )}
+              {order.discount > 0 && (() => {
+                const totalDisc = Number(order.discount || 0);
+                const promoDisc = Math.min(totalDisc, Math.max(0, Number((order as any).promotionDiscount || 0)));
+                const sellerFundedDisc = Math.min(promoDisc, Math.max(0, Number((order as any).sellerFundedPromotionDiscount || 0)));
+                const couponDisc = (order as any).couponDiscount != null
+                  ? Math.min(totalDisc, Math.max(0, Number((order as any).couponDiscount || 0)))
+                  : Math.max(0, Math.round((totalDisc - promoDisc) * 100) / 100);
+                return (
+                  <>
+                    {promoDisc > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>
+                          Offer Discount (BOGO)
+                          {sellerFundedDisc > 0
+                            ? sellerFundedDisc >= promoDisc - 0.01
+                              ? ' (Seller-funded)'
+                              : ` (Seller ₹${sellerFundedDisc.toFixed(2)})`
+                            : ' (Platform-funded)'}:
+                        </span>
+                        <span className="font-semibold">-₹{promoDisc.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {couponDisc > 0 && (
+                      <div className="flex justify-between text-red-600">
+                        <span>Coupon Discount {order.couponCode ? `(${order.couponCode})` : ''}:</span>
+                        <span className="font-semibold">-₹{couponDisc.toFixed(2)}</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               {orderTipAmount > 0 && (
                 <div className="flex justify-between text-neutral-700">
                   <span>Delivery Partner Tip:</span>

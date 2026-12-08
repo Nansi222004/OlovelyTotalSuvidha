@@ -180,8 +180,21 @@ export default function CategoryPage() {
         params.longitude = userLocation.longitude;
       }
 
-      const response = await getProducts(params);
+      // The API pages results (default 20 per page). This page filters and sorts on the client,
+      // so load every page; otherwise categories with more than 20 products were cut off.
+      const PAGE_SIZE = 50;
+      const MAX_PAGES = 20;
+      params.limit = PAGE_SIZE;
+      let response = await getProducts({ ...params, page: 1 });
       if (response.success) {
+        let allProducts: any[] = response.data || [];
+        const totalPages = Math.min(Number(response.pagination?.pages) || 1, MAX_PAGES);
+        for (let page = 2; page <= totalPages; page++) {
+          const next = await getProducts({ ...params, page });
+          if (!next.success || !next.data?.length) break;
+          allProducts = allProducts.concat(next.data);
+        }
+        response = { ...response, data: allProducts };
         const safeProducts = (response.data || []).map((p: any) => ({
           ...p,
           tags: Array.isArray(p.tags) ? p.tags : [],

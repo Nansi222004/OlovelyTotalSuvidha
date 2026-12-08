@@ -234,6 +234,7 @@ export default function DeliveryOrderDetail() {
     const tipAmount = Number(order?.tipAmount) || 0;
     const smallCartFee = Number(order?.smallCartFee) || 0;
     const giftPackagingFee = Number(order?.giftPackagingFee) || 0;
+    const promotionDiscount = Number(order?.promotionDiscount) || 0;
     const couponDiscount = Number(order?.couponDiscount) || 0;
     const walletUsed = Number(order?.walletUsed) || 0;
     const customerTotal = Math.max(0, displayedTotal + handlingFee + smallCartFee + tipAmount + giftPackagingFee - couponDiscount);
@@ -1104,19 +1105,34 @@ export default function DeliveryOrderDetail() {
                                 const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
                                 const quantity = Number(item.quantity ?? 1);
                                 const lineTotal = typeof item.total === 'number' ? item.total : unitPrice * quantity;
+                                const freeQty = Number(item?.promotion?.freeQuantity || 0);
+                                const promoDisc = Math.max(0, Number(item?.promotion?.promoDiscount || 0));
+                                const netLineTotal = Math.max(0, lineTotal - promoDisc);
 
                                 return (
                                     <div key={idx} className="flex justify-between items-center py-2 border-b border-neutral-50 last:border-0">
                                         <div className="flex items-center gap-3">
                                             <span className="w-6 h-6 rounded bg-neutral-100 flex items-center justify-center text-xs font-bold text-neutral-600">{quantity}x</span>
                                             <div className="flex flex-col">
-                                                <span className="text-sm text-neutral-700 font-medium">{item.name}</span>
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="text-sm text-neutral-700 font-medium">{item.name}</span>
+                                                    {freeQty > 0 && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                                            🎁 {freeQty} FREE
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 {item.unitPrice && (
                                                     <span className="text-[11px] text-neutral-400">₹{unitPrice} each</span>
                                                 )}
                                             </div>
                                         </div>
-                                        <span className="text-sm font-semibold text-neutral-900">₹{lineTotal.toFixed(2)}</span>
+                                        <div className="text-right">
+                                            {promoDisc > 0 && (
+                                                <div className="text-[11px] text-neutral-400 line-through">₹{lineTotal.toFixed(2)}</div>
+                                            )}
+                                            <span className="text-sm font-semibold text-neutral-900">₹{netLineTotal.toFixed(2)}</span>
+                                        </div>
                                     </div>
                                 );
                             })}
@@ -1127,6 +1143,12 @@ export default function DeliveryOrderDetail() {
                             <span className="font-medium text-neutral-600">QC item subtotal</span>
                             <span className="font-semibold text-neutral-900">₹{displayedSubtotal.toFixed(2)}</span>
                         </div>
+                        {promotionDiscount > 0 && (
+                            <div className="flex justify-between items-center text-xs text-emerald-700">
+                                <span>Offer discount applied in subtotal</span>
+                                <span className="font-medium">−₹{promotionDiscount.toFixed(2)} (included)</span>
+                            </div>
+                        )}
                         <div className="flex justify-between items-center text-sm">
                             <span className="font-medium text-neutral-600">QC delivery / shipping</span>
                             <span className="font-semibold text-neutral-900">₹{displayedShipping.toFixed(2)}</span>

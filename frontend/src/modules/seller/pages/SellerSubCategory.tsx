@@ -1,16 +1,23 @@
 import { useState, useEffect } from 'react';
 import { getAllSubcategories, SubCategory } from '../../../services/api/categoryService';
+import { useSellerChannel } from '../../../context/SellerChannelContext';
 
 export default function SellerSubCategory() {
+    const { activeChannel } = useSellerChannel();
     const [subcategories, setSubcategories] = useState<SubCategory[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string>('');
+    const [searchTerm, setSearchTerm] = useState('');
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
     const [sortColumn, setSortColumn] = useState<string | null>(null);
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
     const [totalPages, setTotalPages] = useState(1);
     const [totalEntries, setTotalEntries] = useState(0);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm, activeChannel]);
 
     // Fetch subcategories from API
     useEffect(() => {
@@ -24,6 +31,8 @@ export default function SellerSubCategory() {
                     sortBy: sortColumn || 'subcategoryName',
                     sortOrder: sortDirection,
                 };
+                if (searchTerm.trim()) params.search = searchTerm.trim();
+                if (activeChannel) params.channel = activeChannel;
 
                 const response = await getAllSubcategories(params);
                 if (response.success && response.data) {
@@ -47,31 +56,13 @@ export default function SellerSubCategory() {
         };
 
         fetchSubcategories();
-    }, [currentPage, rowsPerPage, sortColumn, sortDirection]);
+    }, [currentPage, rowsPerPage, sortColumn, sortDirection, searchTerm, activeChannel]);
 
-    // Client-side sorting (if API doesn't handle it)
-    let sortedSubcategories = [...subcategories];
-    if (sortColumn && !sortColumn.includes('.')) {
-        sortedSubcategories.sort((a, b) => {
-            let aVal: any = a[sortColumn as keyof typeof a];
-            let bVal: any = b[sortColumn as keyof typeof b];
-            if (typeof aVal === 'string' || typeof bVal === 'string') {
-                aVal = String(aVal ?? "").toLowerCase();
-                bVal = String(bVal ?? "").toLowerCase();
-            }
-            if (sortDirection === 'asc') {
-                return aVal > bVal ? 1 : -1;
-            } else {
-                return aVal < bVal ? 1 : -1;
-            }
-        });
-    }
-
-    // Server-side pagination backed by response.pagination (no double client slicing)
+    // Server handles sorting & pagination consistently across all pages
     const displayTotalPages = totalPages;
     const startIndex = (currentPage - 1) * rowsPerPage;
-    const endIndex = startIndex + sortedSubcategories.length;
-    const displayedSubcategories = sortedSubcategories;
+    const endIndex = startIndex + subcategories.length;
+    const displayedSubcategories = subcategories;
 
     const handleSort = (column: string) => {
         if (sortColumn === column) {
@@ -80,6 +71,7 @@ export default function SellerSubCategory() {
             setSortColumn(column);
             setSortDirection('asc');
         }
+        setCurrentPage(1);
     };
 
     const SortIcon = ({ column }: { column: string }) => (
@@ -105,7 +97,7 @@ export default function SellerSubCategory() {
                 </div>
 
                 {/* Controls */}
-                <div className="p-4 flex justify-between items-center border-b border-neutral-100">
+                <div className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-neutral-100">
                     <div className="flex items-center gap-2">
                         <span className="text-sm text-neutral-600">Show</span>
                         <select
@@ -122,10 +114,110 @@ export default function SellerSubCategory() {
                             <option value={100}>100 entries</option>
                         </select>
                     </div>
+                    <div className="relative">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-neutral-400 text-xs">Search:</span>
+                        <input
+                            type="text"
+                            className="pl-14 pr-3 py-1.5 bg-neutral-100 border-none rounded text-sm focus:ring-1 focus:ring-teal-500 w-48"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder=""
+                        />
+                    </div>
                 </div>
 
+                {/* Loading and Error States */}
+                {loading && (
+                    <div className="flex items-center justify-center p-8">
+                        <div className="text-neutral-500">Loading subcategories...</div>
+                    </div>
+                )}
+                {error && !loading && (
+                    <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg m-4">
+                        {error}
+                    </div>
+                )}
+
+                {/* Table */}
+                {!loading && !error && (
+                <div className="overflow-x-auto flex-1">
+                    <table className="w-full text-left border-collapse border border-neutral-200">
+                        <thead>
+                            <tr className="bg-neutral-50 text-xs font-bold text-neutral-800">
+                                <th 
+                                    className="p-4 w-16 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
+                                    onClick={() => handleSort('id')}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        ID <SortIcon column="id" />
+                                    </div>
+                                </th>
+                                <th 
+                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
+                                    onClick={() => handleSort('categoryName')}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        Category Name <SortIcon column="categoryName" />
+                                    </div>
+                                </th>
+                                <th 
+                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
+                                    onClick={() => handleSort('subcategoryName')}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        Subcategory Name <SortIcon column="subcategoryName" />
+                                    </div>
+                                </th>
+                                <th className="p-4 border border-neutral-200">
+                                    <div className="flex items-center justify-between">
+                                        Subcategory Image
+                                    </div>
+                                </th>
+                                <th 
+                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
+                                    onClick={() => handleSort('totalProduct')}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        Total Product <SortIcon column="totalProduct" />
+                                    </div>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {displayedSubcategories.map((subcategory) => (
+                                <tr key={subcategory._id || subcategory.id} className="hover:bg-neutral-50 transition-colors text-sm text-neutral-700">
+                                    <td className="p-4 align-middle border border-neutral-200">{subcategory._id || subcategory.id}</td>
+                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.categoryName}</td>
+                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.subcategoryName}</td>
+                                    <td className="p-4 border border-neutral-200">
+                                        <div className="w-16 h-12 bg-white border border-neutral-200 rounded p-1 flex items-center justify-center mx-auto">
+                                            <img
+                                                src={subcategory.subcategoryImage || '/assets/category-placeholder.png'}
+                                                alt={subcategory.subcategoryName}
+                                                className="max-w-full max-h-full object-contain"
+                                                onError={(e) => {
+                                                    (e.target as HTMLImageElement).src = 'https://placehold.co/60x40?text=Img';
+                                                }}
+                                            />
+                                        </div>
+                                    </td>
+                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.totalProduct || 0}</td>
+                                </tr>
+                            ))}
+                            {displayedSubcategories.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="p-8 text-center text-neutral-400 border border-neutral-200">
+                                        No subcategories found.
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                )}
+
                 {/* Pagination Footer */}
-                {totalPages > 1 && (
+                {!loading && !error && totalPages > 1 && (
                     <div className="p-4 border-t border-neutral-100 flex flex-col sm:flex-row justify-between items-center gap-3">
                         <div className="text-sm text-neutral-600">
                             Showing {totalEntries === 0 ? 0 : startIndex + 1} to {Math.min(endIndex, totalEntries)} of {totalEntries} entries
@@ -172,99 +264,6 @@ export default function SellerSubCategory() {
                             </button>
                         </div>
                     </div>
-                )}
-
-                {/* Loading and Error States */}
-                {loading && (
-                    <div className="flex items-center justify-center p-8">
-                        <div className="text-neutral-500">Loading subcategories...</div>
-                    </div>
-                )}
-                {error && !loading && (
-                    <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg m-4">
-                        {error}
-                    </div>
-                )}
-
-                {/* Table */}
-                {!loading && !error && (
-                <div className="overflow-x-auto flex-1">
-                    <table className="w-full text-left border-collapse border border-neutral-200">
-                        <thead>
-                            <tr className="bg-neutral-50 text-xs font-bold text-neutral-800">
-                                <th 
-                                    className="p-4 w-16 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
-                                    onClick={() => handleSort('id')}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        ID <SortIcon column="id" />
-                                    </div>
-                                </th>
-                                <th 
-                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
-                                    onClick={() => handleSort('categoryName')}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        Category Name <SortIcon column="categoryName" />
-                                    </div>
-                                </th>
-                                <th 
-                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
-                                    onClick={() => handleSort('subcategoryName')}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        Subcategory Name <SortIcon column="subcategoryName" />
-                                    </div>
-                                </th>
-                                <th 
-                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
-                                    onClick={() => handleSort('subcategoryImage')}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        Subcategory Image <SortIcon column="subcategoryImage" />
-                                    </div>
-                                </th>
-                                <th 
-                                    className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100 transition-colors"
-                                    onClick={() => handleSort('totalProduct')}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        Total Product <SortIcon column="totalProduct" />
-                                    </div>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {displayedSubcategories.map((subcategory) => (
-                                <tr key={subcategory._id || subcategory.id} className="hover:bg-neutral-50 transition-colors text-sm text-neutral-700">
-                                    <td className="p-4 align-middle border border-neutral-200">{subcategory._id || subcategory.id}</td>
-                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.categoryName}</td>
-                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.subcategoryName}</td>
-                                    <td className="p-4 border border-neutral-200">
-                                        <div className="w-16 h-12 bg-white border border-neutral-200 rounded p-1 flex items-center justify-center mx-auto">
-                                            <img
-                                                src={subcategory.subcategoryImage || '/assets/category-placeholder.png'}
-                                                alt={subcategory.subcategoryName}
-                                                className="max-w-full max-h-full object-contain"
-                                                onError={(e) => {
-                                                    (e.target as HTMLImageElement).src = 'https://placehold.co/60x40?text=Img';
-                                                }}
-                                            />
-                                        </div>
-                                    </td>
-                                    <td className="p-4 align-middle border border-neutral-200">{subcategory.totalProduct || 0}</td>
-                                </tr>
-                            ))}
-                            {displayedSubcategories.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} className="p-8 text-center text-neutral-400 border border-neutral-200">
-                                        No subcategories found.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
                 )}
             </div>
         </div>

@@ -52,25 +52,29 @@ export const markNotificationRead = asyncHandler(async (req: Request, res: Respo
   const { id } = req.params;
   const sellerId = req.user?.userId;
 
-  const notification = await Notification.findOneAndUpdate(
-    {
-      _id: id,
-      recipientType: "Seller",
-      $or: [
-        { recipientId: sellerId },
-        { recipientId: null },
-        { recipientId: { $exists: false } },
-      ],
-    },
-    { isRead: true, readAt: new Date() },
-    { new: true }
-  );
+  const notification = await Notification.findOne({
+    _id: id,
+    recipientType: "Seller",
+    $or: [
+      { recipientId: sellerId },
+      { recipientId: null },
+      { recipientId: { $exists: false } },
+    ],
+  });
 
   if (!notification) {
     return res.status(404).json({
       success: false,
       message: "Notification not found or access denied",
     });
+  }
+
+  // Only persist global isRead when this doc belongs specifically to this seller;
+  // legacy shared broadcast docs (recipientId null) should not be marked read for all sellers.
+  if (notification.recipientId && notification.recipientId.toString() === String(sellerId)) {
+    notification.isRead = true;
+    notification.readAt = new Date();
+    await notification.save();
   }
 
   return res.status(200).json({

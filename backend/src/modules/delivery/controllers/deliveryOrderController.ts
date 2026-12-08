@@ -100,6 +100,13 @@ const mapOrderItems = (items: any[]) => {
       variation: item.variation,
       variantTitle: item.variantTitle,
       sku: item.sku,
+      promotion:
+        item?.promotion && (Number(item.promotion.freeQuantity) > 0 || Number(item.promotion.promoDiscount) > 0)
+          ? {
+            freeQuantity: Number(item.promotion.freeQuantity) || 0,
+            promoDiscount: Number(item.promotion.promoDiscount) || 0,
+          }
+          : null,
     };
   });
 };
@@ -190,7 +197,8 @@ export const getAllOrdersHistory = asyncHandler(
         items: mapOrderItems(qcCtx.assignedQcItems),
         createdAt: order.createdAt,
         estimatedDeliveryTime: order.estimatedDeliveryDate
-          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata",
+          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", {
+            timeZone: "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
           })
@@ -255,7 +263,8 @@ export const getTodayOrders = asyncHandler(
         codAmountToCollect: qcCtx.assignedQcCodAmount,
         paymentMethod: order.paymentMethod,
         estimatedDeliveryTime: order.estimatedDeliveryDate
-          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata",
+          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", {
+            timeZone: "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
           })
@@ -317,7 +326,8 @@ export const getPendingOrders = asyncHandler(
         codAmountToCollect: qcCtx.assignedQcCodAmount,
         paymentMethod: order.paymentMethod,
         estimatedDeliveryTime: order.estimatedDeliveryDate
-          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata",
+          ? new Date(order.estimatedDeliveryDate).toLocaleTimeString("en-IN", {
+            timeZone: "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
           })
@@ -412,13 +422,27 @@ export const getOrderDetails = asyncHandler(
     const coversWholeOrder =
       qcCtx.assignedQcItems.length === (Array.isArray(order.items) ? order.items.length : 0);
     const money = (v: unknown) => Math.max(0, Number(v) || 0);
+    const round2 = (v: number) => Math.round(v * 100) / 100;
+    const totalOrderDiscount = money(order.discount);
+    const qcPromoDiscount = round2(
+      qcCtx.assignedQcItems
+        .filter((item: any) => item?.status !== "Cancelled")
+        .reduce((sum: number, item: any) => sum + Math.max(0, Number(item?.promotion?.promoDiscount) || 0), 0)
+    );
+    // assignedQcSubtotal / assignedQcTotal already deduct qcPromoDiscount; only pass the non-BOGO
+    // coupon portion as couponDiscount so the delivery UI does not subtract BOGO twice.
+    const orderPromoDiscount = Math.min(totalOrderDiscount, money(orderAny.promotionDiscount));
+    const nonPromoCouponDiscount = orderAny.couponDiscount != null
+      ? Math.min(totalOrderDiscount, money(orderAny.couponDiscount))
+      : Math.max(0, round2(totalOrderDiscount - orderPromoDiscount));
     const chargeBreakdown = {
       handlingFee: coversWholeOrder ? money(order.platformFee) : 0,
       tipAmount: money(orderAny.tipAmount),
       // Quick Commerce charge: always part of what the rider collects (like the tip)
       smallCartFee: money(orderAny.smallCartFee),
       giftPackagingFee: coversWholeOrder ? money(orderAny.giftPackagingFee) : 0,
-      couponDiscount: coversWholeOrder ? money(order.discount) : 0,
+      promotionDiscount: qcPromoDiscount,
+      couponDiscount: coversWholeOrder ? nonPromoCouponDiscount : 0,
       walletUsed: coversWholeOrder ? money(orderAny.walletAmountUsed) : 0,
     };
 

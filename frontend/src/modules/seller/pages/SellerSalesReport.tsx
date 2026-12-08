@@ -62,18 +62,17 @@ export default function SellerSalesReport() {
         setCurrentPage(1);
     }, [activeChannel, fromDate, toDate, searchTerm]);
 
-    const handleSort = (column: string) => {
-        // Map frontend table column names to backend model fields if necessary
-        const columnMap: Record<string, string> = {
-            'orderId': 'orderId',
-            'orderItemId': '_id',
-            'product': 'productName',
-            'variant': 'variantTitle',
-            'total': 'total',
-            'date': 'createdAt'
-        };
+    const reportColumnMap: Record<string, string> = {
+        orderId: 'orderId',
+        orderItemId: '_id',
+        product: 'productName',
+        variant: 'variantTitle',
+        total: 'total',
+        date: 'createdAt',
+    };
 
-        const backendColumn = columnMap[column] || column;
+    const handleSort = (column: string) => {
+        const backendColumn = reportColumnMap[column] || column;
 
         if (sortColumn === backendColumn) {
             setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
@@ -85,11 +84,14 @@ export default function SellerSalesReport() {
     };
 
 
-    const SortIcon = ({ column }: { column: string }) => (
-        <span className="text-neutral-300 text-[10px]">
-            {sortColumn === column ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
-        </span>
-    );
+    const SortIcon = ({ column }: { column: string }) => {
+        const mapped = reportColumnMap[column] || column;
+        return (
+            <span className="text-neutral-300 text-[10px]">
+                {sortColumn === mapped ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+            </span>
+        );
+    };
 
     const handleClearDates = () => {
         setFromDate('');
@@ -168,28 +170,43 @@ export default function SellerSalesReport() {
 
                             {/* Export Button */}
                             <button
-                                onClick={() => {
-                                    const headers = ['Order Id', 'Order Item Id', 'Product', 'Variant', 'Total', 'Date'];
-                                    const csvContent = [
-                                        headers.join(','),
-                                        ...reports.map(report => [
-                                            report.orderId,
-                                            report.orderItemId,
-                                            `"${report.product}"`,
-                                            `"${report.variant}"`,
-                                            report.total,
-                                            report.date
-                                        ].join(','))
-                                    ].join('\n');
-                                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                                    const link = document.createElement('a');
-                                    const url = URL.createObjectURL(blob);
-                                    link.setAttribute('href', url);
-                                    link.setAttribute('download', `sales_report_${new Date().toISOString().split('T')[0]}.csv`);
-                                    link.style.visibility = 'hidden';
-                                    document.body.appendChild(link);
-                                    link.click();
-                                    document.body.removeChild(link);
+                                onClick={async () => {
+                                    try {
+                                        const res = await getSalesReport({
+                                            fromDate,
+                                            toDate,
+                                            search: searchTerm,
+                                            ...(activeChannel ? { channel: activeChannel } : {}),
+                                            page: 1,
+                                            limit: 1000,
+                                            sortBy: sortColumn,
+                                            sortOrder: sortDirection,
+                                        });
+                                        const exportRows = res.success && Array.isArray(res.data) ? res.data : reports;
+                                        const headers = ['Order Id', 'Order Item Id', 'Product', 'Variant', 'Total', 'Date'];
+                                        const csvContent = [
+                                            headers.join(','),
+                                            ...exportRows.map(report => [
+                                                report.orderId,
+                                                report.orderItemId,
+                                                `"${String(report.product || '').replace(/"/g, '""')}"`,
+                                                `"${String(report.variant || '').replace(/"/g, '""')}"`,
+                                                report.total,
+                                                report.date
+                                            ].join(','))
+                                        ].join('\n');
+                                        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                                        const link = document.createElement('a');
+                                        const url = URL.createObjectURL(blob);
+                                        link.setAttribute('href', url);
+                                        link.setAttribute('download', `sales_report_${new Date().toISOString().split('T')[0]}.csv`);
+                                        link.style.visibility = 'hidden';
+                                        document.body.appendChild(link);
+                                        link.click();
+                                        document.body.removeChild(link);
+                                    } catch {
+                                        setError('Failed to export sales report');
+                                    }
                                 }}
                                 className="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1 transition-colors"
                             >

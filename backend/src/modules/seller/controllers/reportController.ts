@@ -36,9 +36,36 @@ export const getSalesReport = asyncHandler(
         }
 
         // Build query - filter by authenticated seller; channel by the item's checkout snapshot
-        // so sales for deleted/changed products stay in the report
-        const query: any = { seller: sellerId };
-        await applySellerItemChannelFilter(query, sellerId, reportChannel);
+        // and exclude unpaid/cancelled/rejected orders and cancelled/returned items.
+        const baseSellerFilter: any = { seller: sellerId };
+        await applySellerItemChannelFilter(baseSellerFilter, sellerId, reportChannel);
+
+        const candidateOrderIds = await OrderItem.find(baseSellerFilter).distinct("order");
+        const qualifyingOrderQuery: any = {
+            _id: { $in: candidateOrderIds },
+            status: { $nin: ["Pending", "Cancelled", "Rejected"] },
+        };
+        if (search) {
+            const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const [matchingOrderIds] = await Promise.all([
+                Order.find({
+                    _id: { $in: candidateOrderIds },
+                    status: { $nin: ["Pending", "Cancelled", "Rejected"] },
+                    orderNumber: { $regex: escaped, $options: "i" },
+                }).distinct("_id"),
+            ]);
+            const validOrderIds = await Order.find(qualifyingOrderQuery).distinct("_id");
+            baseSellerFilter.order = { $in: validOrderIds };
+            baseSellerFilter.$or = [
+                { productName: { $regex: escaped, $options: "i" } },
+                { order: { $in: matchingOrderIds } },
+            ];
+        } else {
+            const validOrderIds = await Order.find(qualifyingOrderQuery).distinct("_id");
+            baseSellerFilter.order = { $in: validOrderIds };
+        }
+        baseSellerFilter.status = { $nin: ["Cancelled", "Returned"] };
+        const query: any = baseSellerFilter;
 
         // Date range filter (validate parsed dates)
         if (fromDate || toDate) {
@@ -59,18 +86,6 @@ export const getSalesReport = asyncHandler(
             if (Object.keys(createdFilter).length > 0) {
                 query.createdAt = createdFilter;
             }
-        }
-
-        // Search filter (product name or order number)
-        if (search) {
-            const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const matchingOrderIds = await Order.find({
-                orderNumber: { $regex: escaped, $options: "i" },
-            }).distinct("_id");
-            query.$or = [
-                { productName: { $regex: escaped, $options: "i" } },
-                { order: { $in: matchingOrderIds } },
-            ];
         }
 
         // Pagination (clamped safely against NaN or non-positive values)
@@ -106,19 +121,22 @@ export const getSalesReport = asyncHandler(
         // Get total count for pagination
         const total = await OrderItem.countDocuments(query);
 
-        // Format response for frontend
-        const reports = orderItems.map(item => ({
-            orderId: (item.order as any)?.orderNumber || '',
-            orderItemId: item._id.toString().slice(-4), // SR No / Item ID shortcut
-            product: item.productName,
-            variant: item.variantTitle,
-            // `subtotal` is never populated at checkout (always 0); `total` is unitPrice × qty.
-            total: item.total ?? item.subtotal ?? 0,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            status: item.status,
-            date: item.createdAt.toISOString().replace('T', ' ').split('.')[0], // YYYY-MM-DD HH:mm:ss
-        }));
+        // Format response for frontend (deduct seller-funded promo discount so revenue is accurate)
+        const reports = orderItems.map(item => {
+            const gross = Number(item.total ?? item.subtotal ?? 0);
+            const sellerPromo = Math.max(0, Number((item as any)?.promotion?.sellerFundedDiscount) || 0);
+            return {
+                orderId: (item.order as any)?.orderNumber || '',
+                orderItemId: item._id.toString().slice(-4), // SR No / Item ID shortcut
+                product: item.productName,
+                variant: item.variantTitle,
+                total: Math.max(0, Math.round((gross - sellerPromo) * 100) / 100),
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                status: item.status,
+                date: item.createdAt.toISOString().replace('T', ' ').split('.')[0], // YYYY-MM-DD HH:mm:ss
+            };
+        });
 
         return res.status(200).json({
             success: true,

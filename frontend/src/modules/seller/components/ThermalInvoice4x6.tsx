@@ -85,14 +85,21 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       ? sellerGroupShipping
       : (orderDetail.shipping !== undefined ? orderDetail.shipping : 0);
 
+    const scopedPromoDiscount = Number(
+      items.reduce((sum, it) => sum + Math.max(0, Number(it.promotion?.promoDiscount) || 0), 0).toFixed(2)
+    );
     const platformFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.platformFee || 0);
     const smallCartFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.smallCartFee) || 0);
     const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
     const giftPackagingFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
-    const discount = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.discount || 0);
+    const discount = orderDetail.invoiceChannel || isMultiSeller ? scopedPromoDiscount : (orderDetail.discount || 0);
+    const offerDiscount = orderDetail.invoiceChannel || isMultiSeller
+      ? scopedPromoDiscount
+      : Math.min(discount, Math.max(0, Number(orderDetail.promotionDiscount) || 0));
+    const couponOnlyDiscount = Math.max(0, Number((discount - offerDiscount).toFixed(2)));
 
     const grandTotal = orderDetail.invoiceChannel || isMultiSeller
-      ? itemsSubtotal + shippingCharge
+      ? Math.max(0, itemsSubtotal + shippingCharge - discount)
       : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
           itemsSubtotal + shippingCharge + platformFee + smallCartFee + tipAmount + giftPackagingFee - discount
         ));
@@ -293,6 +300,9 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
                         {isWholesale && (
                           <span className="font-bold uppercase">[Wholesale]</span>
                         )}
+                        {(item.promotion?.freeQuantity || 0) > 0 && (
+                          <span className="font-bold">[{item.promotion?.freeQuantity} FREE -₹{(item.promotion?.promoDiscount || 0).toFixed(2)}]</span>
+                        )}
                       </div>
                     </td>
                     <td className="py-0.5 px-0.5 text-center font-bold align-top">
@@ -347,10 +357,16 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               <span className="font-mono">{formatCurrency(tipAmount)}</span>
             </div>
           )}
-          {discount > 0 && (
+          {offerDiscount > 0 && (
             <div className="flex justify-between py-0.5">
-              <span>Discount{orderDetail.couponCode ? ` (${orderDetail.couponCode})` : ''}:</span>
-              <span className="font-mono">-{formatCurrency(discount)}</span>
+              <span>Offer Discount (BOGO):</span>
+              <span className="font-mono">-{formatCurrency(offerDiscount)}</span>
+            </div>
+          )}
+          {couponOnlyDiscount > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>Coupon{orderDetail.couponCode ? ` (${orderDetail.couponCode})` : ''}:</span>
+              <span className="font-mono">-{formatCurrency(couponOnlyDiscount)}</span>
             </div>
           )}
           <div className="flex justify-between py-0.5 border-t border-black mt-0.5 font-bold text-[10pt]">

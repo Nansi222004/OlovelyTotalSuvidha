@@ -95,9 +95,20 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
       ? shippingCharge
       : (orderDetail.normalShippingAmount || shippingCharge);
     
-    // In multi-seller orders, platform fee and global coupons are platform-level and not allocated to sellers
+    const scopedPromoDiscount = Number(
+      (orderDetail.items || [])
+        .reduce((sum, it) => sum + Math.max(0, Number(it.promotion?.promoDiscount) || 0), 0)
+        .toFixed(2)
+    );
+
+    // In multi-seller orders, platform fee and global coupons are platform-level and not allocated to sellers,
+    // while item-level Buy X Get Y offer discounts apply to the items on this bill.
     const platformFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.platformFee || 0);
-    const discount = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.discount || 0);
+    const discount = orderDetail.invoiceChannel || isMultiSeller ? scopedPromoDiscount : (orderDetail.discount || 0);
+    const offerDiscount = orderDetail.invoiceChannel || isMultiSeller
+      ? scopedPromoDiscount
+      : Math.min(discount, Math.max(0, Number(orderDetail.promotionDiscount) || 0));
+    const couponOnlyDiscount = Math.max(0, Number((discount - offerDiscount).toFixed(2)));
     const taxAmount = orderDetail.taxIncluded ?? (isMultiSeller ? 0 : (orderDetail.tax || 0));
     // Tip and gift packaging are part of order.total (order-level, not seller-scoped)
     const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
@@ -106,10 +117,8 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
 
     // Authoritative grand total: strictly seller-scoped for multi-seller, order-snapshot for single-seller.
     // GST is inclusive in item prices, so it is never added.
-    const computedGrandTotal = orderDetail.invoiceChannel
-      ? itemsSubtotal + shippingCharge
-      : isMultiSeller
-      ? itemsSubtotal + shippingCharge
+    const computedGrandTotal = orderDetail.invoiceChannel || isMultiSeller
+      ? Math.max(0, itemsSubtotal + shippingCharge - discount)
       : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
           itemsSubtotal + shippingCharge + platformFee + smallCartFee + tipAmount + giftPackagingFee - discount
         ));
@@ -134,6 +143,11 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
                 {item.isWholesale && (
                   <span className="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded font-semibold text-[10px]">
                     Wholesale {item.wholesaleMinimumQuantity ? `(MOQ: ${item.wholesaleMinimumQuantity})` : ''}
+                  </span>
+                )}
+                {(item.promotion?.freeQuantity || 0) > 0 && (
+                  <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold text-[10px]">
+                    🎁 {item.promotion?.freeQuantity} FREE (−{formatCurrency(item.promotion?.promoDiscount || 0)})
                   </span>
                 )}
               </div>
@@ -435,13 +449,19 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
               </div>
             )}
 
-            {/* Coupon / Discount if applicable */}
-            {discount > 0 && (
+            {/* Offer & Coupon Discounts if applicable */}
+            {offerDiscount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-medium">
+                <span>Offer Discount (BOGO):</span>
+                <span>-{formatCurrency(offerDiscount)}</span>
+              </div>
+            )}
+            {couponOnlyDiscount > 0 && (
               <div className="flex justify-between text-emerald-700 font-medium">
                 <span>
-                  Discount {orderDetail.couponCode ? `(${orderDetail.couponCode})` : ''}:
+                  Coupon Discount {orderDetail.couponCode ? `(${orderDetail.couponCode})` : ''}:
                 </span>
-                <span>-{formatCurrency(discount)}</span>
+                <span>-{formatCurrency(couponOnlyDiscount)}</span>
               </div>
             )}
 

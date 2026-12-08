@@ -55,6 +55,7 @@ export interface GetCategoriesParams {
 
 export interface GetSubcategoriesParams {
   search?: string;
+  channel?: "QUICK_COMMERCE" | "ECOMMERCE";
   page?: number;
   limit?: number;
   sortBy?: string;

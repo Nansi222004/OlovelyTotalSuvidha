@@ -46,6 +46,10 @@ export interface DeliveryOrderItem {
   fulfillmentType?: string;
   selectedColor?: string;
   selectedSize?: string;
+  promotion?: {
+    freeQuantity?: number;
+    promoDiscount?: number;
+  } | null;
 }
 
 export interface DeliverySellerPickup {
@@ -81,6 +85,7 @@ export interface DeliveryOrderDetails {
   tipAmount?: number;
   smallCartFee?: number;
   giftPackagingFee?: number;
+  promotionDiscount?: number;
   couponDiscount?: number;
   walletUsed?: number;
   customerName?: string;

@@ -167,6 +167,8 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
     orderDate: "orderDate",
     status: "status",
     amount: "total",
+    customerName: "customerName",
+    deliveryBoyName: "deliveryBoy",
   };
   const resolvedSortField = sortFieldMap[String(sortBy || "orderDate")] || String(sortBy || "orderDate");
   const sort: any = {
@@ -248,7 +250,12 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
       ecomStatus: ecomGroup?.status,
     };
 
-    const sellerTotal = sellerItemsForOrder.reduce((sum: number, it: any) => sum + (it.total || 0), 0);
+    const sellerGrossTotal = sellerItemsForOrder.reduce((sum: number, it: any) => sum + (it.total || 0), 0);
+    const sellerFundedPromo = sellerItemsForOrder.reduce(
+      (sum: number, it: any) => sum + Math.max(0, Number(it?.promotion?.sellerFundedDiscount) || 0),
+      0
+    );
+    const sellerTotal = Math.max(0, Math.round((sellerGrossTotal - sellerFundedPromo) * 100) / 100);
 
     return {
       id: order._id,
@@ -320,11 +327,20 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
       { $unwind: "$ord" },
       {
         $match: {
-          "ord.status": { $nin: ["Pending", "Cancelled", "Rejected", "Returned"] },
+          "ord.status": "Delivered",
           ...(query.orderDate ? { "ord.orderDate": query.orderDate } : {}),
         },
       },
-      { $group: { _id: null, totalRevenue: { $sum: "$total" } } },
+      {
+        $group: {
+          _id: null,
+          totalRevenue: {
+            $sum: {
+              $max: [0, { $subtract: ["$total", { $ifNull: ["$promotion.sellerFundedDiscount", 0] }] }],
+            },
+          },
+        },
+      },
     ]),
   ]);
 
@@ -669,6 +685,18 @@ export const getOrderById = asyncHandler(
     const itemsSubtotalSum = formattedItems.reduce((sum, it) => sum + it.subtotal, 0);
     const itemsTaxSum = formattedItems.reduce((sum, it) => sum + (it.tax || 0), 0);
     const scopedShippingSum = sellerScopedGroups.reduce((sum: number, g: any) => sum + Number(g.shippingFee || 0), 0);
+    const scopedPromoDiscount = Math.round(
+      formattedItems.reduce((sum, it) => sum + Math.max(0, Number(it.promotion?.promoDiscount) || 0), 0) * 100
+    ) / 100;
+    const scopedSellerFundedPromo = Math.round(
+      formattedItems.reduce((sum, it) => sum + Math.max(0, Number(it.promotion?.sellerFundedDiscount) || 0), 0) * 100
+    ) / 100;
+    const orderTotalDiscount = Math.max(0, Number(order.discount) || 0);
+    const orderPromoDiscount = Math.min(orderTotalDiscount, Math.max(0, Number((order as any).promotionDiscount) || 0));
+    const orderCouponDiscount = (order as any).couponDiscount != null
+      ? Math.min(orderTotalDiscount, Math.max(0, Number((order as any).couponDiscount) || 0))
+      : Math.max(0, Math.round((orderTotalDiscount - orderPromoDiscount) * 100) / 100);
+    const scopedGrandTotal = Math.max(0, Math.round((itemsSubtotalSum + scopedShippingSum - scopedPromoDiscount) * 100) / 100);
 
     // Format order data for frontend - strictly scoped to this seller
     const scopedFulfillmentStatus = requestedChannel
@@ -722,7 +750,13 @@ export const getOrderById = asyncHandler(
       normalShippingAmount: order.normalShippingAmount || 0,
       shippingDiscount: order.shippingDiscount || 0,
       platformFee: requestedChannel || isMultiSellerOrder ? 0 : (order.platformFee || 0),
-      discount: requestedChannel || isMultiSellerOrder ? 0 : (order.discount || 0),
+      discount: requestedChannel || isMultiSellerOrder ? scopedPromoDiscount : orderTotalDiscount,
+      promotionDiscount: requestedChannel || isMultiSellerOrder ? scopedPromoDiscount : orderPromoDiscount,
+      couponDiscount: requestedChannel || isMultiSellerOrder ? 0 : orderCouponDiscount,
+      sellerFundedPromotionDiscount: requestedChannel || isMultiSellerOrder
+        ? scopedSellerFundedPromo
+        : Math.max(0, Number((order as any).sellerFundedPromotionDiscount) || scopedSellerFundedPromo),
+      appliedPromotions: requestedChannel || isMultiSellerOrder ? [] : ((order as any).appliedPromotions || []),
       // Order-level components of order.total, shown so the invoice adds up
       tipAmount: requestedChannel || isMultiSellerOrder ? 0 : Math.max(0, Number((order as any).tipAmount) || 0),
       smallCartFee: requestedChannel || isMultiSellerOrder ? 0 : Math.max(0, Number((order as any).smallCartFee) || 0),
@@ -734,7 +768,7 @@ export const getOrderById = asyncHandler(
             : 0
       ),
       couponCode: requestedChannel || isMultiSellerOrder ? "" : (order.couponCode || ""),
-      grandTotal: invoiceScope?.total ?? (isMultiSellerOrder ? Math.round((itemsSubtotalSum + scopedShippingSum) * 100) / 100 : itemsSubtotalSum),
+      grandTotal: invoiceScope?.total ?? (isMultiSellerOrder ? scopedGrandTotal : itemsSubtotalSum),
       orderGrandTotal: order.total || 0,
       orderTotal: order.total || 0,
       paymentMethod: order.paymentMethod || "N/A",

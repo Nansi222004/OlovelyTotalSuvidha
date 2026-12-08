@@ -26,6 +26,8 @@ export default function SellerDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortField, setSortField] = useState<'orderDate' | 'status' | 'amount' | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isShopOpen, setIsShopOpen] = useState(true);
   const [statusLoading, setStatusLoading] = useState(false);
 
@@ -94,10 +96,29 @@ export default function SellerDashboard() {
     }
   };
 
-  const totalPages = Math.ceil(newOrders.length / entriesPerPage);
+  const handleDashboardSort = (field: 'orderDate' | 'status' | 'amount') => {
+    if (sortField === field) {
+      setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const sortedNewOrders = [...newOrders].sort((a, b) => {
+    if (!sortField) return 0;
+    const dir = sortDirection === 'asc' ? 1 : -1;
+    if (sortField === 'amount') {
+      return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * dir;
+    }
+    return String(a[sortField] || '').localeCompare(String(b[sortField] || '')) * dir;
+  });
+
+  const totalPages = Math.ceil(sortedNewOrders.length / entriesPerPage);
   const startIndex = (currentPage - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
-  const displayedOrders = newOrders.slice(startIndex, endIndex);
+  const displayedOrders = sortedNewOrders.slice(startIndex, endIndex);
 
   // Icons for KPI cards
   const userIcon = (
@@ -443,88 +464,43 @@ export default function SellerDashboard() {
                   ID
                 </th>
                 <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-neutral-700 uppercase tracking-wider">
-                  <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDashboardSort('orderDate')}
+                    className="flex items-center gap-2 hover:text-neutral-900 cursor-pointer"
+                  >
                     O. Date
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="text-neutral-400 cursor-pointer"
-                    >
-                      <path
-                        d="M7 10L12 5L17 10M7 14L12 19L17 14"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
+                    <span className={`text-[10px] ${sortField === 'orderDate' ? 'text-teal-600' : 'text-neutral-400'}`}>
+                      {sortField === 'orderDate' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+                    </span>
+                  </button>
                 </th>
                 <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-neutral-700 uppercase tracking-wider">
-                  <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDashboardSort('status')}
+                    className="flex items-center gap-2 hover:text-neutral-900 cursor-pointer"
+                  >
                     Status
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="text-neutral-400 cursor-pointer"
-                    >
-                      <path
-                        d="M7 10L12 5L17 10M7 14L12 19L17 14"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
+                    <span className={`text-[10px] ${sortField === 'status' ? 'text-teal-600' : 'text-neutral-400'}`}>
+                      {sortField === 'status' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+                    </span>
+                  </button>
                 </th>
                 <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-neutral-700 uppercase tracking-wider">
-                  <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDashboardSort('amount')}
+                    className="flex items-center gap-2 hover:text-neutral-900 cursor-pointer"
+                  >
                     Amount
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="text-neutral-400 cursor-pointer"
-                    >
-                      <path
-                        d="M7 10L12 5L17 10M7 14L12 19L17 14"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
+                    <span className={`text-[10px] ${sortField === 'amount' ? 'text-teal-600' : 'text-neutral-400'}`}>
+                      {sortField === 'amount' ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+                    </span>
+                  </button>
                 </th>
                 <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-neutral-700 uppercase tracking-wider">
-                  <div className="flex items-center gap-2">
-                    Action
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="text-neutral-400 cursor-pointer"
-                    >
-                      <path
-                        d="M7 10L12 5L17 10M7 14L12 19L17 14"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
+                  Action
                 </th>
               </tr>
             </thead>

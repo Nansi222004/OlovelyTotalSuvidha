@@ -151,6 +151,7 @@ export default function SellerReturnRequest() {
       setSortColumn(column);
       setSortDirection('asc');
     }
+    setCurrentPage(1);
   };
 
   const SortIcon = ({ column }: { column: string }) => (
@@ -414,32 +415,50 @@ export default function SellerReturnRequest() {
               </div>
 
               <button
-                onClick={() => {
-                  const headers = ['Order Item Id', 'Type', 'Product', 'Variant', 'Price', 'Disc Price', 'Quantity', 'Total', 'Status', 'Date'];
-                  const csvContent = [
-                    headers.join(','),
-                    ...returnRequests.map((reqItem) => [
-                      reqItem.orderItemId,
-                      reqItem.requestType || 'RETURN',
-                      `"${reqItem.product}"`,
-                      `"${reqItem.variant}"`,
-                      reqItem.price,
-                      reqItem.discPrice,
-                      reqItem.quantity,
-                      reqItem.total,
-                      `"${reqItem.status}"`,
-                      reqItem.date,
-                    ].join(',')),
-                  ].join('\n');
-                  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                  const link = document.createElement('a');
-                  const url = URL.createObjectURL(blob);
-                  link.setAttribute('href', url);
-                  link.setAttribute('download', `return_requests_${new Date().toISOString().split('T')[0]}.csv`);
-                  link.style.visibility = 'hidden';
-                  document.body.appendChild(link);
-                  link.click();
-                  document.body.removeChild(link);
+                onClick={async () => {
+                  try {
+                    const params: GetReturnRequestsParams = {
+                      page: 1,
+                      limit: 1000,
+                      sortBy: sortColumn || 'returnDate',
+                      sortOrder: sortDirection,
+                      ...(activeChannel ? { channel: activeChannel } : {}),
+                    } as GetReturnRequestsParams;
+                    if (fromDate) params.dateFrom = fromDate;
+                    if (toDate) params.dateTo = toDate;
+                    if (statusFilter !== 'All Status') params.status = statusFilter;
+                    if (typeFilter !== 'All Types') params.requestType = typeFilter as any;
+                    if (searchTerm) params.search = searchTerm;
+                    const res = await getReturnRequests(params);
+                    const exportRows = res.success && Array.isArray(res.data) ? res.data : returnRequests;
+                    const headers = ['Order Item Id', 'Type', 'Product', 'Variant', 'Price', 'Disc Price', 'Quantity', 'Total', 'Status', 'Date'];
+                    const csvContent = [
+                      headers.join(','),
+                      ...exportRows.map((reqItem) => [
+                        reqItem.orderItemId,
+                        reqItem.requestType || 'RETURN',
+                        `"${String(reqItem.product || '').replace(/"/g, '""')}"`,
+                        `"${String(reqItem.variant || '').replace(/"/g, '""')}"`,
+                        reqItem.price,
+                        reqItem.discPrice,
+                        reqItem.quantity,
+                        reqItem.total,
+                        `"${String(reqItem.status || '').replace(/"/g, '""')}"`,
+                        reqItem.date,
+                      ].join(',')),
+                    ].join('\n');
+                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                    const link = document.createElement('a');
+                    const url = URL.createObjectURL(blob);
+                    link.setAttribute('href', url);
+                    link.setAttribute('download', `return_requests_${new Date().toISOString().split('T')[0]}.csv`);
+                    link.style.visibility = 'hidden';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                  } catch {
+                    showToast('Failed to export return requests', 'error');
+                  }
                 }}
                 className="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1 transition-colors"
               >

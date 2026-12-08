@@ -173,15 +173,45 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
         },
         itemTotal: { $ifNull: ["$it.total", 0] },
         itemTax: { $ifNull: ["$it.taxAmount", 0] },
+        orderDiscount: { $ifNull: ["$o.discount", 0] },
+        orderSellerFunded: { $ifNull: ["$o.sellerFundedPromotionDiscount", 0] },
+      },
+    },
+    {
+      $group: {
+        _id: "$order",
+        count: { $sum: 1 },
+        refund: { $sum: "$refund" },
+        value: { $sum: { $multiply: ["$itemTotal", "$frac"] } },
+        tax: { $sum: { $multiply: ["$itemTax", "$frac"] } },
+        orderDiscount: { $first: "$orderDiscount" },
+        orderSellerFunded: { $first: "$orderSellerFunded" },
+      },
+    },
+    {
+      $project: {
+        count: 1,
+        refund: 1,
+        value: 1,
+        tax: 1,
+        // Cap per-order coupon clawback to the platform-funded discount on that order so
+        // seller-funded BOGO returns (which sellers absorb) never double-reduce couponCostNet.
+        returnedPlatformShare: {
+          $min: [
+            { $max: [0, { $subtract: ["$orderDiscount", "$orderSellerFunded"] }] },
+            { $max: [0, { $subtract: ["$value", "$refund"] }] },
+          ],
+        },
       },
     },
     {
       $group: {
         _id: null,
-        count: { $sum: 1 },
+        count: { $sum: "$count" },
         refund: { $sum: "$refund" },
-        value: { $sum: { $multiply: ["$itemTotal", "$frac"] } },
-        tax: { $sum: { $multiply: ["$itemTax", "$frac"] } },
+        value: { $sum: "$value" },
+        tax: { $sum: "$tax" },
+        returnedCouponShare: { $sum: "$returnedPlatformShare" },
       },
     },
   ]);
@@ -253,7 +283,7 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
   const couponDiscount = round2(orderAgg?.discount || 0);
   const returnProductRefunds = round2(retAgg?.refund || 0);
   const returnedMerchandise = round2(retAgg?.value || 0);
-  const returnedCouponShare = round2(Math.max(0, returnedMerchandise - returnProductRefunds));
+  const returnedCouponShare = round2(retAgg?.returnedCouponShare || 0);
   const netSales = round2(gmv - couponDiscount - returnProductRefunds);
   const netSalesExGst = round2(netSales - (gst - (retAgg?.tax || 0)));
 

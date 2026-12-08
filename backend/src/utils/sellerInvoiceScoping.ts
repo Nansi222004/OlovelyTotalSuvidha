@@ -71,6 +71,7 @@ export function buildSellerInvoiceScope(
     return sum + scopedFee;
   }, 0).toFixed(2));
   const taxIncluded = Number(items.reduce((sum, item) => sum + Number(item.taxAmount || 0), 0).toFixed(2));
+  const discount = Number(items.reduce((sum, item) => sum + Math.max(0, Number(item?.promotion?.promoDiscount) || 0), 0).toFixed(2));
 
   return {
     channel,
@@ -78,7 +79,8 @@ export function buildSellerInvoiceScope(
     groups,
     subtotal,
     shipping,
+    discount,
     taxIncluded,
-    total: Number((subtotal + shipping).toFixed(2)),
+    total: Number(Math.max(0, subtotal + shipping - discount).toFixed(2)),
   };
 }

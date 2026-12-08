@@ -456,11 +456,14 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 
   // Search filter
   if (search) {
-    query.$or = [
-      { productName: { $regex: search, $options: "i" } },
-      { smallDescription: { $regex: search, $options: "i" } },
-      { tags: { $in: [new RegExp(search as string, "i")] } },
-    ];
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { productName: { $regex: search, $options: "i" } },
+        { smallDescription: { $regex: search, $options: "i" } },
+        { tags: { $in: [new RegExp(search as string, "i")] } },
+      ],
+    });
   }
 
   // Category filter
@@ -483,21 +486,46 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 
   // Stock filter
   if (stock === "inStock") {
-    query.stock = { $gt: 0 };
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [{ stock: { $gt: 0 } }, { "variations.unlimitedStock": true }],
+    });
   } else if (stock === "outOfStock") {
-    // Check for products where total stock is 0
-    // This implies all variations are out of stock
     query.stock = 0;
+    query["variations.unlimitedStock"] = { $ne: true };
+  } else if (stock === "lowStock") {
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { variations: { $elemMatch: { stock: { $gt: 0, $lt: 10 }, unlimitedStock: { $ne: true } } } },
+        { variations: { $size: 0 }, stock: { $gt: 0, $lt: 10 } },
+      ],
+    });
+  } else if (stock === "unlimited") {
+    query["variations.unlimitedStock"] = true;
   }
 
-  // Pagination
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  // Pagination (clamp safely)
+  const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+  const limitNum = Math.min(10000, Math.max(1, parseInt(limit as string, 10) || 10));
   const skip = (pageNum - 1) * limitNum;
 
-  // Sort
-  const sort: any = {};
-  sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
+  // Sort (map UI keys to indexed/valid Product schema fields)
+  const sortFieldMap: Record<string, string> = {
+    productId: "_id",
+    productName: "productName",
+    name: "productName",
+    price: "price",
+    discPrice: "discPrice",
+    stock: "stock",
+    status: "publish",
+    publish: "publish",
+    createdAt: "createdAt",
+  };
+  const resolvedSortField = sortFieldMap[String(sortBy || "createdAt")] || "createdAt";
+  const sort: any = {
+    [resolvedSortField]: sortOrder === "asc" ? 1 : -1,
+  };
 
   const products = await Product.find(query)
     .populate("category", "name")

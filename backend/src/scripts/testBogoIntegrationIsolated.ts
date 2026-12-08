@@ -44,6 +44,12 @@ import {
 import { settleCancelledOrderItems } from "../services/orderPartCancellationService";
 import { ensureSellerCommissions } from "../services/sellerSettlementService";
 import { createOrder } from "../modules/customer/controllers/customerOrderController";
+import Delivery from "../models/Delivery";
+import Return from "../models/Return";
+import { getOrderDetails as getDeliveryOrderDetails } from "../modules/delivery/controllers/deliveryOrderController";
+import { getOrders as getSellerOrders } from "../modules/seller/controllers/orderController";
+import { buildSellerInvoiceScope } from "../utils/sellerInvoiceScoping";
+import { getFinanceKpis } from "../services/financeKpiService";
 
 type Result = { name: string; pass: boolean; detail: string };
 const results: Result[] = [];
@@ -58,6 +64,15 @@ async function check(name: string, fn: () => Promise<string | void>) {
 const expectEq = (label: string, actual: any, expected: number) => {
   if (!near(actual, expected)) throw new Error(`${label}: expected ${expected}, got ${actual}`);
 };
+const invokeHandler = (handler: any, req: any) =>
+  new Promise<{ statusCode: number; body: any }>((resolve, reject) => {
+    const res: any = {
+      statusCode: 200,
+      status(c: number) { this.statusCode = c; return this; },
+      json(body: any) { resolve({ statusCode: this.statusCode, body }); return this; },
+    };
+    Promise.resolve(handler(req, res, (err: any) => { if (err) reject(err); })).catch(reject);
+  });
 const expectTrue = (label: string, v: any) => {
   if (!v) throw new Error(label);
 };
@@ -410,6 +425,211 @@ async function main() {
       const again = await reconcileSellerFundedCommissions({ order, items: await OrderItem.find({ order: order._id }), goneBefore, leaving, eventKey: "T1" });
       expectEq("second run delta", again.netDelta, 0);
       expectEq("seller on hold after rerun", ((await Seller.findById(seller._id).lean()) as any).onHoldBalance, 134.1);
+    });
+
+    await check("Delivery order detail does not double-subtract BOGO and matches codAmountToCollect", async () => {
+      const seller = await mkSeller();
+      const cust = await mkCustomer();
+      const prod = await mkProduct(seller, 100, { productType: "QUICK_COMMERCE" });
+      const rider: any = await Delivery.create({
+        name: "Rider BOGO",
+        mobile: `98${String(uniq()).slice(-8)}`,
+        email: `rider${uniq()}@t.test`,
+        password: "hashedpassword",
+        city: "Indore",
+        status: "Active",
+        isOnline: true,
+      });
+      const promoId = new mongoose.Types.ObjectId();
+      const order: any = await Order.create({
+        orderNumber: `ORD${uniq()}`,
+        customer: cust._id,
+        customerName: "Cust",
+        customerEmail: "c@t.test",
+        customerPhone: "9999999999",
+        deliveryAddress: { address: "a", city: "Indore", pincode: "452001" },
+        subtotal: 200,
+        tax: 0,
+        shipping: 20,
+        platformFee: 0,
+        smallCartFee: 0,
+        tipAmount: 0,
+        discount: 110,
+        couponDiscount: 10,
+        promotionDiscount: 100,
+        sellerFundedPromotionDiscount: 0,
+        total: 110,
+        codAmountPending: 110,
+        paymentMethod: "COD",
+        paymentStatus: "Pending",
+        status: "Received",
+        orderType: "QUICK_COMMERCE",
+        deliveryBoy: rider._id,
+      });
+      const item: any = await OrderItem.create({
+        order: order._id,
+        product: prod._id,
+        seller: seller._id,
+        productName: prod.productName,
+        unitPrice: 100,
+        quantity: 2,
+        total: 200,
+        commissionRate: 10,
+        taxRate: 0,
+        taxAmount: 0,
+        status: "Pending",
+        productType: "QUICK_COMMERCE",
+        fulfillmentType: "LOCAL_DELIVERY",
+        promotion: {
+          promotionIds: [String(promoId)],
+          freeQuantity: 1,
+          promoDiscount: 100,
+          platformFundedDiscount: 100,
+          sellerFundedDiscount: 0,
+        },
+      });
+      order.items = [item._id];
+      order.fulfillmentGroups = [{
+        groupId: "qc-1",
+        fulfillmentType: "LOCAL_DELIVERY",
+        seller: seller._id,
+        deliveryBoy: rider._id,
+        items: [item._id],
+        subtotal: 200,
+        shippingFee: 20,
+        status: "Pending",
+      }];
+      await order.save();
+
+      const { statusCode, body: payload } = await invokeHandler(getDeliveryOrderDetails, {
+        params: { id: String(order._id) },
+        user: { userId: String(rider._id) },
+      });
+      expectEq("HTTP 200", statusCode, 200);
+      expectEq("assignedSubtotal (post-BOGO)", payload.data.assignedSubtotal, 100);
+      expectEq("assignedTotal", payload.data.assignedTotal, 120);
+      expectEq("promotionDiscount", payload.data.promotionDiscount, 100);
+      expectEq("couponDiscount (non-BOGO only)", payload.data.couponDiscount, 10);
+      expectEq("net collectible", payload.data.assignedTotal - payload.data.couponDiscount, payload.data.codAmountToCollect);
+      expectEq("item promotion discount forwarded", payload.data.items[0].promotion.promoDiscount, 100);
+    });
+
+    await check("Seller invoice scoping and order list respect BOGO discounts", async () => {
+      const seller = await mkSeller();
+      const cust = await mkCustomer();
+      const prod = await mkProduct(seller, 100, { productType: "QUICK_COMMERCE" });
+      const promoId = new mongoose.Types.ObjectId();
+      const order: any = await Order.create({
+        orderNumber: `ORD${uniq()}`,
+        customer: cust._id,
+        customerName: "Cust",
+        customerEmail: "c@t.test",
+        customerPhone: "9999999999",
+        deliveryAddress: { address: "a", city: "Indore", pincode: "452001" },
+        subtotal: 200,
+        tax: 0,
+        shipping: 20,
+        platformFee: 0,
+        discount: 100,
+        couponDiscount: 0,
+        promotionDiscount: 100,
+        sellerFundedPromotionDiscount: 100,
+        total: 120,
+        paymentMethod: "COD",
+        paymentStatus: "Pending",
+        status: "Received",
+        orderType: "QUICK_COMMERCE",
+        orderDate: new Date(),
+        estimatedDeliveryDate: new Date(),
+      });
+      const item: any = await OrderItem.create({
+        order: order._id,
+        product: prod._id,
+        seller: seller._id,
+        productName: prod.productName,
+        unitPrice: 100,
+        quantity: 2,
+        total: 200,
+        commissionRate: 10,
+        taxRate: 0,
+        taxAmount: 0,
+        status: "Pending",
+        productType: "QUICK_COMMERCE",
+        fulfillmentType: "LOCAL_DELIVERY",
+        promotion: {
+          promotionIds: [String(promoId)],
+          freeQuantity: 1,
+          promoDiscount: 100,
+          platformFundedDiscount: 0,
+          sellerFundedDiscount: 100,
+        },
+      });
+      order.items = [item._id];
+      const groups = [{
+        groupId: "qc-1",
+        fulfillmentType: "LOCAL_DELIVERY",
+        seller: seller._id,
+        items: [item._id],
+        subtotal: 200,
+        shippingFee: 20,
+      }];
+      order.fulfillmentGroups = groups;
+      await order.save();
+
+      const scope = buildSellerInvoiceScope([item], groups, "QUICK_COMMERCE");
+      expectEq("scoped subtotal", scope.subtotal, 200);
+      expectEq("scoped BOGO discount", scope.discount, 100);
+      expectEq("scoped total net of BOGO", scope.total, 120);
+
+      const { body: listPayload } = await invokeHandler(getSellerOrders, {
+        query: { page: "1", limit: "10" },
+        user: { userId: String(seller._id) },
+      });
+      const found = (listPayload.data || []).find((o: any) => String(o.id) === String(order._id));
+      expectEq("seller order list net amount (seller-funded deducted)", found.amount, 100);
+    });
+
+    await check("Finance KPI does not double-subtract returned seller-funded BOGO from couponCostNet", async () => {
+      const seller = await mkSeller();
+      const cust = await mkCustomer();
+      const prod = await mkProduct(seller, 100);
+      const futureRangeStart = new Date("2099-01-01T00:00:00.000Z");
+      const futureRangeEnd = new Date("2099-01-02T00:00:00.000Z");
+      const orderDate = new Date("2099-01-01T12:00:00.000Z");
+
+      // Order 1: Seller-funded B1G1 ₹100 x 2, customer paid ₹100, returned 1 free unit for ₹0 refund
+      const o1: any = await Order.create({
+        orderNumber: `ORD${uniq()}`, customer: cust._id, customerName: "c1", customerEmail: "c1@t.test", customerPhone: "9",
+        deliveryAddress: { address: "a", city: "c", pincode: "452001" }, subtotal: 200, tax: 0, shipping: 0, platformFee: 0,
+        discount: 100, couponDiscount: 0, promotionDiscount: 100, sellerFundedPromotionDiscount: 100, total: 100,
+        paymentMethod: "Online", paymentStatus: "Paid", status: "Delivered", orderDate,
+      });
+      const it1: any = await OrderItem.create({
+        order: o1._id, product: prod._id, seller: seller._id, productName: prod.productName, unitPrice: 100, quantity: 2,
+        total: 200, commissionRate: 10, taxRate: 0, taxAmount: 0, status: "Delivered",
+        promotion: { promotionIds: ["p1"], freeQuantity: 1, promoDiscount: 100, platformFundedDiscount: 0, sellerFundedDiscount: 100 },
+      });
+      await Return.create({
+        order: o1._id, orderItem: it1._id, customer: cust._id, reason: "Damaged", status: "Completed",
+        quantity: 1, refundAmount: 0,
+      });
+
+      // Order 2: Platform-funded coupon ₹30 on ₹200 order
+      const o2: any = await Order.create({
+        orderNumber: `ORD${uniq()}`, customer: cust._id, customerName: "c2", customerEmail: "c2@t.test", customerPhone: "9",
+        deliveryAddress: { address: "a", city: "c", pincode: "452001" }, subtotal: 200, tax: 0, shipping: 0, platformFee: 0,
+        discount: 30, couponDiscount: 30, promotionDiscount: 0, sellerFundedPromotionDiscount: 0, total: 170,
+        paymentMethod: "Online", paymentStatus: "Paid", status: "Delivered", orderDate,
+      });
+      await OrderItem.create({
+        order: o2._id, product: prod._id, seller: seller._id, productName: prod.productName, unitPrice: 200, quantity: 1,
+        total: 200, commissionRate: 10, taxRate: 0, taxAmount: 0, status: "Delivered",
+      });
+
+      const kpi = await getFinanceKpis({ from: futureRangeStart, to: futureRangeEnd });
+      expectEq("sellerFundedPromotionDiscount", kpi.sellerFundedPromotionDiscount, 100);
+      expectEq("returnedCouponShare excludes seller-funded BOGO", kpi.returnedCouponShare, 0);
+      expectEq("couponCostNet stays ₹30 (Order 2 platform coupon)", kpi.couponCostNet, 30);
     });
   } finally {
     await mongoose.disconnect();

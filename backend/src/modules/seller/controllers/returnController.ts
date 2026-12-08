@@ -137,30 +137,40 @@ export const getReturnRequests = asyncHandler(
     }
 
     const sortDir = sortOrder === "asc" ? 1 : -1;
-    const sortMap: Record<string, string> = {
+    const dbSortMap: Record<string, string> = {
       returnDate: "createdAt",
       date: "createdAt",
       status: "status",
       requestType: "requestType",
     };
-    const sortField = sortMap[String(sortBy || "createdAt")] || "createdAt";
+    const popSortKeys = new Set(["orderItemId", "product", "variant", "price", "discPrice", "quantity", "total"]);
+    const requestedSortKey = String(sortBy || "createdAt");
+    const usePopulatedSort = popSortKeys.has(requestedSortKey);
+    const sortField = dbSortMap[requestedSortKey] || "createdAt";
 
-    const returns = await Return.find(query)
+    let returnsQuery = Return.find(query)
       .populate({ path: "orderItem", select: "productName productImage quantity unitPrice total sku variation variantTitle" })
       .populate({ path: "order", select: "orderNumber customerName" })
       .populate("customer", "name email mobile")
-      .sort({ [sortField]: sortDir })
-      .skip((pageNum - 1) * limitNum)
-      .limit(limitNum);
+      .sort({ [sortField]: sortDir });
 
+    if (!usePopulatedSort) {
+      returnsQuery = returnsQuery.skip((pageNum - 1) * limitNum).limit(limitNum);
+    }
+
+    const returns = await returnsQuery;
     const total = await Return.countDocuments(query);
 
-    const formattedReturns = returns.map((ret) => {
+    const formatReturnRow = (ret: any) => {
       const item = ret.orderItem as any;
       const order = ret.order as any;
       const price = Number(item?.unitPrice || 0);
-      const quantity = Number(ret.quantity || item?.quantity || 1);
-      const totalAmount = Number(item?.total || price * quantity || 0);
+      const lineQty = Number(item?.quantity || 0);
+      const quantity = Number(ret.quantity || lineQty || 1);
+      const totalAmount =
+        item?.total != null && lineQty > 0
+          ? Math.round((Number(item.total) / lineQty) * quantity * 100) / 100
+          : Math.round(price * quantity * 100) / 100;
 
       return {
         id: ret._id,
@@ -190,7 +200,19 @@ export const getReturnRequests = asyncHandler(
           return stages[ret.status] || 1;
         })(),
       };
-    });
+    };
+
+    let formattedReturns = returns.map(formatReturnRow);
+    if (usePopulatedSort) {
+      formattedReturns.sort((a: any, b: any) => {
+        if (["price", "discPrice", "quantity", "total"].includes(requestedSortKey)) {
+          return ((Number(a[requestedSortKey]) || 0) - (Number(b[requestedSortKey]) || 0)) * sortDir;
+        }
+        return String(a[requestedSortKey] || "").localeCompare(String(b[requestedSortKey] || "")) * sortDir;
+      });
+      const skip = (pageNum - 1) * limitNum;
+      formattedReturns = formattedReturns.slice(skip, skip + limitNum);
+    }
 
     return res.status(200).json({
       success: true,

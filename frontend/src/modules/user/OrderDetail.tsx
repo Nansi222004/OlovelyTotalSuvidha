@@ -1845,7 +1845,14 @@ export default function OrderDetail() {
                 <div key={item._id || idx} className="p-3 border border-gray-100 rounded-xl bg-neutral-50/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div>
                     <p className="font-medium text-sm text-gray-900">{productName}</p>
-                    <p className="text-xs text-gray-500">Qty: {item.quantity} | Amount: ₹{(item.total || (item.unitPrice * item.quantity) || 0).toFixed(2)}</p>
+                    <p className="text-xs text-gray-500">
+                      Qty: {item.quantity} | Amount: ₹{(item.total || (item.unitPrice * item.quantity) || 0).toFixed(2)}
+                      {Number(item?.promotion?.promoDiscount || 0) > 0 && (
+                        <span className="ml-1.5 text-emerald-700 font-semibold">
+                          (🎁 {item.promotion.freeQuantity || 0} FREE, −₹{Number(item.promotion.promoDiscount).toFixed(2)} offer; paid ₹{Math.max(0, (item.total || (item.unitPrice * item.quantity) || 0) - Number(item.promotion.promoDiscount)).toFixed(2)})
+                        </span>
+                      )}
+                    </p>
                     {activeReturnStatus ? (
                       activeReturnStatus === 'Rejected' ? (
                         <div className="mt-1 space-y-1">

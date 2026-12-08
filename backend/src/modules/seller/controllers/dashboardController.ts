@@ -78,10 +78,9 @@ export const getDashboardStats = asyncHandler(
 
             if (product.variations && product.variations.length > 0) {
                 product.variations.forEach((v: any) => {
-                    if ((v.stock || 0) > 0) isSoldOut = false;
-                    if ((v.stock || 0) > 0 && (v.stock || 0) < 5) isLowStock = true;
-                    if (v.stock && v.stock > 0) isSoldOut = false;
-                    if (v.stock && v.stock > 0 && v.stock < 5) isLowStock = true;
+                    const qty = Number(v.stock) || 0;
+                    if (v.unlimitedStock || qty > 0) isSoldOut = false;
+                    if (!v.unlimitedStock && qty > 0 && qty < 5) isLowStock = true;
                 });
             } else {
                 // Handle products without variations (fallback)
@@ -98,11 +97,10 @@ export const getDashboardStats = asyncHandler(
             .sort({ createdAt: -1 })
             .limit(10);
 
-        // Seller's own share of each order (Σ this seller's item totals). order.total includes other
-        // sellers' items, platform fee, delivery and tip, which the seller panel must not present as theirs.
+        // Seller's own channel-scoped share of each order (deducting seller-funded offers).
         const sellerItemTotals = await OrderItem.aggregate([
-            { $match: { seller: new mongoose.Types.ObjectId(sellerId), order: { $in: newOrders.map(o => o._id) } } },
-            { $group: { _id: "$order", total: { $sum: "$total" } } },
+            { $match: { ...itemFilter, seller: new mongoose.Types.ObjectId(sellerId), order: { $in: newOrders.map(o => o._id) } } },
+            { $group: { _id: "$order", total: { $sum: { $max: [0, { $subtract: ["$total", { $ifNull: ["$promotion.sellerFundedDiscount", 0] }] }] } } } },
         ]);
         const sellerTotalByOrder = new Map(sellerItemTotals.map((r: any) => [r._id.toString(), Math.round(r.total * 100) / 100]));
 

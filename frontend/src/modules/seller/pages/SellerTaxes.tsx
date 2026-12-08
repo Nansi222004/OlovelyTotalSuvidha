@@ -31,10 +31,22 @@ export default function SellerTaxes() {
         String(tax?.name || "").toLowerCase().includes(String(searchTerm || "").toLowerCase())
     );
 
-    const totalPages = Math.ceil(filteredTaxes.length / rowsPerPage);
+    const sortedTaxes = [...filteredTaxes].sort((a, b) => {
+        if (!sortColumn) return 0;
+        if (sortColumn === 'percentage') {
+            const diff = Number(a.percentage || 0) - Number(b.percentage || 0);
+            return sortDirection === 'asc' ? diff : -diff;
+        }
+        const key = sortColumn === 'id' ? '_id' : sortColumn;
+        const aVal = String((a as any)[key] ?? '').toLowerCase();
+        const bVal = String((b as any)[key] ?? '').toLowerCase();
+        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+    });
+
+    const totalPages = Math.max(1, Math.ceil(sortedTaxes.length / rowsPerPage));
     const startIndex = (currentPage - 1) * rowsPerPage;
     const endIndex = startIndex + rowsPerPage;
-    const displayedTaxes = filteredTaxes.slice(startIndex, endIndex);
+    const displayedTaxes = sortedTaxes.slice(startIndex, endIndex);
 
     const handleSort = (column: string) => {
         if (sortColumn === column) {
@@ -43,6 +55,7 @@ export default function SellerTaxes() {
             setSortColumn(column);
             setSortDirection('asc');
         }
+        setCurrentPage(1);
     };
 
     const SortIcon = ({ column }: { column: string }) => (
@@ -66,7 +79,10 @@ export default function SellerTaxes() {
                         <span className="text-sm text-neutral-600">Show</span>
                         <select
                             value={rowsPerPage}
-                            onChange={(e) => setRowsPerPage(Number(e.target.value))}
+                            onChange={(e) => {
+                                setRowsPerPage(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
                             className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer"
                         >
                             <option value={10}>10</option>
@@ -116,7 +132,10 @@ export default function SellerTaxes() {
                                 type="text"
                                 className="pl-14 pr-3 py-1.5 bg-neutral-100 border-none rounded text-sm focus:ring-1 focus:ring-teal-500 w-48"
                                 value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                onChange={(e) => {
+                                    setSearchTerm(e.target.value);
+                                    setCurrentPage(1);
+                                }}
                                 placeholder=""
                             />
                         </div>

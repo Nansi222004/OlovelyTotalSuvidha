@@ -24,6 +24,9 @@ export default function SellerWallet() {
   const [withdrawableBalance, setWithdrawableBalance] = useState(0);
   const [totalWithdrawn, setTotalWithdrawn] = useState(0);
   const [transactions, setTransactions] = useState<any[]>([]);
+  const [txPage, setTxPage] = useState(1);
+  const [txTotalPages, setTxTotalPages] = useState(1);
+  const [txTotal, setTxTotal] = useState(0);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [commissions, setCommissions] = useState<any>({ commissions: [], total: 0, paid: 0, pending: 0 });
   const [loading, setLoading] = useState(true);
@@ -34,15 +37,15 @@ export default function SellerWallet() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    fetchWalletData();
+    fetchWalletData(1);
   }, []);
 
-  const fetchWalletData = async () => {
+  const fetchWalletData = async (targetTxPage: number = txPage) => {
     try {
       setLoading(true);
       const [balanceRes, transactionsRes, withdrawalsRes, commissionsRes, profileRes] = await Promise.all([
         getSellerWalletBalance(),
-        getSellerWalletTransactions(),
+        getSellerWalletTransactions(targetTxPage, 20),
         getSellerWithdrawals(),
         getSellerCommissions(),
         getSellerProfile().catch(() => null),
@@ -56,7 +59,12 @@ export default function SellerWallet() {
         setWithdrawableBalance(balanceRes.data.withdrawableBalance ?? balanceRes.data.balance ?? 0);
         setTotalWithdrawn(balanceRes.data.totalWithdrawn || 0);
       }
-      if (transactionsRes.success) setTransactions(transactionsRes.data.transactions || []);
+      if (transactionsRes.success) {
+        setTransactions(transactionsRes.data.transactions || []);
+        setTxPage(transactionsRes.data.pagination?.page || targetTxPage);
+        setTxTotalPages(Math.max(1, transactionsRes.data.pagination?.pages || 1));
+        setTxTotal(transactionsRes.data.pagination?.total || 0);
+      }
       if (withdrawalsRes.success) setWithdrawals(withdrawalsRes.data || []);
       if (commissionsRes.success) setCommissions(commissionsRes.data);
       if (profileRes?.success) setSellerProfile(profileRes.data);
@@ -186,61 +194,91 @@ export default function SellerWallet() {
           {activeTab === 'transactions' && (
             <div className="space-y-3">
               {(() => {
-                // Combine transactions and pending commissions
+                // Combine ledger transactions with pending/held commissions on page 1
+                const pendingHeldCommissions = txPage === 1
+                  ? (commissions.commissions || [])
+                      .filter((c: any) => c.status === 'Pending' || c.status === 'OnHold')
+                      .map((c: any) => ({
+                        _id: c.id || c._id,
+                        description: `Order #${c.orderNumber || c.orderId?.substring(0, 8) || 'Unknown'} (${c.status === 'OnHold' ? 'Locked' : 'Pending'})`,
+                        amount: c.orderAmount - c.amount,
+                        type: 'Credit',
+                        createdAt: c.createdAt,
+                        status: c.status,
+                        source: 'commission',
+                      }))
+                  : [];
                 const allItems = [
                   ...transactions.map((t: any) => ({ ...t, source: 'transaction' })),
-                  ...(commissions.commissions || [])
-                    .filter((c: any) => c.status === 'Pending' || c.status === 'OnHold')
-                    .map((c: any) => ({
-                      _id: c.id || c._id,
-                      description: `Order #${c.orderNumber || c.orderId?.substring(0, 8) || 'Unknown'} (${c.status === 'OnHold' ? 'Locked' : 'Pending'})`,
-                      amount: c.orderAmount - c.amount, // Calculate Net Earning: Order Amount - Commission Fee
-                      type: 'Credit',
-                      createdAt: c.createdAt,
-                      status: c.status,
-                      source: 'commission'
-                    }))
+                  ...pendingHeldCommissions,
                 ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
                 if (allItems.length === 0) {
                   return <p className="text-center text-gray-500 py-8">No transactions yet</p>;
                 }
 
-                return allItems.map((item: any) => (
-                  <div key={item._id} className="flex justify-between items-start p-3 bg-gray-50 rounded-lg">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="font-medium text-gray-900">{item.description}</p>
-                        {(item.status === 'Pending' || item.status === 'OnHold') && (
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            item.status === 'OnHold'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-orange-100 text-orange-700'
-                          }`}>
-                            {item.status === 'OnHold' ? 'Locked' : 'Pending'}
-                          </span>
-                        )}
-                        {item.status === 'Completed' && (
-                          <span className="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                            Success
-                          </span>
-                        )}
+                return (
+                  <>
+                    {allItems.map((item: any) => (
+                      <div key={item._id} className="flex justify-between items-start p-3 bg-gray-50 rounded-lg">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-gray-900">{item.description}</p>
+                            {(item.status === 'Pending' || item.status === 'OnHold') && (
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                item.status === 'OnHold'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-orange-100 text-orange-700'
+                              }`}>
+                                {item.status === 'OnHold' ? 'Locked' : 'Pending'}
+                              </span>
+                            )}
+                            {item.status === 'Completed' && (
+                              <span className="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-full font-medium">
+                                Success
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {new Date(item.createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                        <p className={`font-bold text-lg ${item.type === 'Credit' ? 'text-green-600' : 'text-red-600'} ${item.status === 'Pending' ? 'opacity-60' : ''}`}>
+                          {item.type === 'Credit' ? '+' : '-'}₹{item.amount.toFixed(2)}
+                        </p>
                       </div>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {new Date(item.createdAt).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </p>
-                    </div>
-                    <p className={`font-bold text-lg ${item.type === 'Credit' ? 'text-green-600' : 'text-red-600'} ${item.status === 'Pending' ? 'opacity-60' : ''}`}>
-                      {item.type === 'Credit' ? '+' : '-'}₹{item.amount.toFixed(2)}
-                    </p>
-                  </div>
-                ));
+                    ))}
+                    {txTotalPages > 1 && (
+                      <div className="pt-3 mt-2 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+                        <span>Page {txPage} of {txTotalPages} ({txTotal} ledger entries)</span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={txPage <= 1}
+                            onClick={() => fetchWalletData(Math.max(1, txPage - 1))}
+                            className="px-3 py-1 border border-gray-300 rounded disabled:opacity-50 hover:bg-gray-50"
+                          >
+                            Previous
+                          </button>
+                          <button
+                            type="button"
+                            disabled={txPage >= txTotalPages}
+                            onClick={() => fetchWalletData(Math.min(txTotalPages, txPage + 1))}
+                            className="px-3 py-1 border border-gray-300 rounded disabled:opacity-50 hover:bg-gray-50"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
               })()}
             </div>
           )}

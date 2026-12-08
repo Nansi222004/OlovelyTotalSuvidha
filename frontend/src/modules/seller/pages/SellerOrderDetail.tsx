@@ -1006,7 +1006,21 @@ export default function SellerOrderDetail() {
                   {orderDetail.items.map((item) => (
                     <tr key={item.srNo}>
                       <td className="px-4 py-3 text-sm text-neutral-900">{item.srNo}</td>
-                      <td className="px-4 py-3 text-sm text-neutral-900 font-medium">{item.product}</td>
+                      <td className="px-4 py-3 text-sm text-neutral-900 font-medium">
+                        <div>{item.product}</div>
+                        {item.promotion && ((item.promotion.freeQuantity || 0) > 0 || (item.promotion.promoDiscount || 0) > 0) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                              🎁 {item.promotion.freeQuantity || 0} FREE (−₹{(item.promotion.promoDiscount || 0).toFixed(2)})
+                            </span>
+                            {(item.promotion.sellerFundedDiscount || 0) > 0 ? (
+                              <span className="text-amber-700 font-medium">Seller-funded</span>
+                            ) : (
+                              <span className="text-teal-700 font-medium">Platform-funded</span>
+                            )}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-xs">
                         {item.productType === 'ECOMMERCE' ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
@@ -1029,7 +1043,16 @@ export default function SellerOrderDetail() {
                         {item.tax.toFixed(2)} ({item.taxPercent.toFixed(2)}%)
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-900">{item.qty}</td>
-                      <td className="px-4 py-3 text-sm text-neutral-900 font-bold">₹{item.subtotal.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-neutral-900 font-bold">
+                        {(item.promotion?.sellerFundedDiscount || 0) > 0 ? (
+                          <div>
+                            <div className="text-xs text-neutral-400 line-through font-normal">₹{item.subtotal.toFixed(2)}</div>
+                            <div>₹{Math.max(0, item.subtotal - (item.promotion?.sellerFundedDiscount || 0)).toFixed(2)}</div>
+                          </div>
+                        ) : (
+                          `₹${item.subtotal.toFixed(2)}`
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1053,6 +1076,39 @@ export default function SellerOrderDetail() {
               <p className="text-sm text-teal-100 mt-0.5">Your earning from this order</p>
             </div>
             <div className="px-4 sm:px-6 py-4 space-y-3 text-sm">
+              {(() => {
+                const sellerPromo = orderDetail.items.reduce(
+                  (s, it) => s + Math.max(0, Number(it.promotion?.sellerFundedDiscount) || 0),
+                  0
+                );
+                const platformPromo = orderDetail.items.reduce(
+                  (s, it) => s + Math.max(0, Number(it.promotion?.platformFundedDiscount) || 0),
+                  0
+                );
+                const grossItems = orderDetail.items.reduce((s, it) => s + (Number(it.subtotal) || 0), 0);
+                return (
+                  <>
+                    {sellerPromo > 0 && (
+                      <>
+                        <div className="flex justify-between text-xs text-neutral-500">
+                          <span>Gross items total:</span>
+                          <span>₹{grossItems.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between text-xs text-amber-700">
+                          <span>Seller-funded offer discount:</span>
+                          <span>−₹{sellerPromo.toFixed(2)}</span>
+                        </div>
+                      </>
+                    )}
+                    {platformPromo > 0 && (
+                      <div className="flex justify-between text-xs text-teal-700 bg-teal-50 px-2.5 py-1.5 rounded border border-teal-100">
+                        <span>Platform-funded offer discount (₹{platformPromo.toFixed(2)}):</span>
+                        <span className="font-medium">Reimbursed by Olovely</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               <div className="flex justify-between">
                 <span className="text-neutral-600">Your items (incl. GST):</span>
                 <span className="font-semibold">₹{(earningBreakdown.yourItemsTotal ?? 0).toFixed(2)}</span>

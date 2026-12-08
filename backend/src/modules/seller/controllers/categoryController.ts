@@ -76,7 +76,12 @@ export const getCategories = asyncHandler(
     const userType = (req as any).user?.userType;
     const userRole = (req as any).user?.role;
 
-    if (userId && (userType === "Seller" || userRole === "Seller" || (!userRole && !userType))) {
+    const isSellerCaller = Boolean(
+      userId && (userType === "Seller" || userRole === "Seller" || (!userRole && !userType))
+    );
+    let sellerActiveChannel: string | null = null;
+
+    if (isSellerCaller) {
       const resolution = await resolveAuthorizedSellerChannel(userId, requestedChannel);
       if (resolution.error) {
         return res.status(resolution.statusCode || 400).json({
@@ -86,6 +91,7 @@ export const getCategories = asyncHandler(
       }
 
       const { seller, activeChannel } = resolution.data!;
+      sellerActiveChannel = activeChannel || null;
       if (activeChannel) {
         query.commerceChannels = { $in: [activeChannel] };
       }
@@ -131,9 +137,14 @@ export const getCategories = asyncHandler(
 
         const subcategoryCount = catSubsCount + legacySubsCount;
 
-        const productCount = await Product.countDocuments({
-          category: category._id,
-        });
+        const productCountFilter: any = { category: category._id };
+        if (isSellerCaller && userId) {
+          productCountFilter.seller = userId;
+          if (sellerActiveChannel) {
+            productCountFilter.productType = { $in: [sellerActiveChannel, "BOTH"] };
+          }
+        }
+        const productCount = await Product.countDocuments(productCountFilter);
 
         return {
           ...category.toObject(),
@@ -425,9 +436,10 @@ export const getAllSubcategories = asyncHandler(
   async (req: Request, res: Response) => {
     const {
       search,
+      channel,
       page = "1",
       limit = "10",
-      sortBy = "name",
+      sortBy = "subcategoryName",
       sortOrder = "asc",
     } = req.query;
 
@@ -436,24 +448,41 @@ export const getAllSubcategories = asyncHandler(
     const skip = (pageNum - 1) * limitNum;
 
     // Seller isolation check
+    const requestedChannel = (channel as string) || (req.headers["x-channel"] as string) || (req.headers["x-seller-channel"] as string);
     const userId = (req as any).user?.userId;
     const userRole = (req as any).user?.userType || (req as any).user?.role;
+    const isSellerCaller = Boolean(userId && (userRole === "Seller" || !userRole));
     let allowedParentCategoryIds: any[] | null = null;
+    let sellerActiveChannel: string | null = null;
 
-    if (userId && (userRole === "Seller" || !userRole)) {
-      const seller = await Seller.findById(userId).select("categories");
+    if (isSellerCaller) {
+      const resolution = await resolveAuthorizedSellerChannel(userId, requestedChannel);
+      if (resolution.error) {
+        return res.status(resolution.statusCode || 400).json({
+          success: false,
+          message: resolution.error,
+        });
+      }
+      const { seller, activeChannel } = resolution.data!;
+      sellerActiveChannel = activeChannel || null;
+
+      const parentQuery: any = { parentId: null };
+      if (activeChannel) {
+        parentQuery.commerceChannels = { $in: [activeChannel] };
+      }
       if (seller && seller.categories && seller.categories.length > 0) {
+        const allowedCategories = [...seller.categories];
+        if (allowedCategories.includes("Grocery")) {
+          allowedCategories.push("Dairy & Milk", "Bakery & Biscuits", "Snacks & Drinks", "Fruits & Vegetables");
+        }
         const allowedHeaderCats = await HeaderCategory.find({
-          name: { $in: seller.categories },
+          name: { $in: allowedCategories },
           status: "Published",
         }).select("_id");
-        const allowedHeaderIds = allowedHeaderCats.map((h) => h._id);
-
-        const allowedParents = await Category.find({
-          headerCategoryId: { $in: allowedHeaderIds },
-          parentId: null,
-        }).select("_id");
-
+        parentQuery.headerCategoryId = { $in: allowedHeaderCats.map((h) => h._id) };
+      }
+      if (activeChannel || (seller && seller.categories && seller.categories.length > 0)) {
+        const allowedParents = await Category.find(parentQuery).select("_id");
         allowedParentCategoryIds = allowedParents.map((p) => p._id);
       }
     }
@@ -509,33 +538,56 @@ export const getAllSubcategories = asyncHandler(
     combined.forEach((item) => uniqueMap.set(item.id, item));
     const uniqueSubs = Array.from(uniqueMap.values());
 
-    // Sort combined list
-    uniqueSubs.sort((a: any, b: any) => {
-      const fieldA = a.subcategoryName?.toLowerCase() || "";
-      const fieldB = b.subcategoryName?.toLowerCase() || "";
-      return sortOrder === "asc"
-        ? fieldA.localeCompare(fieldB)
-        : fieldB.localeCompare(fieldA);
+    const countProductsForSub = async (subId: string) => {
+      const sellerScope: any = isSellerCaller && userId ? { seller: userId } : {};
+      if (isSellerCaller && sellerActiveChannel) {
+        sellerScope.productType = { $in: [sellerActiveChannel, "BOTH"] };
+      }
+      const [prodCountSub, prodCountCat] = await Promise.all([
+        Product.countDocuments({ subcategory: subId, ...sellerScope }),
+        Product.countDocuments({ category: subId, ...sellerScope }),
+      ]);
+      return prodCountSub + prodCountCat;
+    };
+
+    const normalizedSortBy = String(sortBy || "subcategoryName");
+    const dir = sortOrder === "desc" ? -1 : 1;
+
+    let subsForSort = uniqueSubs;
+    if (normalizedSortBy === "totalProduct") {
+      subsForSort = await Promise.all(
+        uniqueSubs.map(async (sub) => ({ ...sub, totalProduct: await countProductsForSub(sub.id) }))
+      );
+    }
+
+    subsForSort.sort((a: any, b: any) => {
+      if (normalizedSortBy === "totalProduct") {
+        return ((a.totalProduct || 0) - (b.totalProduct || 0)) * dir;
+      }
+      const key =
+        normalizedSortBy === "id" || normalizedSortBy === "_id"
+          ? "id"
+          : normalizedSortBy === "categoryName"
+          ? "categoryName"
+          : "subcategoryName";
+      const valA = String(a[key] || "").toLowerCase();
+      const valB = String(b[key] || "").toLowerCase();
+      return valA.localeCompare(valB) * dir;
     });
 
-    // Calculate product counts and paginate
-    const total = uniqueSubs.length;
-    const paginatedSubs = uniqueSubs.slice(skip, skip + limitNum);
+    // Calculate product counts (if not already populated for totalProduct sort) and paginate
+    const total = subsForSort.length;
+    const paginatedSubs = subsForSort.slice(skip, skip + limitNum);
 
-    const dataWithCounts = await Promise.all(
-      paginatedSubs.map(async (sub) => {
-        const prodCountSub = await Product.countDocuments({
-          subcategory: sub.id,
-        });
-        const prodCountCat = await Product.countDocuments({
-          category: sub.id,
-        });
-        return {
-          ...sub,
-          totalProduct: prodCountSub + prodCountCat,
-        };
-      })
-    );
+    const dataWithCounts =
+      normalizedSortBy === "totalProduct"
+        ? paginatedSubs
+        : await Promise.all(
+            paginatedSubs.map(async (sub) => ({
+              ...sub,
+              totalProduct: await countProductsForSub(sub.id),
+            }))
+          );
 
     return res.status(200).json({
       success: true,

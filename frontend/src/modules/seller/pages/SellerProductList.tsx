@@ -71,37 +71,38 @@ export default function SellerProductList() {
     fetchCats();
   }, [activeChannel]);
 
+  const buildQueryParams = (pageNum: number, pageLimit: number) => {
+    const serverSortMap: Record<string, string> = {
+      productName: "productName",
+      price: "price",
+      discPrice: "discPrice",
+      stock: "stock",
+      createdAt: "createdAt",
+    };
+    const params: any = {
+      page: pageNum,
+      limit: pageLimit,
+      sortBy: (sortColumn && serverSortMap[sortColumn]) || "createdAt",
+      sortOrder: sortDirection,
+    };
+
+    if (searchTerm) params.search = searchTerm;
+    if (categoryFilter) params.category = categoryFilter;
+    if (statusFilter === "Published") params.status = "published";
+    else if (statusFilter === "Unpublished") params.status = "unpublished";
+    if (stockFilter === "In Stock") params.stock = "inStock";
+    else if (stockFilter === "Out of Stock") params.stock = "outOfStock";
+    else if (stockFilter === "Low on Stock") params.stock = "lowStock";
+    if (activeChannel) params.channel = activeChannel;
+    return params;
+  };
+
   // Fetch products
   const fetchProducts = async () => {
     setLoading(true);
     setError("");
     try {
-      const params: any = {
-        page: currentPage,
-        limit: rowsPerPage,
-        sortBy: sortColumn || "createdAt",
-        sortOrder: sortDirection,
-      };
-
-      if (searchTerm) {
-        params.search = searchTerm;
-      }
-      if (categoryFilter) {
-        params.category = categoryFilter;
-      }
-      if (statusFilter === "Published") {
-        params.status = "published";
-      } else if (statusFilter === "Unpublished") {
-        params.status = "unpublished";
-      }
-      if (stockFilter === "In Stock") {
-        params.stock = "inStock";
-      } else if (stockFilter === "Out of Stock") {
-        params.stock = "outOfStock";
-      }
-      if (activeChannel) {
-        params.channel = activeChannel;
-      }
+      const params = buildQueryParams(currentPage, rowsPerPage);
 
       const response = await getProducts(params);
       if (response.success && response.data) {
@@ -365,7 +366,10 @@ export default function SellerProductList() {
               </label>
               <select
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer">
                 <option value="">All Category</option>
                 {allCategories.map((cat) => (
@@ -381,7 +385,10 @@ export default function SellerProductList() {
               </label>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer">
                 <option value="All Products">All Products</option>
                 <option value="Published">Published</option>
@@ -394,11 +401,15 @@ export default function SellerProductList() {
               </label>
               <select
                 value={stockFilter}
-                onChange={(e) => setStockFilter(e.target.value)}
+                onChange={(e) => {
+                  setStockFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer">
                 <option value="All Products">All Products</option>
                 <option value="In Stock">In Stock</option>
                 <option value="Out of Stock">Out of Stock</option>
+                <option value="Low on Stock">Low on Stock</option>
               </select>
             </div>
           </div>
@@ -407,7 +418,10 @@ export default function SellerProductList() {
               <span className="text-sm text-neutral-600">Show</span>
               <select
                 value={rowsPerPage}
-                onChange={(e) => setRowsPerPage(Number(e.target.value))}
+                onChange={(e) => {
+                  setRowsPerPage(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
                 className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer">
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -416,50 +430,83 @@ export default function SellerProductList() {
               </select>
             </div>
             <button
-              onClick={() => {
-                const headers = [
-                  "Product Id",
-                  "Variation Id",
-                  "Product Name",
-                  "Seller Name",
-                  "Brand Name",
-                  "Category",
-                  "Price",
-                  "Disc Price",
-                  "Variation",
-                  "Stock",
-                ];
-                const csvContent = [
-                  headers.join(","),
-                  ...filteredVariations.map((v) =>
-                    [
-                      v.productId,
-                      v.variationId,
-                      `"${v.productName}"`,
-                      `"${v.sellerName}"`,
-                      `"${v.brandName}"`,
-                      `"${v.category}"`,
-                      v.price,
-                      v.discPrice,
-                      `"${v.variation}"`,
-                      v.stock,
-                    ].join(",")
-                  ),
-                ].join("\n");
-                const blob = new Blob([csvContent], {
-                  type: "text/csv;charset=utf-8;",
-                });
-                const link = document.createElement("a");
-                const url = URL.createObjectURL(blob);
-                link.setAttribute("href", url);
-                link.setAttribute(
-                  "download",
-                  `products_${new Date().toISOString().split("T")[0]}.csv`
-                );
-                link.style.visibility = "hidden";
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
+              onClick={async () => {
+                try {
+                  const res = await getProducts(buildQueryParams(1, 10000));
+                  const exportList = (res.success && res.data ? res.data : products).flatMap((product) => {
+                    if (!product.variations || product.variations.length === 0) {
+                      return [{
+                        productId: product._id,
+                        variationId: `${product._id}-default`,
+                        productName: product.productName,
+                        sellerName: user?.storeName || "",
+                        brandName: (product.brand as any)?.name || "-",
+                        category: (product.category as any)?.name || "-",
+                        price: (product as any).price || 0,
+                        discPrice: (product as any).discPrice || 0,
+                        variation: "Default",
+                        stock: (product as any).stock ?? 0,
+                      }];
+                    }
+                    return product.variations.map((v, idx) => ({
+                      productId: product._id,
+                      variationId: v._id || `${product._id}-${idx}`,
+                      productName: product.productName,
+                      sellerName: user?.storeName || "",
+                      brandName: (product.brand as any)?.name || "-",
+                      category: (product.category as any)?.name || "-",
+                      price: v.price,
+                      discPrice: v.discPrice,
+                      variation: v.title || v.value || v.name || "Default",
+                      stock: (v as any).unlimitedStock ? "Unlimited" : (v.stock !== undefined ? v.stock : ((product as any).stock ?? 0)),
+                    }));
+                  });
+                  const headers = [
+                    "Product Id",
+                    "Variation Id",
+                    "Product Name",
+                    "Seller Name",
+                    "Brand Name",
+                    "Category",
+                    "Price",
+                    "Disc Price",
+                    "Variation",
+                    "Stock",
+                  ];
+                  const csvContent = [
+                    headers.join(","),
+                    ...exportList.map((v) =>
+                      [
+                        v.productId,
+                        v.variationId,
+                        `"${String(v.productName || "").replace(/"/g, '""')}"`,
+                        `"${String(v.sellerName || "").replace(/"/g, '""')}"`,
+                        `"${String(v.brandName || "").replace(/"/g, '""')}"`,
+                        `"${String(v.category || "").replace(/"/g, '""')}"`,
+                        v.price,
+                        v.discPrice,
+                        `"${String(v.variation || "").replace(/"/g, '""')}"`,
+                        v.stock,
+                      ].join(",")
+                    ),
+                  ].join("\n");
+                  const blob = new Blob([csvContent], {
+                    type: "text/csv;charset=utf-8;",
+                  });
+                  const link = document.createElement("a");
+                  const url = URL.createObjectURL(blob);
+                  link.setAttribute("href", url);
+                  link.setAttribute(
+                    "download",
+                    `products_${new Date().toISOString().split("T")[0]}.csv`
+                  );
+                  link.style.visibility = "hidden";
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                } catch {
+                  showToast("Failed to export products", "error");
+                }
               }}
               className="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1 transition-colors">
               <svg
@@ -497,7 +544,10 @@ export default function SellerProductList() {
                 type="text"
                 className="pl-14 pr-3 py-1.5 bg-neutral-100 border-none rounded text-sm focus:ring-1 focus:ring-teal-500 w-48"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder=""
               />
             </div>

@@ -55,6 +55,12 @@ export interface OrderItem {
   ownerType?: 'PLATFORM' | 'VENDOR';
   billingEntityName?: string;
   billingEntityGstin?: string;
+  promotion?: {
+    freeQuantity?: number;
+    promoDiscount?: number;
+    sellerFundedDiscount?: number;
+    platformFundedDiscount?: number;
+  } | null;
 }
 
 export interface DeliveryAddress {
@@ -96,6 +102,10 @@ export interface OrderDetail {
   tipAmount?: number;
   giftPackagingFee?: number;
   discount?: number;
+  promotionDiscount?: number;
+  couponDiscount?: number;
+  sellerFundedPromotionDiscount?: number;
+  appliedPromotions?: { label?: string; title?: string; discount?: number }[];
   couponCode?: string;
   orderTotal?: number;
   orderGrandTotal?: number;

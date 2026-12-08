@@ -75,7 +75,8 @@ export default function SellerOrders() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string>('');
-  const [dateRange, setDateRange] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [status, setStatus] = useState(initialStatus);
   const [paymentStatus, setPaymentStatus] = useState('All');
   const [paymentMethod, setPaymentMethod] = useState('All');
@@ -94,12 +95,11 @@ export default function SellerOrders() {
       sortOrder: sortDirection,
     };
 
-    if (dateRange) {
-      const [startDate, endDate] = dateRange.split(' - ');
-      if (startDate && endDate) {
-        params.dateFrom = startDate;
-        params.dateTo = endDate;
-      }
+    if (dateFrom) {
+      params.dateFrom = dateFrom;
+    }
+    if (dateTo) {
+      params.dateTo = dateTo;
     }
 
     if (status !== 'All Status') {
@@ -156,10 +156,11 @@ export default function SellerOrders() {
     };
 
     fetchOrders();
-  }, [dateRange, status, paymentStatus, paymentMethod, entriesPerPage, searchQuery, currentPage, sortField, sortDirection, activeChannel]);
+  }, [dateFrom, dateTo, status, paymentStatus, paymentMethod, entriesPerPage, searchQuery, currentPage, sortField, sortDirection, activeChannel]);
 
   const handleClearDate = () => {
-    setDateRange('');
+    setDateFrom('');
+    setDateTo('');
     setCurrentPage(1);
   };
 
@@ -368,39 +369,34 @@ export default function SellerOrders() {
               {/* Date Range Filter */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
                 <label className="text-xs sm:text-sm font-medium text-neutral-700 whitespace-nowrap">
-                  From - To Order Date
+                  Order Date
                 </label>
-                <div className="flex items-center gap-2 bg-neutral-100 border border-neutral-300 rounded px-2 sm:px-3 py-1.5 sm:py-2 w-full sm:w-auto">
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="text-neutral-500 flex-shrink-0"
-                  >
-                    <path
-                      d="M8 2V6M16 2V6M3 10H21M5 4H19C20.1046 4 21 4.89543 21 6V20C21 21.1046 20.1046 22 19 22H5C3.89543 22 3 21.1046 3 20V6C3 4.89543 3.89543 4 5 4Z"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <input
-                    type="text"
-                    value={dateRange}
+                    type="date"
+                    value={dateFrom}
                     onChange={(e) => {
-                      setDateRange(e.target.value);
+                      setDateFrom(e.target.value);
                       setCurrentPage(1);
                     }}
-                    className="flex-1 sm:w-48 text-xs sm:text-sm text-neutral-600 bg-transparent focus:outline-none placeholder:text-neutral-400"
-                    placeholder="MM/DD/YYYY - MM/DD/YYYY"
+                    aria-label="From order date"
+                    className="px-2.5 py-1.5 bg-neutral-50 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-700 focus:outline-none focus:ring-1 focus:ring-green-500"
                   />
-                  {dateRange && (
+                  <span className="text-xs text-neutral-400">to</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    aria-label="To order date"
+                    className="px-2.5 py-1.5 bg-neutral-50 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-700 focus:outline-none focus:ring-1 focus:ring-green-500"
+                  />
+                  {(dateFrom || dateTo) && (
                     <button
                       onClick={handleClearDate}
-                      className="ml-2 px-2 py-1 text-xs font-medium text-neutral-700 bg-neutral-200 hover:bg-neutral-300 rounded transition-colors flex-shrink-0"
+                      className="px-2 py-1 text-xs font-medium text-neutral-700 bg-neutral-200 hover:bg-neutral-300 rounded transition-colors flex-shrink-0"
                     >
                       Clear
                     </button>
@@ -497,7 +493,7 @@ export default function SellerOrders() {
                     setCurrentPage(1);
                   }}
                   className="flex-1 w-full sm:w-auto px-3 py-2 border border-neutral-300 rounded text-xs sm:text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                  placeholder="Search by Order ID, Status, or Amount"
+                  placeholder="Search by Order ID, Customer, Phone, or AWB"
                 />
               </div>
 

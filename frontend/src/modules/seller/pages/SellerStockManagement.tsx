@@ -54,6 +54,7 @@ export default function SellerStockManagement() {
         const query = searchParams.get('stock') || searchParams.get('filter');
         if (query) {
             setStockFilter(getInitialStock(query));
+            setCurrentPage(1);
         }
     }, [searchParams]);
 
@@ -89,56 +90,99 @@ export default function SellerStockManagement() {
         }
     };
 
+    const buildQueryParams = (pageNum: number, pageLimit: number) => {
+        const params: any = {
+            page: pageNum,
+            limit: pageLimit,
+        };
+        if (activeChannel) params.channel = activeChannel;
+        if (categoryFilter !== 'All Category') params.category = categoryFilter;
+        if (statusFilter === 'Published') params.status = 'published';
+        else if (statusFilter === 'Unpublished') params.status = 'unpublished';
+        if (stockFilter === 'In Stock') params.stock = 'inStock';
+        else if (stockFilter === 'Out of Stock') params.stock = 'outOfStock';
+        else if (stockFilter === 'Low on Stock') params.stock = 'lowStock';
+        else if (stockFilter === 'Unlimited') params.stock = 'unlimited';
+        if (searchTerm.trim()) params.search = searchTerm.trim();
+        const serverSortMap: Record<string, string> = {
+            productId: 'productId',
+            name: 'productName',
+            stock: 'stock',
+        };
+        if (sortColumn && serverSortMap[sortColumn]) {
+            params.sortBy = serverSortMap[sortColumn];
+            params.sortOrder = sortDirection;
+        }
+        return params;
+    };
+
+    const mapProductsToStockItems = (productList: Product[]): StockItem[] => {
+        const items: StockItem[] = [];
+        productList.forEach((product: Product) => {
+            if (!product.variations || product.variations.length === 0) {
+                items.push({
+                    variationId: `${product._id}-default`,
+                    productId: product._id,
+                    name: product.productName,
+                    seller: user?.storeName || '',
+                    image: resolveImageUrl(product.mainImage || product.mainImageUrl),
+                    variation: 'Default',
+                    stock: (product as any).unlimitedStock || isUnlimitedStock((product as any).stock) ? 'Unlimited' : ((product as any).stock ?? 0),
+                    status: product.publish ? 'Published' : 'Unpublished',
+                    category: (product.category as any)?.name || 'Uncategorized',
+                });
+                return;
+            }
+            product.variations.forEach((variation, index) => {
+                items.push({
+                    variationId: variation._id || `${product._id}-${index}`,
+                    productId: product._id,
+                    name: product.productName,
+                    seller: user?.storeName || '',
+                    image: resolveImageUrl(product.mainImage || product.mainImageUrl),
+                    variation: variation.title || variation.value || variation.name || 'Default',
+                    stock: (variation as any).unlimitedStock || isUnlimitedStock(variation.stock) ? 'Unlimited' : variation.stock,
+                    status: product.publish ? 'Published' : 'Unpublished',
+                    category: (product.category as any)?.name || 'Uncategorized',
+                });
+            });
+        });
+        return items;
+    };
+
+    const matchesStockRow = (item: StockItem) => {
+        const q = String(searchTerm || "").toLowerCase();
+        const matchesSearch = String(item.name || "").toLowerCase().includes(q) ||
+            String(item.seller || "").toLowerCase().includes(q);
+        const matchesCategory = categoryFilter === 'All Category' ||
+            categories.find(c => c.id === categoryFilter)?.name === item.category ||
+            item.category === categoryFilter;
+        const matchesStatus = statusFilter === 'All Products' ||
+            (statusFilter === 'Published' && item.status === 'Published') ||
+            (statusFilter === 'Unpublished' && item.status === 'Unpublished');
+        const matchesStock = stockFilter === 'All Products' ||
+            (stockFilter === 'In Stock' && (item.stock === 'Unlimited' || (typeof item.stock === 'number' && item.stock > 0))) ||
+            (stockFilter === 'Out of Stock' && typeof item.stock === 'number' && item.stock === 0) ||
+            (stockFilter === 'Low on Stock' && (typeof item.stock === 'number' && item.stock > 0 && item.stock < 10)) ||
+            (stockFilter === 'Unlimited' && item.stock === 'Unlimited');
+        return matchesSearch && matchesCategory && matchesStatus && matchesStock;
+    };
+
     // Fetch products and convert to stock items
     useEffect(() => {
         const fetchStockItems = async () => {
             setLoading(true);
             setError('');
             try {
-                const params: any = {
-                    page: currentPage,
-                    limit: rowsPerPage,
-                };
-
-                if (activeChannel) {
-                    params.channel = activeChannel;
-                }
-                if (categoryFilter !== 'All Category') {
-                    params.category = categoryFilter;
-                }
-                if (statusFilter === 'Published') {
-                    params.status = 'published';
-                } else if (statusFilter === 'Unpublished') {
-                    params.status = 'unpublished';
-                }
-                if (searchTerm.trim()) {
-                    params.search = searchTerm.trim();
-                }
-
+                const params = buildQueryParams(currentPage, rowsPerPage);
                 const response = await getProducts(params);
                 if (response.success && response.data) {
-                    // Convert products to stock items
-                    const items: StockItem[] = [];
-                    response.data.forEach((product: Product) => {
-                        product.variations.forEach((variation, index) => {
-                            items.push({
-                                variationId: variation._id || `${product._id}-${index}`,
-                                productId: product._id,
-                                name: product.productName,
-                                seller: user?.storeName || '',
-                                image: resolveImageUrl(product.mainImage || product.mainImageUrl),
-                                variation: variation.title || variation.value || variation.name || 'Default',
-                                stock: (variation as any).unlimitedStock || isUnlimitedStock(variation.stock) ? 'Unlimited' : variation.stock,
-                                status: product.publish ? 'Published' : 'Unpublished',
-                                category: (product.category as any)?.name || 'Uncategorized',
-                            });
-                        });
-                    });
-                    setStockItems(items);
+                    setStockItems(mapProductsToStockItems(response.data));
                     if ((response as any).pagination) {
-                        setTotalPages((response as any).pagination.pages);
+                        setTotalPages(Math.max(1, (response as any).pagination.pages || 1));
                         setTotalProducts((response as any).pagination.total ?? response.data.length);
                     } else {
+                        setTotalPages(1);
                         setTotalProducts(response.data.length);
                     }
                 } else {
@@ -157,10 +201,14 @@ export default function SellerStockManagement() {
         const intervalId = setInterval(fetchStockItems, 30000);
 
         return () => clearInterval(intervalId);
-    }, [currentPage, rowsPerPage, categoryFilter, statusFilter, searchTerm, activeChannel, user]);
+    }, [currentPage, rowsPerPage, categoryFilter, statusFilter, stockFilter, searchTerm, sortColumn, sortDirection, activeChannel, user]);
 
     // Handle stock update
     const handleStockUpdate = async (productId: string, variationId: string, newStock: number) => {
+        if (newStock < 0) {
+            showToast('Stock cannot be negative', 'error');
+            return;
+        }
         setUpdatingStock(variationId);
         try {
             const response = await updateStock(productId, variationId, newStock);
@@ -188,43 +236,25 @@ export default function SellerStockManagement() {
         showToast(`${label} copied to clipboard`, 'success');
     };
 
-    // Filter items
-    let filteredItems = stockItems.filter(item => {
-        const q = String(searchTerm || "").toLowerCase();
-        const matchesSearch = String(item.name || "").toLowerCase().includes(q) ||
-            String(item.seller || "").toLowerCase().includes(q);
-        const matchesCategory = categoryFilter === 'All Category' ||
-            categories.find(c => c.id === categoryFilter)?.name === item.category ||
-            item.category === categoryFilter;
-        const matchesStatus = statusFilter === 'All Products' ||
-            (statusFilter === 'Published' && item.status === 'Published') ||
-            (statusFilter === 'Unpublished' && item.status === 'Unpublished');
-        const matchesStock = stockFilter === 'All Products' ||
-            (stockFilter === 'In Stock' && (item.stock === 'Unlimited' || (typeof item.stock === 'number' && item.stock > 0))) ||
-            (stockFilter === 'Out of Stock' && typeof item.stock === 'number' && item.stock === 0) ||
-            (stockFilter === 'Low on Stock' && (typeof item.stock === 'number' && item.stock > 0 && item.stock < 10)) ||
-            (stockFilter === 'Unlimited' && item.stock === 'Unlimited');
-        return matchesSearch && matchesCategory && matchesStatus && matchesStock;
-    });
+    // Filter items (variation-level refinement for multi-variation products)
+    let filteredItems = stockItems.filter(matchesStockRow);
 
     // Sort items
     if (sortColumn) {
         filteredItems.sort((a, b) => {
             let aVal: any = a[sortColumn as keyof typeof a];
             let bVal: any = b[sortColumn as keyof typeof b];
-            if (typeof aVal === 'string' || typeof bVal === 'string') {
+            if (sortColumn === 'stock') {
+                aVal = aVal === 'Unlimited' ? Number.MAX_SAFE_INTEGER : Number(aVal ?? 0);
+                bVal = bVal === 'Unlimited' ? Number.MAX_SAFE_INTEGER : Number(bVal ?? 0);
+            } else if (typeof aVal === 'string' || typeof bVal === 'string') {
                 aVal = String(aVal ?? "").toLowerCase();
                 bVal = String(bVal ?? "").toLowerCase();
             }
-            if (sortColumn === 'stock') {
-                // Stock is now always a number
-                aVal = Number(aVal);
-                bVal = Number(bVal);
-            }
             if (sortDirection === 'asc') {
-                return aVal > bVal ? 1 : -1;
+                return aVal > bVal ? 1 : aVal < bVal ? -1 : 0;
             } else {
-                return aVal < bVal ? 1 : -1;
+                return aVal < bVal ? 1 : aVal > bVal ? -1 : 0;
             }
         });
     }
@@ -319,7 +349,10 @@ export default function SellerStockManagement() {
                             <span className="text-sm text-neutral-600">Show</span>
                             <select
                                 value={rowsPerPage}
-                                onChange={(e) => setRowsPerPage(Number(e.target.value))}
+                                onChange={(e) => {
+                                    setRowsPerPage(Number(e.target.value));
+                                    setCurrentPage(1);
+                                }}
                                 className="bg-white border border-neutral-300 rounded py-1.5 px-3 text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none cursor-pointer"
                             >
                                 <option value={10}>10</option>
@@ -330,30 +363,38 @@ export default function SellerStockManagement() {
                         </div>
 
                         <button
-                            onClick={() => {
-                                const headers = ['Variation Id', 'Product Id', 'Product Name', 'Seller Name', 'Variation', 'Current Stock', 'Status', 'Category'];
-                                const csvContent = [
-                                    headers.join(','),
-                                    ...filteredItems.map(item => [
-                                        item.variationId,
-                                        item.productId,
-                                        `"${item.name}"`,
-                                        `"${item.seller}"`,
-                                        `"${item.variation}"`,
-                                        item.stock,
-                                        item.status,
-                                        `"${item.category}"`
-                                    ].join(','))
-                                ].join('\n');
-                                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                                const link = document.createElement('a');
-                                const url = URL.createObjectURL(blob);
-                                link.setAttribute('href', url);
-                                link.setAttribute('download', `stock_management_${new Date().toISOString().split('T')[0]}.csv`);
-                                link.style.visibility = 'hidden';
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
+                            onClick={async () => {
+                                try {
+                                    const res = await getProducts(buildQueryParams(1, 10000));
+                                    const allRows = res.success && res.data
+                                        ? mapProductsToStockItems(res.data).filter(matchesStockRow)
+                                        : filteredItems;
+                                    const headers = ['Variation Id', 'Product Id', 'Product Name', 'Seller Name', 'Variation', 'Current Stock', 'Status', 'Category'];
+                                    const csvContent = [
+                                        headers.join(','),
+                                        ...allRows.map(item => [
+                                            item.variationId,
+                                            item.productId,
+                                            `"${String(item.name || '').replace(/"/g, '""')}"`,
+                                            `"${String(item.seller || '').replace(/"/g, '""')}"`,
+                                            `"${String(item.variation || '').replace(/"/g, '""')}"`,
+                                            item.stock,
+                                            item.status,
+                                            `"${String(item.category || '').replace(/"/g, '""')}"`
+                                        ].join(','))
+                                    ].join('\n');
+                                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                                    const link = document.createElement('a');
+                                    const url = URL.createObjectURL(blob);
+                                    link.setAttribute('href', url);
+                                    link.setAttribute('download', `stock_management_${new Date().toISOString().split('T')[0]}.csv`);
+                                    link.style.visibility = 'hidden';
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    document.body.removeChild(link);
+                                } catch {
+                                    showToast('Failed to export stock list', 'error');
+                                }
                             }}
                             className="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1 transition-colors"
                         >

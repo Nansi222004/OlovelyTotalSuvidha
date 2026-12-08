@@ -8,7 +8,14 @@ export default function SellerCategory() {
     const [error, setError] = useState<string>('');
     const [searchTerm, setSearchTerm] = useState('');
     const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [sortColumn, setSortColumn] = useState<string | null>(null);
+    const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
     const { activeChannel } = useSellerChannel();
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm, activeChannel]);
 
     // Fetch categories from API
     useEffect(() => {
@@ -40,7 +47,7 @@ export default function SellerCategory() {
         fetchCategories();
     }, [searchTerm, activeChannel]);
 
-    // Client-side filtering for display (API handles search and channel, with defense-in-depth channel check)
+    // Client-side filtering, sorting, and pagination
     const filteredCategories = categories.filter(cat => {
         const matchesSearch = String(cat?.name || "").toLowerCase().includes(String(searchTerm || "").toLowerCase());
         if (!matchesSearch) return false;
@@ -49,6 +56,40 @@ export default function SellerCategory() {
         }
         return true;
     });
+
+    const sortedCategories = [...filteredCategories].sort((a, b) => {
+        if (!sortColumn) return 0;
+        let aVal: any = (a as any)[sortColumn];
+        let bVal: any = (b as any)[sortColumn];
+        if (sortColumn === 'totalSubcategory') {
+            aVal = Number(aVal || 0);
+            bVal = Number(bVal || 0);
+            return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
+        }
+        aVal = String(aVal ?? '').toLowerCase();
+        bVal = String(bVal ?? '').toLowerCase();
+        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+    });
+
+    const totalPages = Math.max(1, Math.ceil(sortedCategories.length / rowsPerPage));
+    const startIndex = (currentPage - 1) * rowsPerPage;
+    const displayedCategories = sortedCategories.slice(startIndex, startIndex + rowsPerPage);
+
+    const handleSort = (column: string) => {
+        if (sortColumn === column) {
+            setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+        } else {
+            setSortColumn(column);
+            setSortDirection('asc');
+        }
+        setCurrentPage(1);
+    };
+
+    const SortIcon = ({ column }: { column: string }) => (
+        <span className="text-neutral-300 text-[10px]">
+            {sortColumn === column ? (sortDirection === 'asc' ? '↑' : '↓') : '⇅'}
+        </span>
+    );
 
     return (
         <div className="flex flex-col h-full">
@@ -83,8 +124,11 @@ export default function SellerCategory() {
                     <div className="flex items-center gap-2">
                         <select
                             value={rowsPerPage}
-                            onChange={(e) => setRowsPerPage(Number(e.target.value))}
-                            className="bg-neutral-100 border-none rounded py-1.5 px-3text-sm focus:ring-0 cursor-pointer"
+                            onChange={(e) => {
+                                setRowsPerPage(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
+                            className="bg-neutral-100 border-none rounded py-1.5 px-3 text-sm focus:ring-0 cursor-pointer"
                         >
                             <option value={10}>10</option>
                             <option value={20}>20</option>
@@ -149,22 +193,22 @@ export default function SellerCategory() {
                         <table className="w-full text-left border-collapse border border-neutral-200">
                             <thead>
                                 <tr className="bg-neutral-50 text-xs font-bold text-neutral-800">
-                                    <th className="p-4 w-16 border border-neutral-200">
-                                        <div className="flex items-center justify-between cursor-pointer">ID <span className="text-neutral-300 text-[10px]">⇅</span></div>
+                                    <th className="p-4 w-16 border border-neutral-200 cursor-pointer hover:bg-neutral-100" onClick={() => handleSort('_id')}>
+                                        <div className="flex items-center justify-between">ID <SortIcon column="_id" /></div>
+                                    </th>
+                                    <th className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100" onClick={() => handleSort('name')}>
+                                        <div className="flex items-center justify-between">Category Name <SortIcon column="name" /></div>
                                     </th>
                                     <th className="p-4 border border-neutral-200">
-                                        <div className="flex items-center justify-between cursor-pointer">Category Name <span className="text-neutral-300 text-[10px]">⇅</span></div>
+                                        <div className="flex items-center justify-between">Category Image</div>
                                     </th>
-                                    <th className="p-4 border border-neutral-200">
-                                        <div className="flex items-center justify-between cursor-pointer">Category Image <span className="text-neutral-300 text-[10px]">⇅</span></div>
-                                    </th>
-                                    <th className="p-4 border border-neutral-200">
-                                        <div className="flex items-center justify-between cursor-pointer">Total Subcategory <span className="text-neutral-300 text-[10px]">⇅</span></div>
+                                    <th className="p-4 border border-neutral-200 cursor-pointer hover:bg-neutral-100" onClick={() => handleSort('totalSubcategory')}>
+                                        <div className="flex items-center justify-between">Total Subcategory <SortIcon column="totalSubcategory" /></div>
                                     </th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredCategories.map((category) => (
+                                {displayedCategories.map((category) => (
                                     <tr key={category._id} className="hover:bg-neutral-50 transition-colors text-sm text-neutral-700">
                                         <td className="p-4 align-middle border border-neutral-200">{category._id}</td>
                                         <td className="p-4 align-middle border border-neutral-200">{category.name}</td>
@@ -195,10 +239,33 @@ export default function SellerCategory() {
                     </div>
                 )}
 
-                {/* Pagination (Visual only mostly for now as per image doesn't show bottom) */}
-                <div className="p-4 border-t border-neutral-100 mt-auto">
-                    {/* Placeholder for potential pagination info if needed, or left empty as strictly per image top part */}
-                </div>
+                {/* Pagination Footer */}
+                {!loading && !error && (
+                    <div className="p-4 border-t border-neutral-100 mt-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+                        <div className="text-sm text-neutral-600">
+                            Showing {sortedCategories.length === 0 ? 0 : startIndex + 1} to {Math.min(startIndex + displayedCategories.length, sortedCategories.length)} of {sortedCategories.length} entries
+                        </div>
+                        {totalPages > 1 && (
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                                    disabled={currentPage === 1}
+                                    className="px-3 py-1.5 border border-neutral-300 rounded text-sm disabled:opacity-50"
+                                >
+                                    Previous
+                                </button>
+                                <span className="text-sm text-neutral-700">Page {currentPage} of {totalPages}</span>
+                                <button
+                                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                                    disabled={currentPage >= totalPages}
+                                    className="px-3 py-1.5 border border-neutral-300 rounded text-sm disabled:opacity-50"
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );
