@@ -100,8 +100,19 @@ export default function Search() {
           params.latitude = location.latitude;
           params.longitude = location.longitude;
         }
-        const response = await getProducts(params);
-        setSearchResults(response.data as unknown as Product[]);
+        // The API pages results (default 20). Load every page so searches with more than 20 matches are not cut off.
+        const PAGE_SIZE = 50;
+        const MAX_PAGES = 10;
+        params.limit = PAGE_SIZE;
+        const response = await getProducts({ ...params, page: 1 });
+        let results: any[] = response.data || [];
+        const totalPages = Math.min(Number(response.pagination?.pages) || 1, MAX_PAGES);
+        for (let page = 2; response.success && page <= totalPages; page++) {
+          const next = await getProducts({ ...params, page });
+          if (!next.success || !next.data?.length) break;
+          results = results.concat(next.data);
+        }
+        setSearchResults(results as unknown as Product[]);
       } catch (error) {
         console.error('Error searching products:', error);
         setSearchResults([]);
