@@ -334,15 +334,8 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
         </span>
       </label>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-        <div>
-          <label className={labelCls}>Minimum purchase (₹)</label>
-          <input type="number" min={0} step="0.01" className={inputCls} value={minimumPurchase} onChange={(e) => setMinimumPurchase(e.target.value)} placeholder="None" />
-        </div>
-        <div>
-          <label className={labelCls}>Maximum discount (₹)</label>
-          <input type="number" min={0} step="0.01" className={inputCls} value={maximumDiscount} onChange={(e) => setMaximumDiscount(e.target.value)} placeholder="No cap" />
-        </div>
+      {/* Minimum purchase / Maximum discount are not shown (kept unchanged when an existing offer is edited). */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className={labelCls}>Total uses</label>
           <input type="number" min={0} step={1} className={inputCls} value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="Unlimited" />
