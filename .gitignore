@@ -1,7 +1,5 @@
 
 # Environment files (CRITICAL: NEVER COMMIT SECRETS)
-.env
-.env.*
 !.env.example
 *.env
 
@@ -47,7 +45,6 @@ lint_results.json
 *.mjs.timestamp*
 
 # IDE / Editor
-.vscode/
 .idea/
 *.swp
 *.swo
@@ -92,3 +89,4 @@ frontend/tests/
 # All documentation and markdown files stay local (never pushed)
 docs/
 *.md
+config.bat
