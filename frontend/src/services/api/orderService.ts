@@ -159,6 +159,19 @@ export interface AvailableDeliveryPartner {
   activeOrdersCount?: number;
 }
 
+/** Why online riders were left out of the available list (sent beside data). */
+export interface RiderAvailabilityMeta {
+  originLabel: string | null;
+  radiusKm: number | null;
+  onlineCount: number;
+  hiddenNoLocationCount: number;
+  hiddenOutOfRangeCount: number;
+}
+
+export type AvailableDeliveryPartnersResponse = ApiResponse<AvailableDeliveryPartner[]> & {
+  meta?: RiderAvailabilityMeta;
+};
+
 export interface UpdateOrderStatusData {
   status: 'Accepted' | 'On the way' | 'Delivered' | 'Cancelled' | 'Rejected';
   deliveryPreference?: 'Self' | 'Admin';
@@ -247,8 +260,8 @@ export const updateOrderStatus = async (id: string, data: UpdateOrderStatusData)
 /**
  * Get available delivery partners for an order (Seller Assignment)
  */
-export const getAvailableDeliveryPartners = async (orderId: string): Promise<ApiResponse<AvailableDeliveryPartner[]>> => {
-  const response = await api.get<ApiResponse<AvailableDeliveryPartner[]>>(`/orders/${orderId}/available-delivery-partners`);
+export const getAvailableDeliveryPartners = async (orderId: string): Promise<AvailableDeliveryPartnersResponse> => {
+  const response = await api.get<AvailableDeliveryPartnersResponse>(`/orders/${orderId}/available-delivery-partners`);
   return response.data;
 };
 

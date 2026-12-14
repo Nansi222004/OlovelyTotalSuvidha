@@ -42,10 +42,111 @@ export async function findOrderForDelivery(orderIdOrNumber: string) {
  * Shared available delivery partners retrieval for Seller or Admin.
  * Calculates proximity using Seller store coordinates or canonical Platform Quick Commerce warehouse origin.
  */
+/** Smallest pickup radius used for rider matching, so a tiny store radius still finds riders. */
+const MIN_RIDER_PICKUP_RADIUS_KM = 5;
+const DEFAULT_RIDER_PICKUP_RADIUS_KM = 10;
+
+/** Why online riders were left out of the list, so the UI can explain an empty list. */
+export interface RiderAvailabilityMeta {
+  /** Origin label (store name or "platform warehouse"); null if the origin location is unknown */
+  originLabel: string | null;
+  radiusKm: number | null;
+  /** Online riders counted before the distance filter */
+  onlineCount: number;
+  /** Online riders hidden because their location is not known yet */
+  hiddenNoLocationCount: number;
+  /** Online riders hidden because they are farther than radiusKm */
+  hiddenOutOfRangeCount: number;
+}
+
+export interface RiderPickupOrigin {
+  latitude: number;
+  longitude: number;
+  radiusKm: number;
+  /** Who the origin belongs to, for messages: the store name or "platform warehouse" */
+  label: string;
+}
+
+const toCoord = (value: any): number | null => {
+  const n = typeof value === "string" ? parseFloat(value) : Number(value);
+  return Number.isFinite(n) && n !== 0 ? n : null;
+};
+
+const toRadius = (value: any): number => {
+  const n = Number(value);
+  const radius = Number.isFinite(n) && n > 0 ? n : DEFAULT_RIDER_PICKUP_RADIUS_KM;
+  return Math.max(MIN_RIDER_PICKUP_RADIUS_KM, radius);
+};
+
+/**
+ * Where the rider has to pick the order up, and how far away a rider may be.
+ * Seller: their own store. Admin: the store that owns the order's local-delivery items,
+ * or the platform warehouse for platform-owned items. Returns null when the location
+ * is unknown; callers then skip the distance filter, as before.
+ */
+export async function resolveRiderPickupOrigin(
+  order: any,
+  actor: DeliveryActorContext
+): Promise<RiderPickupOrigin | null> {
+  let sellerId: any = actor.role === "Seller" ? actor.userId : null;
+
+  if (!sellerId) {
+    const qcGroup = (order.fulfillmentGroups || []).find(
+      (g: any) => g.fulfillmentType === "LOCAL_DELIVERY"
+    );
+    const vendorItem: any = await OrderItem.findOne({
+      order: order._id,
+      ownerType: "VENDOR",
+      status: { $ne: "Cancelled" },
+      ...(qcGroup?.items?.length ? { _id: { $in: qcGroup.items } } : {}),
+    }).select("seller");
+    sellerId = vendorItem?.seller || null;
+  }
+
+  if (sellerId) {
+    const seller: any = await Seller.findById(sellerId).select("latitude longitude serviceRadiusKm storeName");
+    const latitude = toCoord(seller?.latitude);
+    const longitude = toCoord(seller?.longitude);
+    if (latitude === null || longitude === null) return null;
+    return {
+      latitude,
+      longitude,
+      radiusKm: toRadius(seller?.serviceRadiusKm),
+      label: seller?.storeName || "the store",
+    };
+  }
+
+  const settings: any = await AppSettings.findOne().select("platformQuickCommerceFulfillment").lean();
+  const platLoc = settings?.platformQuickCommerceFulfillment;
+  const latitude = toCoord(platLoc?.latitude);
+  const longitude = toCoord(platLoc?.longitude);
+  if (latitude === null || longitude === null) return null;
+  return {
+    latitude,
+    longitude,
+    radiusKm: toRadius(platLoc?.serviceRadiusKm),
+    label: "the platform warehouse",
+  };
+}
+
+const riderDistanceKm = (origin: RiderPickupOrigin, rider: any): number | null => {
+  const coords = rider?.location?.coordinates;
+  if (!Array.isArray(coords) || coords.length !== 2) return null;
+  const [riderLng, riderLat] = coords;
+  if (!Number.isFinite(riderLat) || !Number.isFinite(riderLng) || (riderLat === 0 && riderLng === 0)) return null;
+  return Math.round(calculateDistance(origin.latitude, origin.longitude, riderLat, riderLng) * 10) / 10;
+};
+
 export async function getAvailableDeliveryPartnersForOrder(
   orderId: string,
   actor: DeliveryActorContext
-): Promise<{ success: boolean; message?: string; statusCode?: number; data?: FormattedDeliveryPartner[] }> {
+): Promise<{
+  success: boolean;
+  message?: string;
+  statusCode?: number;
+  data?: FormattedDeliveryPartner[];
+  meta?: RiderAvailabilityMeta;
+}> {
   const order = await findOrderForDelivery(orderId);
   if (!order) {
     return { success: false, message: "Order not found", statusCode: 404 };
@@ -61,8 +162,6 @@ export async function getAvailableDeliveryPartnersForOrder(
     };
   }
 
-  let originLat: number | null = null;
-  let originLng: number | null = null;
 
   if (actor.role === "Seller") {
     const sellerItems = await OrderItem.findOne({ order: order._id, seller: actor.userId });
@@ -109,10 +208,6 @@ export async function getAvailableDeliveryPartnersForOrder(
       }
     }
 
-    if (seller?.latitude && seller?.longitude) {
-      originLat = parseFloat(seller.latitude);
-      originLng = parseFloat(seller.longitude);
-    }
   } else {
     // Admin context: Platform-owned Quick Commerce
     const hasPlatformQcItems = await OrderItem.exists({
@@ -133,15 +228,11 @@ export async function getAvailableDeliveryPartnersForOrder(
         statusCode: 400,
       };
     }
-
-    // Canonical platform Quick Commerce warehouse origin
-    const settings = await AppSettings.findOne().select("platformQuickCommerceFulfillment").lean();
-    const platLoc = settings?.platformQuickCommerceFulfillment;
-    if (platLoc?.latitude && platLoc?.longitude) {
-      originLat = Number(platLoc.latitude);
-      originLng = Number(platLoc.longitude);
-    }
   }
+
+  // Pickup point (seller's store, or platform warehouse for platform items) and the
+  // radius riders must be within. Riders far away (e.g. another state) are not offered.
+  const origin = await resolveRiderPickupOrigin(order, actor);
 
   // Fetch active & online delivery partners
   const deliveryBoys = await Delivery.find({
@@ -167,17 +258,26 @@ export async function getAvailableDeliveryPartnersForOrder(
     }
   });
 
-  const formattedRiders: FormattedDeliveryPartner[] = deliveryBoys.map((rider) => {
-    let distanceKm: number | null = null;
-    if (
-      originLat !== null &&
-      originLng !== null &&
-      rider.location?.coordinates &&
-      rider.location.coordinates.length === 2
-    ) {
-      const [riderLng, riderLat] = rider.location.coordinates;
-      distanceKm = Math.round(calculateDistance(originLat, originLng, riderLat, riderLng) * 10) / 10;
-    }
+  let hiddenNoLocationCount = 0;
+  let hiddenOutOfRangeCount = 0;
+  const ridersInRange = origin
+    ? deliveryBoys.filter((rider) => {
+        const distanceKm = riderDistanceKm(origin, rider);
+        // Unknown rider location cannot be checked, so it is not offered
+        if (distanceKm === null) {
+          hiddenNoLocationCount += 1;
+          return false;
+        }
+        if (distanceKm > origin.radiusKm) {
+          hiddenOutOfRangeCount += 1;
+          return false;
+        }
+        return true;
+      })
+    : deliveryBoys;
+
+  const formattedRiders: FormattedDeliveryPartner[] = ridersInRange.map((rider) => {
+    const distanceKm: number | null = origin ? riderDistanceKm(origin, rider) : null;
 
     const activeOrdersCount = riderOrderCounts[rider._id.toString()] || 0;
     const isBusy = activeOrdersCount > 0;
@@ -211,6 +311,13 @@ export async function getAvailableDeliveryPartnersForOrder(
   return {
     success: true,
     data: formattedRiders,
+    meta: {
+      originLabel: origin?.label ?? null,
+      radiusKm: origin?.radiusKm ?? null,
+      onlineCount: deliveryBoys.length,
+      hiddenNoLocationCount,
+      hiddenOutOfRangeCount,
+    },
   };
 }
 
@@ -326,6 +433,26 @@ export async function assignDeliveryPartnerToOrder(
 
   if (deliveryBoy.status !== "Active") {
     return { success: false, message: "Delivery partner is not active", statusCode: 400 };
+  }
+
+  // The rider must be near the pickup point (same rule as the rider list)
+  const pickupOrigin = await resolveRiderPickupOrigin(order, actor);
+  if (pickupOrigin) {
+    const distanceKm = riderDistanceKm(pickupOrigin, deliveryBoy);
+    if (distanceKm === null) {
+      return {
+        success: false,
+        message: "This delivery partner's location is unknown. Ask them to go online with location enabled, then try again.",
+        statusCode: 400,
+      };
+    }
+    if (distanceKm > pickupOrigin.radiusKm) {
+      return {
+        success: false,
+        message: `This delivery partner is ${distanceKm} km from ${pickupOrigin.label}. Only partners within ${pickupOrigin.radiusKm} km can be assigned.`,
+        statusCode: 400,
+      };
+    }
   }
 
   // Check if order is already assigned to a different rider

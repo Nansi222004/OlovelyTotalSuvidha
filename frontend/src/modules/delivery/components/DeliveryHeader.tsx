@@ -9,7 +9,7 @@ interface DeliveryHeaderProps {
 }
 
 export default function DeliveryHeader({ userName }: DeliveryHeaderProps) {
-  const { isOnline, toggleStatus, isUpdatingStatus } = useDeliveryStatus();
+  const { isOnline, toggleStatus, isUpdatingStatus, goOnlineError, clearGoOnlineError } = useDeliveryStatus();
   const { userName: contextUserName } = useDeliveryUser();
   const { t } = useLanguage();
   const displayName = userName || contextUserName;
@@ -77,6 +77,22 @@ export default function DeliveryHeader({ userName }: DeliveryHeaderProps) {
             />
           </button>
         </div>
+        {goOnlineError && !isOnline && (
+          <div
+            role="alert"
+            className="mt-3 p-2 bg-red-50 border border-red-100 rounded text-xs text-red-600 flex items-start gap-2"
+          >
+            <span className="flex-1">{goOnlineError}</span>
+            <button
+              type="button"
+              onClick={clearGoOnlineError}
+              aria-label="Dismiss"
+              className="text-red-400 hover:text-red-600 font-bold leading-none"
+            >
+              ×
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

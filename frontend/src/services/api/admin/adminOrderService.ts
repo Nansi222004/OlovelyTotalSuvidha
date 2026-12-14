@@ -2,7 +2,7 @@ import api from "../config";
 import type { ShippingLabelResponse } from "../orderService";
 
 import { ApiResponse } from "./types";
-import type { AvailableDeliveryPartner } from "../orderService";
+import type { AvailableDeliveryPartner, AvailableDeliveryPartnersResponse } from "../orderService";
 export type { AvailableDeliveryPartner };
 
 export interface OrderItem {
@@ -484,8 +484,8 @@ export const getPendingOrderAlerts = async (): Promise<ApiResponse<any[]>> => {
  */
 export const getAvailableDeliveryPartners = async (
   orderId: string,
-): Promise<ApiResponse<AvailableDeliveryPartner[]>> => {
-  const response = await api.get<ApiResponse<AvailableDeliveryPartner[]>>(
+): Promise<AvailableDeliveryPartnersResponse> => {
+  const response = await api.get<AvailableDeliveryPartnersResponse>(
     `/admin/orders/${orderId}/available-delivery-partners`,
   );
   return response.data;

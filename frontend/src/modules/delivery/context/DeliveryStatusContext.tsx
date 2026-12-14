@@ -21,6 +21,49 @@ interface DeliveryStatusContextType {
   sellersInRange: SellerInRange[];
   locationError: string | null;
   isLoadingSellers: boolean;
+  goOnlineError: string | null;
+  clearGoOnlineError: () => void;
+}
+
+const getPosition = (highAccuracy: boolean) =>
+  new Promise<GeolocationPosition>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: highAccuracy,
+      maximumAge: 30000,
+      timeout: 15000,
+    });
+  });
+
+async function getCurrentPositionOnce(): Promise<{ latitude: number; longitude: number }> {
+  if (!navigator.geolocation) {
+    throw new Error("UNSUPPORTED");
+  }
+  let position: GeolocationPosition;
+  try {
+    position = await getPosition(true);
+  } catch (error) {
+    const code = (error as GeolocationPositionError)?.code;
+    // 1 = PERMISSION_DENIED: retrying with low accuracy cannot help.
+    if (code === 1) throw error;
+    position = await getPosition(false);
+  }
+  return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+}
+
+function describeGoOnlineLocationError(error: unknown): string {
+  if (error instanceof Error && error.message === "UNSUPPORTED") {
+    return "This device does not support location. Location is required to go online.";
+  }
+  switch ((error as GeolocationPositionError)?.code) {
+    case 1:
+      return "Turn on location to go online. Allow location permission for this app in your phone settings, then try again.";
+    case 2:
+      return "Couldn't find your location. Turn on GPS/location and try again to go online.";
+    case 3:
+      return "Getting your location took too long. Move to an open area or check GPS, then try again to go online.";
+    default:
+      return "Turn on location to go online.";
+  }
 }
 
 const DeliveryStatusContext = createContext<DeliveryStatusContextType | undefined>(undefined);
@@ -34,6 +77,7 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
   const [sellersInRange, setSellersInRange] = useState<SellerInRange[]>([]);
   const [isLoadingSellers, setIsLoadingSellers] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [goOnlineError, setGoOnlineError] = useState<string | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const lastUpdateTimeRef = useRef<number>(0);
   const statusUpdateInFlightRef = useRef(false);
@@ -181,11 +225,38 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
 
     statusUpdateInFlightRef.current = true;
     setIsUpdatingStatus(true);
+    setGoOnlineError(null);
     try {
+      // A rider without a known location can never be matched to a store, so
+      // going online requires a location fix first.
+      let fix: { latitude: number; longitude: number } | null = null;
+      if (status) {
+        try {
+          fix = await getCurrentPositionOnce();
+        } catch (error) {
+          setGoOnlineError(describeGoOnlineLocationError(error));
+          return;
+        }
+      }
+
       const response = await updateStatus(status);
       // The API response is authoritative; do not force the UI to the requested
       // value if the server persisted something different.
-      setIsOnlineLocal(response?.data?.isOnline === true);
+      const nowOnline = response?.data?.isOnline === true;
+      setIsOnlineLocal(nowOnline);
+
+      if (nowOnline && fix) {
+        // Save the location right away so stores can assign orders immediately,
+        // instead of waiting for the first watchPosition update.
+        setCurrentLocation(fix);
+        lastUpdateTimeRef.current = Date.now();
+        try {
+          await updateGeneralLocation(fix.latitude, fix.longitude);
+        } catch (error) {
+          lastUpdateTimeRef.current = 0;
+          console.error("Failed to save location after going online", error);
+        }
+      }
     } catch (error) {
       console.error("Failed to update status", error);
       await fetchStatus();
@@ -210,7 +281,9 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
       sellersInRangeCount,
       sellersInRange,
       locationError,
-      isLoadingSellers
+      isLoadingSellers,
+      goOnlineError,
+      clearGoOnlineError: () => setGoOnlineError(null)
     }}>
       {children}
     </DeliveryStatusContext.Provider>
@@ -231,6 +304,8 @@ export function useDeliveryStatus() {
       sellersInRange: [],
       locationError: null,
       isLoadingSellers: false,
+      goOnlineError: null,
+      clearGoOnlineError: () => {},
     };
   }
   return context;

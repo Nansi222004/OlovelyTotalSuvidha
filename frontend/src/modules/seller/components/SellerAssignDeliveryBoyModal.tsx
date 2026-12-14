@@ -3,6 +3,7 @@ import {
   getAvailableDeliveryPartners,
   assignDeliveryBoySeller,
   type AvailableDeliveryPartner,
+  type RiderAvailabilityMeta,
 } from '../../../services/api/orderService';
 import { useToast } from '../../../context/ToastContext';
 
@@ -13,7 +14,12 @@ interface SellerAssignDeliveryBoyModalProps {
   orderNumber: string;
   currentDeliveryBoyId?: string;
   onAssignSuccess: (assignedRider?: AvailableDeliveryPartner) => void;
-  fetchPartners?: (orderId: string) => Promise<{ success: boolean; data?: AvailableDeliveryPartner[]; message?: string }>;
+  fetchPartners?: (orderId: string) => Promise<{
+    success: boolean;
+    data?: AvailableDeliveryPartner[];
+    message?: string;
+    meta?: RiderAvailabilityMeta;
+  }>;
   assignPartner?: (orderId: string, deliveryBoyId: string) => Promise<{ success: boolean; message?: string }>;
 }
 
@@ -34,6 +40,7 @@ export default function SellerAssignDeliveryBoyModal({
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [availabilityMeta, setAvailabilityMeta] = useState<RiderAvailabilityMeta | null>(null);
 
   useEffect(() => {
     if (isOpen && orderId) {
@@ -48,9 +55,11 @@ export default function SellerAssignDeliveryBoyModal({
     try {
       setLoading(true);
       setError(null);
+      setAvailabilityMeta(null);
       const res = fetchPartners ? await fetchPartners(orderId) : await getAvailableDeliveryPartners(orderId);
       if (res.success && Array.isArray(res.data)) {
         setDeliveryBoys(res.data);
+        setAvailabilityMeta(res.meta ?? null);
       } else {
         setError(res.message || 'No delivery partners found');
       }
@@ -92,6 +101,24 @@ export default function SellerAssignDeliveryBoyModal({
   };
 
   if (!isOpen) return null;
+
+  // Explain online riders that were left out, e.g. their location is off.
+  const hiddenRiderNotes: string[] = [];
+  if (availabilityMeta) {
+    const from = availabilityMeta.originLabel || 'the store';
+    const noLoc = availabilityMeta.hiddenNoLocationCount;
+    const far = availabilityMeta.hiddenOutOfRangeCount;
+    if (noLoc > 0) {
+      hiddenRiderNotes.push(
+        `${noLoc} ${noLoc === 1 ? 'rider is' : 'riders are'} online but their location is off, so the distance from ${from} can't be checked. Ask them to turn on location in the delivery app.`
+      );
+    }
+    if (far > 0 && availabilityMeta.radiusKm !== null) {
+      hiddenRiderNotes.push(
+        `${far} ${far === 1 ? 'rider is' : 'riders are'} online but more than ${availabilityMeta.radiusKm} km from ${from}.`
+      );
+    }
+  }
 
   const filteredRiders = deliveryBoys.filter((rider) => {
     const q = searchQuery.toLowerCase().trim();
@@ -168,18 +195,49 @@ export default function SellerAssignDeliveryBoyModal({
               <div className="w-8 h-8 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-sm font-medium">Finding available delivery partners...</p>
             </div>
+          ) : deliveryBoys.length > 0 && filteredRiders.length === 0 ? (
+            <div className="py-10 text-center text-neutral-500">
+              <p className="text-sm font-semibold text-neutral-700">No delivery partners match your search</p>
+            </div>
           ) : filteredRiders.length === 0 ? (
             <div className="py-10 text-center text-neutral-500 space-y-2">
               <div className="w-12 h-12 bg-neutral-100 text-neutral-400 rounded-full flex items-center justify-center mx-auto text-xl">
                 🛵
               </div>
               <p className="text-sm font-semibold text-neutral-700">No Online Delivery Partners Found</p>
-              <p className="text-xs text-neutral-500 max-w-xs mx-auto">
-                No active delivery riders are currently online and available in your area. You can also select "Assign by Admin" to let the admin assign a partner.
-              </p>
+              {hiddenRiderNotes.length > 0 ? (
+                <div className="space-y-1.5 max-w-xs mx-auto">
+                  {hiddenRiderNotes.map((note) => (
+                    <p key={note} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+                      {note}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-neutral-500 max-w-xs mx-auto">
+                  {availabilityMeta && availabilityMeta.onlineCount === 0
+                    ? 'No delivery riders are online right now.'
+                    : 'No active delivery riders are currently online and available in your area.'}
+                </p>
+              )}
+              {!fetchPartners && (
+                <p className="text-xs text-neutral-500 max-w-xs mx-auto">
+                  You can also select "Assign by Admin" to let the admin assign a partner.
+                </p>
+              )}
             </div>
           ) : (
-            filteredRiders.map((rider) => {
+            <>
+            {hiddenRiderNotes.length > 0 && !searchQuery && (
+              <div className="space-y-1.5">
+                {hiddenRiderNotes.map((note) => (
+                  <p key={note} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+                    {note}
+                  </p>
+                ))}
+              </div>
+            )}
+            {filteredRiders.map((rider) => {
               const isSelected = selectedRiderId === rider._id;
               return (
                 <div
@@ -256,7 +314,8 @@ export default function SellerAssignDeliveryBoyModal({
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
           )}
         </div>
 
