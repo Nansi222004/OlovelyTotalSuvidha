@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SellerNotification } from '../hooks/useSellerSocket';
 import { updateOrderStatus } from '../../../services/api/orderService';
 import { useNavigate } from 'react-router-dom';
@@ -25,12 +25,13 @@ interface SellerNotificationAlertProps {
   notification: SellerNotification | null;
   onClose: () => void;
   onResolved?: () => void;
+  /** Ringtone volume (0-1). The ringtone itself is played by SellerLayout. */
+  volume: number;
+  onVolumeChange: (volume: number) => void;
 }
 
-const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notification, onClose, onResolved }) => {
+const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notification, onClose, onResolved, volume, onVolumeChange }) => {
   const { showToast } = useToast();
-  const [volume, setVolume] = useState(0.8);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [showAssignPopup, setShowAssignPopup] = useState(false);
@@ -73,22 +74,6 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (notification) {
-      // Play sound when notification arrives
-      if (audioRef.current) {
-        audioRef.current.volume = volume;
-        audioRef.current.play().catch(err => console.error('Error playing sound:', err));
-      }
-    }
-  }, [notification]);
-
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
-    }
-  }, [volume]);
 
   // Default delivery preference when assign popup opens: Instant → Auto (no admin), Standard → Admin
   useEffect(() => {
@@ -145,7 +130,8 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
               max="1"
               step="0.1"
               value={volume}
-              onChange={(e) => setVolume(parseFloat(e.target.value))}
+              onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+              aria-label="Alert sound volume"
               className="flex-1 accent-teal-600"
             />
           </div>

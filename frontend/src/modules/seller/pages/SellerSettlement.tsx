@@ -1,36 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getSettlementOrders, markOrderCODPaid, type SettlementOrderItem } from '../../../services/api/orderService';
-import { useToast } from '../../../context/ToastContext';
+import { getSettlementOrders, type SettlementOrderItem } from '../../../services/api/orderService';
 
 export default function SellerSettlement() {
   const navigate = useNavigate();
-  const { showToast } = useToast();
   const [orders, setOrders] = useState<SettlementOrderItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [settlementFilter, setSettlementFilter] = useState<'pending' | 'settled' | 'all'>('pending'); // pending = only unpaid COD (hat jata hai after pay)
-  const [markingId, setMarkingId] = useState<string | null>(null);
-
-  const handleMarkPaidToAdmin = async (orderId: string) => {
-    setMarkingId(orderId);
-    try {
-      const res = await markOrderCODPaid(orderId);
-      if (res.success) {
-        setOrders((prev) => prev.filter(({ order }) => order._id !== orderId));
-        setTotal((t) => Math.max(0, t - 1));
-        showToast('Marked as paid to admin', 'success');
-      } else {
-        showToast(res.message || 'Failed to mark as paid', 'error');
-      }
-    } catch (err: any) {
-      showToast(err.response?.data?.message || 'Failed to mark as paid', 'error');
-    } finally {
-      setMarkingId(null);
-    }
-  };
 
   useEffect(() => {
     const fetchData = async () => {

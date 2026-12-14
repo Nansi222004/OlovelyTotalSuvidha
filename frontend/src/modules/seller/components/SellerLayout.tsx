@@ -14,6 +14,7 @@ interface SellerLayoutProps {
 
 const DISMISSED_ALERTS_KEY = 'seller_dismissed_order_alerts';
 const PENDING_ALERT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const ALERT_VOLUME_KEY = 'seller_order_alert_volume';
 
 function getDismissedOrderIds(): Set<string> {
   try {
@@ -75,9 +76,21 @@ export default function SellerLayout({ children }: SellerLayoutProps) {
   const [notificationQueue, setNotificationQueue] = useState<SellerNotification[]>([]);
   const hasRehydratedRef = useRef(false);
 
+  // Ringtone volume chosen on the new-order alert; remembered on this device
+  const [alertVolume, setAlertVolume] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(ALERT_VOLUME_KEY));
+    return localStorage.getItem(ALERT_VOLUME_KEY) !== null && Number.isFinite(saved)
+      ? Math.min(1, Math.max(0, saved))
+      : 0.8;
+  });
+  const handleAlertVolumeChange = useCallback((value: number) => {
+    setAlertVolume(value);
+    localStorage.setItem(ALERT_VOLUME_KEY, String(value));
+  }, []);
+
   // Count total actionable pending orders
   const actionableCount = (activeNotification ? 1 : 0) + notificationQueue.length;
-  const { autoplayBlocked, enableAndPlaySound } = useRingtoneAlert('/assets/sound/seller_alert.mp3', actionableCount > 0);
+  const { autoplayBlocked, enableAndPlaySound } = useRingtoneAlert('/assets/sound/seller_alert.mp3', actionableCount > 0, alertVolume);
 
   const showNextNotification = useCallback((queue: SellerNotification[]) => {
     const [next, ...rest] = queue;
@@ -180,6 +193,8 @@ export default function SellerLayout({ children }: SellerLayoutProps) {
               notification={activeNotification}
               onClose={closeNotification}
               onResolved={handleNotificationResolved}
+              volume={alertVolume}
+              onVolumeChange={handleAlertVolumeChange}
             />
           </div>
 

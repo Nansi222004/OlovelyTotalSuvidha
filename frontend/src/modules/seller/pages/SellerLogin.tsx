@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { sendOTP, verifyOTP } from '../../../services/api/auth/sellerAuthService';
 import OTPInput from '../../../components/OTPInput';
 import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
@@ -82,16 +82,6 @@ export default function SellerLogin() {
       setError(err.response?.data?.message || 'Invalid OTP. Please try again.');
       setLoading(false);
     }
-  };
-
-  const handleOlovelyLogin = () => {
-    // Handle Olovely login logic here
-    navigate('/seller');
-  };
-
-  const handleAdminLogin = () => {
-    // Navigate to admin login page
-    navigate('/admin/login');
   };
 
   return (
@@ -247,7 +237,9 @@ export default function SellerLogin() {
 
       {/* Footer Text */}
       <p className="mt-6 text-xs text-neutral-500 text-center max-w-md">
-        By continuing, you agree to Olovely's Terms of Service and Privacy Policy
+        By continuing, you agree to Olovely's{' '}
+        <Link to="/seller/policy" className="underline hover:text-teal-700">Terms of Service</Link>{' '}and{' '}
+        <Link to="/seller/privacy-policy" className="underline hover:text-teal-700">Privacy Policy</Link>
       </p>
     </div>
   );

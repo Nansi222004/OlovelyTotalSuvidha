@@ -617,8 +617,8 @@ export default function SellerStockManagement() {
                             ))}
                             {filteredItems.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="p-8 text-center text-neutral-400 border border-neutral-200">
-                                        No stock items found.
+                                    <td colSpan={8} className={`p-8 text-center border border-neutral-200 ${error && !loading ? 'text-red-600' : 'text-neutral-400'}`}>
+                                        {loading ? 'Loading stock items...' : error || 'No stock items found.'}
                                     </td>
                                 </tr>
                             )}

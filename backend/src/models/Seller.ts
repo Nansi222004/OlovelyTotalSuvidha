@@ -70,6 +70,11 @@ export interface ISeller extends Document {
 
   // Status
   status: 'Approved' | 'Pending' | 'Rejected';
+  /**
+   * false = signed up but never entered the OTP (signup unfinished).
+   * Missing on sellers created before this field existed: treat as verified.
+   */
+  mobileVerified?: boolean;
   balance: number;
   /** R-11: amount reserved by Pending/Approved withdrawal requests (not withdrawable again). */
   pendingWithdrawalAmount?: number;
@@ -325,6 +330,10 @@ const SellerSchema = new Schema<ISeller>(
       type: String,
       enum: ['Approved', 'Pending', 'Rejected'],
       default: 'Pending',
+    },
+    // No default on purpose: existing sellers have no value and count as verified
+    mobileVerified: {
+      type: Boolean,
     },
     balance: {
       type: Number,

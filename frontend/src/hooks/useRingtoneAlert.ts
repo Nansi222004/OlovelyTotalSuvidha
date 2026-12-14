@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 
-export function useRingtoneAlert(soundUrl: string, shouldPlay: boolean) {
+export function useRingtoneAlert(soundUrl: string, shouldPlay: boolean, volume = 1.0) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const isUnlockedRef = useRef(false);
+  const volumeRef = useRef(Math.min(1, Math.max(0, volume)));
+
+  // Apply volume changes live, also while the ringtone is already playing
+  useEffect(() => {
+    volumeRef.current = Math.min(1, Math.max(0, volume));
+    if (audioRef.current && (isUnlockedRef.current || !audioRef.current.paused)) {
+      audioRef.current.volume = volumeRef.current;
+    }
+  }, [volume]);
 
   // Initialize singleton audio element & pre-unlock on first interaction
   useEffect(() => {
     const audio = new Audio(soundUrl);
     audio.loop = true;
-    audio.volume = 1.0;
+    audio.volume = volumeRef.current;
     audioRef.current = audio;
 
     const unlockAudio = () => {
@@ -23,7 +32,7 @@ export function useRingtoneAlert(soundUrl: string, shouldPlay: boolean) {
           if (audioRef.current) {
             audioRef.current.pause();
             audioRef.current.currentTime = 0;
-            audioRef.current.volume = 1.0;
+            audioRef.current.volume = volumeRef.current;
           }
           isUnlockedRef.current = true;
           setAutoplayBlocked(false);
@@ -56,7 +65,7 @@ export function useRingtoneAlert(soundUrl: string, shouldPlay: boolean) {
     const audio = audioRef.current;
     if (!audio) return;
     try {
-      audio.volume = 1.0;
+      audio.volume = volumeRef.current;
       await audio.play();
       isUnlockedRef.current = true;
       setIsPlaying(true);
@@ -71,7 +80,7 @@ export function useRingtoneAlert(soundUrl: string, shouldPlay: boolean) {
     if (!audio) return;
 
     if (shouldPlay) {
-      audio.volume = 1.0;
+      audio.volume = volumeRef.current;
       audio
         .play()
         .then(() => {

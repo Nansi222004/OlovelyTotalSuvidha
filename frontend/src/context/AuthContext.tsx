@@ -300,6 +300,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Startup validation for sellers: refresh the stored seller (e.g. approval status changed
+  // by admin) on seller pages. A deleted or expired seller gets a 401 here, and the API
+  // interceptor in services/api/config.ts clears the session and sends them to /seller/login.
+  useEffect(() => {
+    let isMounted = true;
+    if (currentPanel !== "seller") return;
+    const currentToken = getAuthToken("seller");
+    const currentUser = getStoredUserData("seller");
+    const isSeller =
+      currentUser &&
+      (currentUser.userType === "Seller" ||
+        inferLegacyUserType(currentUser) === "Seller");
+
+    if (currentToken && isSeller) {
+      import("../services/api/auth/sellerAuthService").then(({ getSellerProfile }) => {
+        if (!isMounted) return;
+        getSellerProfile()
+          .then((res) => {
+            if (!isMounted) return;
+            if (res && res.success && res.data) {
+              setUser({ ...currentUser, ...res.data, userType: "Seller" });
+            }
+          })
+          .catch(() => {
+            // Session clean-up and redirect are handled by the API interceptor.
+          });
+      });
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const userRef = useRef<User | null>(user);
   userRef.current = user;
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { register, sendOTP, verifyOTP } from '../../../services/api/auth/sellerAuthService';
 import { removeAuthToken } from '../../../services/api/config';
-import OTPInput from '../../../components/OTPInput';
+import OTPInput from '../../../components/OTPInput';
 import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import GoogleMapsAutocomplete from '../../../components/GoogleMapsAutocomplete';
 import { useAuth } from '../../../context/AuthContext';
@@ -276,6 +276,8 @@ export default function SellerSignUp() {
         }
       }
 
+      // Submitting again after going Back from the OTP screen is fine: the server
+      // updates the unfinished signup with these details instead of refusing it.
       const response = await register({
         sellerName: formData.sellerName,
         mobile: formData.mobile,
@@ -862,7 +864,9 @@ export default function SellerSignUp() {
 
       {/* Footer Text */}
       <p className="mt-6 text-xs text-neutral-500 text-center max-w-md">
-        By continuing, you agree to Olovely's Terms of Service and Privacy Policy
+        By continuing, you agree to Olovely's{' '}
+        <Link to="/seller/policy" className="underline hover:text-teal-700">Terms of Service</Link>{' '}and{' '}
+        <Link to="/seller/privacy-policy" className="underline hover:text-teal-700">Privacy Policy</Link>
       </p>
     </div>
   );

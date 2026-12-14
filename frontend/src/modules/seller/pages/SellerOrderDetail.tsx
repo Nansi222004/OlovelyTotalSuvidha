@@ -363,7 +363,8 @@ export default function SellerOrderDetail() {
               ) : (
                 <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                   <select
-                    value={orderStatus}
+                    // The API shows "On the way" as "Out For Delivery"; the dropdown option is "On the way"
+                    value={orderStatus === 'Out For Delivery' ? 'On the way' : orderStatus}
                     onChange={(e) => handleStatusUpdate(e.target.value)}
                     className="w-full sm:w-64 px-4 py-2 border border-neutral-300 rounded-lg text-sm text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
                     disabled={orderStatus === 'Rejected' || orderStatus === 'Cancelled' || orderStatus === 'Delivered'}

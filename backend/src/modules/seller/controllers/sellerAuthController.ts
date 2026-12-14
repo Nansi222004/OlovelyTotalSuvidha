@@ -109,6 +109,12 @@ export const verifyOTP = asyncHandler(async (req: Request, res: Response) => {
     });
   }
 
+  // A correct OTP proves the seller owns this number: the signup is now finished
+  if (seller.mobileVerified === false) {
+    await Seller.updateOne({ _id: seller._id }, { $set: { mobileVerified: true } });
+    seller.mobileVerified = true;
+  }
+
   // Generate JWT token
   const token = generateToken(seller._id.toString(), "Seller");
 
@@ -297,20 +303,32 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     pickupState: rawPickupState,
   } : undefined;
 
-  // Check if seller already exists
-  const existingSeller = await Seller.findOne({
-    $or: [{ mobile }, { email }],
+  // Check if seller already exists. Email is stored lower-case, so compare it that way.
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const existingSellers = await Seller.find({
+    $or: [{ mobile }, { email: normalizedEmail }],
   });
 
-  if (existingSeller) {
-    return res.status(409).json({
-      success: false,
-      message: "Seller already exists with this mobile or email",
-    });
+  // A signup that never finished the OTP step (mobileVerified === false, still Pending)
+  // may be submitted again: e.g. the seller went Back from the OTP screen to fix a detail,
+  // or left and came back later. Reuse that record with the new details. Verified or
+  // older sellers (no mobileVerified value) are never touched.
+  const isUnfinishedSignup = (s: any) => s.mobileVerified === false && s.status === "Pending";
+  let unfinishedSignup: any = null;
+  if (existingSellers.length > 0) {
+    if (existingSellers.length === 1 && isUnfinishedSignup(existingSellers[0])) {
+      unfinishedSignup = existingSellers[0];
+    } else {
+      const takenBy = existingSellers.find((s) => !isUnfinishedSignup(s)) || existingSellers[0];
+      const field = takenBy.mobile === mobile ? "mobile number" : "email";
+      return res.status(409).json({
+        success: false,
+        message: `A seller account with this ${field} already exists. Please log in instead.`,
+      });
+    }
   }
 
-  // Create new seller with GeoJSON location
-  const seller = await Seller.create({
+  const sellerFields = {
     sellerName,
     mobile,
     email,
@@ -333,12 +351,23 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     balance: 0,
     categories: selectedCategories,
     wholesaleEnabled: parseSafeBoolean(req.body.wholesaleEnabled, false),
-  });
+    mobileVerified: false, // set to true once the seller enters the OTP
+  };
+
+  let seller: any;
+  if (unfinishedSignup) {
+    unfinishedSignup.set(sellerFields);
+    if (!shippingConfig) unfinishedSignup.set("shippingConfig", undefined);
+    if (!serviceableArea) unfinishedSignup.set("serviceableArea", undefined);
+    seller = await unfinishedSignup.save();
+  } else {
+    seller = await Seller.create(sellerFields);
+  }
 
   // Generate token
   const token = generateToken(seller._id.toString(), "Seller");
 
-  return res.status(201).json({
+  return res.status(unfinishedSignup ? 200 : 201).json({
     success: true,
     message: "Seller registered successfully. Awaiting admin approval.",
     data: {

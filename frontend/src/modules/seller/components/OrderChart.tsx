@@ -42,39 +42,18 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
     return () => window.removeEventListener('resize', updateChartWidth);
   }, []);
 
-  // Prevent page scroll when zooming/panning with active listener
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) {
-        // Allow default zoom behavior if ctrl is pressed? 
-        // Or strictly prevent all scrolling? 
-        // Original code was strictly e.preventDefault()
-        e.preventDefault();
-        e.stopPropagation();
-      } else {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    container.addEventListener('wheel', handleWheel, { passive: false });
-
-    return () => {
-      container.removeEventListener('wheel', handleWheel);
-    };
-  }, []);
-
   const chartHeight = height;
   const padding = { top: 30, right: 15, bottom: 80, left: 30 };
   const graphWidth = chartWidth - padding.left - padding.right;
   const graphHeight = chartHeight - padding.top - padding.bottom;
+  // Gaps between points on the x axis (at least 1, so a single point does not divide by zero)
+  const xSteps = Math.max(1, data.length - 1);
+  // SVG ids must not contain spaces; the line below refers to this same id
+  const glowId = `glow-${title.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
   // Calculate points for the line with smooth curves (always show all data, transform handles zoom/pan)
   const points = data.map((item, index) => {
-    const x = padding.left + (index / (data.length - 1)) * graphWidth;
+    const x = padding.left + (index / xSteps) * graphWidth;
     const y = padding.top + graphHeight - (item.value / maxValue) * graphHeight;
     return { x, y, value: item.value, date: item.date, index };
   });
@@ -243,7 +222,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
         const newZoom = Math.min(5, data.length / range);
         setZoom(newZoom);
         const centerX = (start + end) / 2;
-        const centerXPixel = padding.left + (centerX / (data.length - 1)) * graphWidth;
+        const centerXPixel = padding.left + (centerX / xSteps) * graphWidth;
         const newPanX = -(centerXPixel - chartWidth / 2);
         setPanX(Math.max(-chartWidth * (1 - 1 / newZoom), Math.min(0, newPanX)));
       }
@@ -326,8 +305,8 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
     if (brushStart === null || brushEnd === null) return null;
     const start = Math.min(brushStart, brushEnd);
     const end = Math.max(brushStart, brushEnd);
-    const startX = padding.left + (start / (data.length - 1)) * graphWidth;
-    const endX = padding.left + (end / (data.length - 1)) * graphWidth;
+    const startX = padding.left + (start / xSteps) * graphWidth;
+    const endX = padding.left + (end / xSteps) * graphWidth;
     return { startX, endX, start, end };
   };
 
@@ -412,7 +391,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
               <stop offset="50%" stopColor="#ccfbf1" stopOpacity="0.1" />
               <stop offset="100%" stopColor="#ccfbf1" stopOpacity="0" />
             </linearGradient>
-            <filter id={`glow-${title.replace(/\s+/g, '-')}`}>
+            <filter id={glowId}>
               <feGaussianBlur stdDeviation="4" result="coloredBlur" />
               <feMerge>
                 <feMergeNode in="coloredBlur" />
@@ -475,7 +454,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
             strokeWidth="4"
             strokeLinecap="round"
             strokeLinejoin="round"
-            filter={`url(#glow-${title})`}
+            filter={`url(#${glowId})`}
             style={{ transition: 'all 0.3s ease' }}
           />
 
@@ -558,7 +537,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
 
           {/* X-Axis Labels - Rotated diagonally */}
           {data.map((item, index) => {
-            const x = padding.left + (index / (data.length - 1)) * graphWidth;
+            const x = padding.left + (index / xSteps) * graphWidth;
             // Show all labels for monthly data (12 items), show every 3rd for daily data (31 items)
             const shouldShow = data.length <= 12 || index % Math.ceil(data.length / 10) === 0 || index === data.length - 1;
             return shouldShow ? (

@@ -37,12 +37,21 @@ export const createTax = asyncHandler(async (req: Request, res: Response) => {
   const { name, percentage, rate, status } = req.body;
 
   // Support both 'percentage' and 'rate' field names for backward compatibility
-  const taxPercentage = percentage || rate;
+  // `??` (not `||`) so that a 0% tax rate is accepted
+  const rawPercentage = percentage ?? rate;
 
-  if (!name || taxPercentage === undefined) {
+  if (!name || rawPercentage === undefined || rawPercentage === null || rawPercentage === "") {
     return res.status(400).json({
       success: false,
       message: "Tax name and percentage are required",
+    });
+  }
+
+  const taxPercentage = Number(rawPercentage);
+  if (!Number.isFinite(taxPercentage) || taxPercentage < 0 || taxPercentage > 100) {
+    return res.status(400).json({
+      success: false,
+      message: "Tax percentage must be a number between 0 and 100",
     });
   }
 

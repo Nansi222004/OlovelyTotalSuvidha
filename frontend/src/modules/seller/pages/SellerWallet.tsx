@@ -16,7 +16,6 @@ type Tab = 'transactions' | 'withdrawals' | 'commissions';
 export default function SellerWallet() {
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<Tab>('transactions');
-  const [balance, setBalance] = useState(0);
   const [onHoldBalance, setOnHoldBalance] = useState(0);
   // B-5 buckets from /seller/wallet-new/balance
   const [pendingEarnings, setPendingEarnings] = useState(0);
@@ -52,7 +51,6 @@ export default function SellerWallet() {
       ]);
 
       if (balanceRes.success) {
-        setBalance(balanceRes.data.balance || 0);
         setOnHoldBalance(balanceRes.data.onHoldBalance || 0);
         setPendingEarnings(balanceRes.data.pendingEarnings || 0);
         setPendingWithdrawal(balanceRes.data.pendingWithdrawal || 0);

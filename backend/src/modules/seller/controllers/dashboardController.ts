@@ -66,7 +66,7 @@ export const getDashboardStats = asyncHandler(
             Order.distinct("customer", { _id: { $in: sellerOrderIds }, status: { $ne: "Pending" } }).then(ids => ids.length),
         ]);
 
-        // 2. Alert Metrics (Low Stock < 5)
+        // 2. Alert Metrics (Low Stock < 10, same as the stock page filter)
         // Check Product model usage with active channel filter
         const products = await Product.find(productFilter);
         let soldOutProducts = 0;
@@ -80,12 +80,12 @@ export const getDashboardStats = asyncHandler(
                 product.variations.forEach((v: any) => {
                     const qty = Number(v.stock) || 0;
                     if (v.unlimitedStock || qty > 0) isSoldOut = false;
-                    if (!v.unlimitedStock && qty > 0 && qty < 5) isLowStock = true;
+                    if (!v.unlimitedStock && qty > 0 && qty < 10) isLowStock = true;
                 });
             } else {
                 // Handle products without variations (fallback)
                 if (product.stock > 0) isSoldOut = false;
-                if (product.stock > 0 && product.stock < 5) isLowStock = true;
+                if (product.stock > 0 && product.stock < 10) isLowStock = true;
             }
 
             if (isSoldOut) soldOutProducts++;

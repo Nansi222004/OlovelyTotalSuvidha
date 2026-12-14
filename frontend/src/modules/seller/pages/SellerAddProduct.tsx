@@ -1,5 +1,5 @@
 import FoodTypeMark from '../../../components/FoodTypeMark';
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { uploadImage, uploadImages } from "../../../services/api/uploadService";
 import {
@@ -31,6 +31,8 @@ import { useAuth } from "../../../context/AuthContext";
 import { useSellerChannel } from "../../../context/SellerChannelContext";
 import { useAppSettings } from "../../../context/AppSettingsContext";
 
+const MAX_GALLERY_IMAGES = 10;
+
 export default function SellerAddProduct() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -50,7 +52,7 @@ export default function SellerAddProduct() {
     category: "",
     subcategory: "",
     subSubCategory: "",
-    publish: "No",
+    publish: "Yes",
     popular: "No",
     dealOfDay: "No",
     brand: "",
@@ -388,7 +390,29 @@ export default function SellerAddProduct() {
   }, [formData.subcategory]);
 
   // Clear category and subcategory when header category changes
+  const previousHeaderCategory = useRef(formData.headerCategory);
   useEffect(() => {
+    const headerWasCleared = Boolean(previousHeaderCategory.current) && !formData.headerCategory;
+    previousHeaderCategory.current = formData.headerCategory;
+
+    if (!formData.headerCategory && formData.category && !headerWasCleared) {
+      // Older products were saved without a header category: take it from their
+      // category instead of wiping the category the seller already chose.
+      const currentCategory: any = categories.find(
+        (cat: any) => (cat._id || cat.id) === formData.category
+      );
+      const catHeaderId =
+        typeof currentCategory?.headerCategoryId === "string"
+          ? currentCategory.headerCategoryId
+          : currentCategory?.headerCategoryId?._id;
+      if (catHeaderId) {
+        setFormData((prev) =>
+          prev.headerCategory ? prev : { ...prev, headerCategory: catHeaderId }
+        );
+      }
+      return;
+    }
+
     if (formData.headerCategory) {
       // Header category selected - check if current category belongs to it
       const currentCategory = categories.find(
@@ -411,8 +435,8 @@ export default function SellerAddProduct() {
           setSubSubCategories([]);
         }
       }
-    } else {
-      // Header category cleared - clear category and subcategory
+    } else if (headerWasCleared) {
+      // Seller cleared the header category - clear category and subcategory
       setFormData((prev) => ({
         ...prev,
         category: "",
@@ -420,7 +444,7 @@ export default function SellerAddProduct() {
       }));
       setSubcategories([]);
     }
-  }, [formData.headerCategory, categories]);
+  }, [formData.headerCategory, formData.category, categories]);
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -475,6 +499,16 @@ export default function SellerAddProduct() {
       return;
     }
 
+    // Gallery holds at most 10 images, counting ones already saved on the product
+    const currentCount = formData.galleryImageUrls.length + galleryImageFiles.length;
+    if (currentCount + files.length > MAX_GALLERY_IMAGES) {
+      setUploadError(
+        `You can add up to ${MAX_GALLERY_IMAGES} gallery images. ${Math.max(0, MAX_GALLERY_IMAGES - currentCount)} more allowed.`
+      );
+      e.target.value = "";
+      return;
+    }
+
     // Append new files to existing state
     setGalleryImageFiles((prev) => [...prev, ...files]);
     setUploadError("");
@@ -522,6 +556,19 @@ export default function SellerAddProduct() {
     const discPrice = parseFloat(variationForm.discPrice || "0");
     const unlimitedStock = Boolean(variationForm.unlimitedStock);
     const stock = unlimitedStock ? 0 : parseInt(variationForm.stock || "0");
+
+    if (!Number.isFinite(price) || price <= 0) {
+      setUploadError("Variation price must be greater than 0");
+      return;
+    }
+    if (!Number.isFinite(discPrice) || discPrice < 0) {
+      setUploadError("Discounted price cannot be negative");
+      return;
+    }
+    if (!Number.isFinite(stock) || stock < 0) {
+      setUploadError("Stock cannot be negative");
+      return;
+    }
 
     if (discPrice > price) {
       setUploadError("Discounted price cannot be greater than price");
@@ -586,12 +633,12 @@ export default function SellerAddProduct() {
     let currentVariations = [...variations];
     if (currentVariations.length === 0 && variationForm.title.trim() && variationForm.price) {
       const parsedPrice = parseFloat(variationForm.price);
-      if (!isNaN(parsedPrice) && parsedPrice >= 0) {
+      if (!isNaN(parsedPrice) && parsedPrice > 0) {
         const autoVar: ProductVariation = {
           title: variationForm.title.trim(),
           price: parsedPrice,
-          discPrice: parseFloat(variationForm.discPrice || "0") || 0,
-          stock: variationForm.unlimitedStock ? 0 : parseInt(variationForm.stock || "0", 10) || 0,
+          discPrice: Math.max(0, parseFloat(variationForm.discPrice || "0") || 0),
+          stock: variationForm.unlimitedStock ? 0 : Math.max(0, parseInt(variationForm.stock || "0", 10) || 0),
           unlimitedStock: Boolean(variationForm.unlimitedStock),
           status: variationForm.status || "Available",
           barcode: variationForm.barcode ? variationForm.barcode.trim() : undefined,
@@ -668,6 +715,19 @@ export default function SellerAddProduct() {
         setErrorAndScroll("Wholesale Minimum Order Quantity (MOQ) must be at least 1.");
         return;
       }
+    }
+
+    // Editing: the seller removed the main image. Saving with nothing in its place would
+    // silently keep the old image, so ask for a new one (a gallery image also counts).
+    if (
+      id &&
+      !mainImageFile &&
+      !formData.mainImageUrl &&
+      formData.galleryImageUrls.length === 0 &&
+      galleryImageFiles.length === 0
+    ) {
+      setErrorAndScroll("Please add a main product image, or add a gallery image to use as the main image.");
+      return;
     }
 
     setUploading(true);
@@ -795,7 +855,7 @@ export default function SellerAddProduct() {
               category: "",
               subcategory: "",
               subSubCategory: "",
-              publish: "No",
+              publish: "Yes",
               popular: "No",
               dealOfDay: "No",
               brand: "",
@@ -1270,8 +1330,8 @@ export default function SellerAddProduct() {
                     value={formData.publish}
                     onChange={handleChange}
                     className="w-full px-4 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white">
-                    <option value="No">No</option>
-                    <option value="Yes">Yes</option>
+                    <option value="Yes">Yes (Published)</option>
+                    <option value="No">No (Unpublished)</option>
                   </select>
                 </div>
                 <div>
@@ -1617,6 +1677,8 @@ export default function SellerAddProduct() {
                       })
                     }
                     placeholder="100"
+                    min="0"
+                    step="0.01"
                     className="w-full px-4 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
@@ -1634,6 +1696,8 @@ export default function SellerAddProduct() {
                       })
                     }
                     placeholder="80"
+                    min="0"
+                    step="0.01"
                     className="w-full px-4 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
@@ -1902,6 +1966,8 @@ export default function SellerAddProduct() {
                           e.preventDefault();
                           setMainImageFile(null);
                           setMainImagePreview("");
+                          // Also drop the saved image, otherwise saving keeps the old one
+                          setFormData((prev) => ({ ...prev, mainImageUrl: "" }));
                         }}
                         className="text-sm text-red-600 hover:text-red-700">
                         Remove
@@ -1996,7 +2062,7 @@ export default function SellerAddProduct() {
                         </label>
                       </div>
                       <p className="text-sm text-neutral-600">
-                        {galleryImageFiles.length} image(s) selected
+                        {galleryImagePreviews.length} of {MAX_GALLERY_IMAGES} images
                       </p>
                     </div>
                   ) : (

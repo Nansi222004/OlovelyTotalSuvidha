@@ -18,7 +18,7 @@ const router = Router();
 router.get("/", optionalAuthenticate, getCategories);
 
 // Get all subcategories (across all categories)
-router.get("/subcategories", getAllSubcategories);
+router.get("/subcategories", optionalAuthenticate, getAllSubcategories);
 
 // Get all categories with nested subcategories
 router.get("/all-with-subcategories", getAllCategoriesWithSubcategories);

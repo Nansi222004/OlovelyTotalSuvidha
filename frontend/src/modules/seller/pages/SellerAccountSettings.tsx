@@ -16,6 +16,7 @@ import {
     reverseGeocodeStoreCoordinates,
 } from '../../../utils/sellerLocation';
 import { getCurrentLocationAddress } from '../../../utils/currentLocationAddress';
+import { uploadImage } from '../../../services/api/uploadService';
 import { filterCategoriesForVendorType } from '../../../utils/sellerCategoryCompatibility';
 
 const SellerAccountSettings = () => {
@@ -29,6 +30,7 @@ const SellerAccountSettings = () => {
     const [error, setError] = useState<string | null>(null);
     const [headerCategories, setHeaderCategories] = useState<HeaderCategory[]>([]);
     const [saveLoading, setSaveLoading] = useState(false);
+    const [uploadingImage, setUploadingImage] = useState<'profile' | 'logo' | 'storeBanner' | null>(null);
     const [locating, setLocating] = useState(false);
 
     // Sets the store address AND the map pin to where this device is now (seller must be at the store).
@@ -163,7 +165,8 @@ const SellerAccountSettings = () => {
             return {
                 ...prev,
                 categories: nextCategories,
-                category: prev.category || nextCategories[0] || '',
+                // Keep the primary category only while it is still ticked
+                category: nextCategories.includes(prev.category) ? prev.category : nextCategories[0] || '',
             };
         });
     };
@@ -174,6 +177,33 @@ const SellerAccountSettings = () => {
             ...prev,
             [name]: value
         }));
+    };
+
+    // Uploads the picked image and puts its URL in the form; "Save" stores it on the profile.
+    const handleImageUpload = async (
+        field: 'profile' | 'logo' | 'storeBanner',
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const file = e.target.files?.[0];
+        e.target.value = ''; // allow picking the same file again
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            showToast('Please select a valid image file', 'error');
+            return;
+        }
+        try {
+            setUploadingImage(field);
+            const result = await uploadImage(file);
+            if (result?.url) {
+                setSellerData(prev => ({ ...prev, [field]: result.url }));
+                showToast('Image uploaded. Click Save to keep it.', 'success');
+            }
+        } catch (err: any) {
+            console.error('Failed to upload image:', err);
+            showToast(err?.message || 'Failed to upload image', 'error');
+        } finally {
+            setUploadingImage(null);
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -446,12 +476,13 @@ const SellerAccountSettings = () => {
                                                             className="relative w-32 h-32 rounded-full object-cover border-4 border-white shadow-md bg-white"
                                                         />
                                                         {isEditing && (
-                                                            <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full cursor-pointer opacity-0 group-hover:opacity-100 transition-all duration-200 backdrop-blur-sm z-10">
+                                                            <label className={`absolute inset-0 flex items-center justify-center bg-black/50 rounded-full cursor-pointer transition-all duration-200 backdrop-blur-sm z-10 ${uploadingImage === 'profile' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                                <input type="file" accept="image/*" className="hidden" disabled={uploadingImage !== null} onChange={(e) => handleImageUpload('profile', e)} />
                                                                 <span className="text-white text-xs font-bold uppercase tracking-wider flex flex-col items-center gap-1">
                                                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                                                                    Change
+                                                                    {uploadingImage === 'profile' ? 'Uploading...' : 'Change'}
                                                                 </span>
-                                                            </div>
+                                                            </label>
                                                         )}
                                                     </div>
                                                     <div className="text-center sm:text-left">
@@ -488,9 +519,10 @@ const SellerAccountSettings = () => {
                                                             />
                                                         </div>
                                                         {isEditing && (
-                                                            <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl cursor-pointer opacity-0 group-hover:opacity-100 transition-all duration-200 backdrop-blur-sm">
-                                                                <span className="text-white text-xs font-bold">UPLOAD</span>
-                                                            </div>
+                                                            <label className={`absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl cursor-pointer transition-all duration-200 backdrop-blur-sm ${uploadingImage === 'logo' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                                <input type="file" accept="image/*" className="hidden" disabled={uploadingImage !== null} onChange={(e) => handleImageUpload('logo', e)} />
+                                                                <span className="text-white text-xs font-bold">{uploadingImage === 'logo' ? 'UPLOADING...' : 'UPLOAD'}</span>
+                                                            </label>
                                                         )}
                                                     </div>
                                                     <div>
@@ -750,11 +782,14 @@ const SellerAccountSettings = () => {
                                                             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                                                         />
                                                         {isEditing && (
-                                                            <div className="absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer opacity-0 group-hover:opacity-100 transition-all duration-300 backdrop-blur-sm">
+                                                            <label className={`absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer transition-all duration-300 backdrop-blur-sm ${uploadingImage === 'storeBanner' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                                <input type="file" accept="image/*" className="hidden" disabled={uploadingImage !== null} onChange={(e) => handleImageUpload('storeBanner', e)} />
                                                                 <div className="bg-white/20 p-4 rounded-full border border-white/30 backdrop-blur-md">
-                                                                    <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                                                                    {uploadingImage === 'storeBanner'
+                                                                        ? <span className="text-white text-xs font-bold">UPLOADING...</span>
+                                                                        : <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>}
                                                                 </div>
-                                                            </div>
+                                                            </label>
                                                         )}
                                                     </div>
                                                     <p className="text-xs text-gray-500 ml-1">Recommended size: 1200x400px. Supports JPG, PNG.</p>
@@ -878,7 +913,7 @@ const SellerAccountSettings = () => {
                                             </button>
                                             <button
                                                 type="submit"
-                                                disabled={saveLoading}
+                                                disabled={saveLoading || uploadingImage !== null}
                                                 className={`px-6 py-2.5 rounded-lg text-sm font-bold text-white bg-gradient-to-r from-teal-600 to-teal-500 hover:from-teal-700 hover:to-teal-600 shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 ${saveLoading ? 'opacity-70 cursor-not-allowed' : ''}`}
                                             >
                                                 {saveLoading ? (

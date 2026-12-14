@@ -21,6 +21,21 @@ import { mutateStock } from "../../../services/inventoryService";
 import { parseSafeBoolean } from "./sellerAuthController";
 import { getCommerceChannels } from "../../../services/commerceChannelService";
 
+/** Returns an error message when a variation has a negative price, discount or stock. */
+function negativeVariationValueError(variation: any): string | null {
+  const label = variation?.title || variation?.value || variation?.name || "variation";
+  if (variation?.price !== undefined && Number(variation.price) < 0) {
+    return `Price cannot be negative for ${label}`;
+  }
+  if (variation?.discPrice !== undefined && Number(variation.discPrice) < 0) {
+    return `Discounted price cannot be negative for ${label}`;
+  }
+  if (!variation?.unlimitedStock && variation?.stock !== undefined && Number(variation.stock) < 0) {
+    return `Stock cannot be negative for ${label}`;
+  }
+  return null;
+}
+
 /**
  * Validate that the seller is allowed to add products in the given header category.
  * Returns null if valid, or an error message string if invalid.
@@ -270,6 +285,10 @@ export const createProduct = asyncHandler(
     // Validate variation prices if provided
     if (Array.isArray(productData.variations)) {
       for (const variation of productData.variations) {
+        const negativeError = negativeVariationValueError(variation);
+        if (negativeError) {
+          return res.status(400).json({ success: false, message: negativeError });
+        }
         if (Number(variation.discPrice) > Number(variation.price)) {
           return res.status(400).json({
             success: false,
@@ -279,8 +298,12 @@ export const createProduct = asyncHandler(
       }
     }
 
-    // 6. Set product status - All products are published automatically without approval
-    newProductData.publish = true;
+    // 6. Set product status - no approval step. Respect the seller's Publish choice,
+    // like admin create does; older clients that don't send it still publish.
+    newProductData.publish =
+      productData.publish === undefined
+        ? true
+        : productData.publish === true || productData.publish === "true";
     newProductData.status = "Active";
     newProductData.requiresApproval = false;
 
@@ -730,6 +753,10 @@ export const updateProduct = asyncHandler(
       }));
 
       for (const variation of updateData.variations) {
+        const negativeError = negativeVariationValueError(variation);
+        if (negativeError) {
+          return res.status(400).json({ success: false, message: negativeError });
+        }
         if (Number(variation.discPrice) > Number(variation.price)) {
           return res.status(400).json({
             success: false,
@@ -1002,6 +1029,40 @@ export const updateStock = asyncHandler(async (req: Request, res: Response) => {
     return res.status(404).json({
       success: false,
       message: "Product not found",
+    });
+  }
+
+  // Products without variations keep stock on the product itself. The stock page
+  // addresses them as "<productId>-default", so update the product-level stock here.
+  const hasVariations = Array.isArray(product.variations) && product.variations.length > 0;
+  if (!hasVariations && (variationId === `${id}-default` || variationId === "default")) {
+    if (stock === undefined) {
+      return res.status(400).json({ success: false, message: "Stock value is required" });
+    }
+    const targetStock = Number(stock);
+    if (!Number.isFinite(targetStock) || targetStock < 0) {
+      return res.status(400).json({ success: false, message: "Stock must be a number of 0 or more" });
+    }
+    const delta = targetStock - (Number(product.stock) || 0);
+    if (delta !== 0) {
+      await mutateStock({
+        productId: id,
+        variationId: null,
+        quantity: delta,
+        type: "ADJUSTMENT",
+        referenceType: "ADJUSTMENT",
+        performedBy: sellerId,
+        performedByRole: "SELLER",
+        note: "Seller product stock update",
+      });
+    }
+    // A finite quantity replaces "unlimited stock"
+    await Product.updateOne({ _id: id }, { $set: { unlimitedStock: false } });
+    const updated = await Product.findById(id);
+    return res.status(200).json({
+      success: true,
+      message: "Stock updated successfully",
+      data: updated,
     });
   }
 

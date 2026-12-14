@@ -110,7 +110,8 @@ export default function Support() {
                 if (window.history.length > 1) {
                   navigate(-1);
                 } else {
-                  navigate('/');
+                  // This page also serves /seller/support: go back to the right app's home
+                  navigate(location.pathname.startsWith('/seller') ? '/seller' : '/');
                 }
               }}
               className="text-neutral-900 hover:text-teal-600 transition-colors p-1 -ml-1 rounded-lg"
