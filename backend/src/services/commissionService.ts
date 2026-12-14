@@ -299,7 +299,27 @@ export const handleCodOrderDelivered = async (orderId: string) => {
 
     if (qcItems.length > 0) {
       const riderId = resolveQcRiderId(order);
-      if (riderId) {
+      if ((order as any).qcDoorstepOnlinePaid) {
+        // Customer scanned the Admin UPI QR at the doorstep: money is already with Admin,
+        // so skip rider cash debt and settle QC sellers/rider like a prepaid order.
+        const session = await mongoose.startSession();
+        try {
+          await session.withTransaction(async () => {
+            const fresh = await Order.findById(orderId).session(session);
+            if (!fresh) throw new Error("Order not found");
+            const deliveredAt = fresh.deliveredAt || new Date();
+            const pendingIds = await ensureSellerCommissions(orderId, qcItems, "PREPAID", session);
+            await settleSellerCommissions(pendingIds, { session, deliveredAt });
+            if (riderId) {
+              await ensureRiderCommissionPaid(fresh, riderId, session);
+              await creditOrderTip(orderId, riderId, session);
+            }
+          });
+          out.riderCod = "paid_online_at_doorstep";
+        } finally {
+          await session.endSession();
+        }
+      } else if (riderId) {
         await processCODOrderDelivery(orderId, undefined, riderId);
         out.riderCod = "recorded";
       } else {
@@ -1192,8 +1212,9 @@ export const recordDeliveryFinancials = async (orderId: string, riderIdHint?: st
   const order = await Order.findById(orderId).populate("items");
   if (!order) return { success: false, message: "Order not found" };
   const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";
+  const qcPaidOnline = Boolean((order as any).qcDoorstepOnlinePaid);
   const hasQc = ((order.items as any[]) || []).some((i) => isQcItem(i));
-  if (isCod && hasQc) {
+  if (isCod && hasQc && !qcPaidOnline) {
     const riderId = riderIdHint || resolveQcRiderId(order);
     if (riderId) await processCODOrderDelivery(orderId, undefined, riderId);
   }
@@ -1205,12 +1226,10 @@ export const recordDeliveryFinancials = async (orderId: string, riderIdHint?: st
   }
   if (order.status === "Delivered") return distributeCommissions(orderId);
 
-  // Prepaid MIXED order whose quick-commerce part is delivered while the courier part is still
-  // in transit: the rider's work is done, so pay the rider (and the tip) now instead of days later
-  // when the courier shipment lands. Seller settlement still waits for the whole order.
-  // Idempotent: distributeCommissions reuses this Paid commission and the RIDER_EARNING_/TIP_
-  // ledger references, so the rider is never paid twice.
-  if (!isCod && hasQc && isQcPartDelivered(order)) {
+  // Prepaid MIXED order (or COD MIXED whose QC share was paid via doorstep UPI QR) whose
+  // quick-commerce part is delivered while the courier part is still in transit: pay the
+  // rider (and tip) now instead of waiting days for courier delivery.
+  if ((!isCod || qcPaidOnline) && hasQc && isQcPartDelivered(order)) {
     const riderId = riderIdHint || resolveQcRiderId(order);
     if (riderId) {
       const session = await mongoose.startSession();

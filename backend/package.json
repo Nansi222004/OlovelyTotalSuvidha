@@ -39,6 +39,7 @@
     "test:category-channel-audit": "node scripts/runTypeScriptTest.cjs src/scripts/testCategoryChannelFilteringAndRoutingAudit.ts",
     "test:header-category-theme": "node scripts/runTypeScriptTest.cjs src/scripts/testHeaderCategoryThemeIsolated.ts",
     "test:seller-signup-resubmit": "node scripts/runTypeScriptTest.cjs src/scripts/testSellerSignupResubmitIsolated.ts",
+    "test:delivery-cod-qr": "node scripts/runTypeScriptTest.cjs src/scripts/testDeliveryCodQrIsolated.ts",
     "seed:grocery-kitchen": "tsx src/scripts/seedGroceryKitchen.ts",
     "seed:personal-care": "tsx src/scripts/seedPersonalCare.ts",
     "seed:grocery-categories": "tsx src/scripts/seedGroceryCategories.ts",

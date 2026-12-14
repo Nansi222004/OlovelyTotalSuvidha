@@ -195,7 +195,7 @@ export async function settleCancelledOrderItems(
       // ── Money ────────────────────────────────────────────────────────────────────────
       const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";
       const paidWallet = round2(order.walletAmountUsed || 0);
-      const paidOnline = order.paymentStatus === "Paid" || order.paymentStatus === "Refunded"
+      const paidOnline = order.paymentStatus === "Paid" || order.paymentStatus === "Refunded" || order.qcDoorstepOnlinePaid
         ? round2(order.onlineAmountPaid || 0)
         : 0;
       const completedRefunds = await Refund.find({ order: order._id, status: "Completed" }).session(session);

@@ -753,6 +753,26 @@ export const handleWebhook = async (
                 }
                 break;
 
+            case 'qr_code.credited': {
+                const qrEntity = body.payload?.qr_code?.entity;
+                const payEntity = body.payload?.payment?.entity;
+                if (
+                    qrEntity?.notes?.source === 'DELIVERY_COD_QR' &&
+                    qrEntity?.notes?.orderId &&
+                    payEntity?.status === 'captured'
+                ) {
+                    const { finalizeDeliveryCodQrPayment } = await import('./deliveryCodQrService');
+                    await finalizeDeliveryCodQrPayment(
+                        String(qrEntity.notes.orderId),
+                        String(qrEntity.id || ''),
+                        String(payEntity.id || ''),
+                        round2(Number(payEntity.amount || 0) / 100),
+                        io,
+                    );
+                }
+                break;
+            }
+
             case 'payment.failed':
                 // Payment failed
                 if (body.payload?.payment?.entity) {
@@ -800,20 +820,38 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
         const rawOrderId = payload.notes?.orderId || payload.notes?.order_id || payload.receipt;
 
         // Idempotency Check 1: Check if payment record already exists and is Completed with this razorpayPaymentId
-        const existingPayment = await Payment.findOne({
-            $or: [
-                { razorpayPaymentId, status: 'Completed' },
-                { razorpayOrderId, status: 'Completed' }
-            ]
-        });
+        const existingOrs: any[] = [];
+        if (razorpayPaymentId) existingOrs.push({ razorpayPaymentId, status: 'Completed' });
+        if (razorpayOrderId) existingOrs.push({ razorpayOrderId, status: 'Completed' });
+        const existingPayment = existingOrs.length ? await Payment.findOne({ $or: existingOrs }) : null;
 
         if (existingPayment && existingPayment.status === 'Completed') {
             console.log(`ℹ️ [Webhook] Duplicate payment.captured for paymentId=${razorpayPaymentId}. Already processed idempotently.`);
             return;
         }
 
+        // Doorstep COD -> UPI QR payments carry notes.source === 'DELIVERY_COD_QR' (or qr_code_id).
+        // Never treat them as late checkout payments on COD orders.
+        const qrOrderMatch = payload.qr_code_id
+            ? await Order.findOne({ doorstepQrCodeId: String(payload.qr_code_id) }).select('_id').lean()
+            : null;
+        if (payload.notes?.source === 'DELIVERY_COD_QR' || qrOrderMatch) {
+            const targetOrderId = String(qrOrderMatch?._id || payload.notes?.orderId || '');
+            if (targetOrderId && payload.status === 'captured') {
+                const { finalizeDeliveryCodQrPayment } = await import('./deliveryCodQrService');
+                await finalizeDeliveryCodQrPayment(
+                    targetOrderId,
+                    String(payload.qr_code_id || ''),
+                    String(razorpayPaymentId),
+                    round2(Number(payload.amount || 0) / 100),
+                    io,
+                );
+            }
+            return;
+        }
+
         // Find payment record by orderId or razorpayOrderId
-        let payment = existingPayment || await Payment.findOne({ razorpayOrderId });
+        let payment = existingPayment || (razorpayOrderId ? await Payment.findOne({ razorpayOrderId }) : null);
 
         let orderId = payment?.order?.toString() || rawOrderId;
         if (!orderId) {
@@ -961,9 +999,10 @@ const handlePaymentFailed = async (payload: any) => {
         const razorpayPaymentId = payload.id;
 
         // Find payment record
-        const payment = await Payment.findOne({
-            $or: [{ razorpayOrderId }, { razorpayPaymentId }]
-        });
+        const failedOrs: any[] = [];
+        if (razorpayOrderId) failedOrs.push({ razorpayOrderId });
+        if (razorpayPaymentId) failedOrs.push({ razorpayPaymentId });
+        const payment = failedOrs.length ? await Payment.findOne({ $or: failedOrs }) : null;
 
         if (payment) {
             // Idempotency: skip if already Failed. A captured/refunded payment can never "fail" later

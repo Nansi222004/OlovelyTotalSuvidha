@@ -102,6 +102,14 @@ export interface IOrder extends Document {
   tipCreditedAt?: Date;
   tipCreditedTo?: mongoose.Types.ObjectId;
 
+  // Doorstep UPI QR payment for COD quick-commerce orders (paid directly to Admin)
+  doorstepQrCodeId?: string;
+  doorstepQrAmount?: number;
+  qcDoorstepOnlinePaid?: boolean;
+  qcDoorstepOnlinePaidAt?: Date;
+  qcDoorstepOnlinePaymentId?: string;
+  qcDoorstepOnlineAmountPaid?: number;
+
   // Order Status
   status:
   | "Received"
@@ -490,6 +498,29 @@ const OrderSchema = new Schema<IOrder>(
     codAmountPending: {
       type: Number,
       default: 0,
+      min: 0,
+    },
+    doorstepQrCodeId: {
+      type: String,
+      trim: true,
+    },
+    doorstepQrAmount: {
+      type: Number,
+      min: 0,
+    },
+    qcDoorstepOnlinePaid: {
+      type: Boolean,
+      default: false,
+    },
+    qcDoorstepOnlinePaidAt: {
+      type: Date,
+    },
+    qcDoorstepOnlinePaymentId: {
+      type: String,
+      trim: true,
+    },
+    qcDoorstepOnlineAmountPaid: {
+      type: Number,
       min: 0,
     },
 

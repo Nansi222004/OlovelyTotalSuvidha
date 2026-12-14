@@ -93,6 +93,9 @@ router.get("/orders/:id/seller-locations", requireApprovedUser, deliveryOrderCon
 router.put("/orders/:id/status", requireApprovedUser, deliveryOrderController.updateOrderStatus);
 router.post("/orders/:id/send-delivery-otp", requireApprovedUser, deliveryOrderController.sendDeliveryOtp);
 router.post("/orders/:id/verify-delivery-otp", requireApprovedUser, deliveryOrderController.verifyDeliveryOtpController);
+router.post("/orders/:id/upi-qr", requireApprovedUser, deliveryOrderController.createDeliveryUpiQrController);
+router.get("/orders/:id/upi-qr/:qrCodeId", requireApprovedUser, deliveryOrderController.getDeliveryUpiQrStatusController);
+router.post("/orders/:id/upi-qr/:qrCodeId/close", requireApprovedUser, deliveryOrderController.closeDeliveryUpiQrController);
 router.post("/orders/:id/accept", requireApprovedUser, deliveryOrderController.acceptOrderController);
 router.post("/orders/:id/reject", requireApprovedUser, deliveryOrderController.rejectOrderController);
 

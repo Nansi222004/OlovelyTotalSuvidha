@@ -160,7 +160,7 @@ export const handleOnlineOrderCancellation = async (
       // 2. REFUND RAZORPAY ONLINE PORTION: only money actually CAPTURED (R-09). Unpaid online
       // orders carried the intended amount in onlineAmountPaid, so cancelling one used to "refund"
       // money that was never received and email the customer about it.
-      const onlineCaptured = order.paymentStatus === "Paid";
+      const onlineCaptured = order.paymentStatus === "Paid" || Boolean(order.qcDoorstepOnlinePaid);
       const onlineAmountToRefund = onlineCaptured
         ? Math.max(0, round2(
             (order.onlineAmountPaid || (order.paymentMethod === "Online" ? Math.max(0, order.total - (order.walletAmountUsed || 0)) : 0))

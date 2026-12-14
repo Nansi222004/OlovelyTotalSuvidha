@@ -35,6 +35,7 @@ const isCourierGroup = (g: any) => g?.fulfillmentType === "COURIER_SHIPPING" || 
  * Mixed orders (decision 2026-11-18, option c): QC items + QC shipping + the tip.
  */
 const riderCodShare = async (order: any): Promise<number> => {
+  if (order?.qcDoorstepOnlinePaid) return 0;
   const groups: any[] = Array.isArray(order.fulfillmentGroups) ? order.fulfillmentGroups : [];
   // Cancelled QC parts are never delivered, so the rider collects nothing for them.
   const qcGroups = groups.filter((g) => g.fulfillmentType === "LOCAL_DELIVERY" && g.status !== "Cancelled");

@@ -213,7 +213,7 @@ export function getDeliveryPartnerQcContext(
 
   // Calculate actual COD amount this delivery partner is responsible to collect
   let assignedQcCodAmount = 0;
-  const isCod = String(orderObj.paymentMethod || "").toUpperCase() === "COD";
+  const isCod = String(orderObj.paymentMethod || "").toUpperCase() === "COD" && !orderObj.qcDoorstepOnlinePaid;
 
   if (isCod && isAuthorized && hasQcItems && !isEcommerceOnly) {
     const fullCodPending = Number(orderObj.codAmountPending ?? orderObj.total ?? 0);

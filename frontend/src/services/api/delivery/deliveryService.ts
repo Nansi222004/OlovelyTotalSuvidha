@@ -80,6 +80,9 @@ export interface DeliveryOrderDetails {
   paymentStatus: string;
   codAmountToCollect?: number;
   isCod?: boolean;
+  qcDoorstepOnlinePaid?: boolean;
+  qcDoorstepOnlineAmountPaid?: number;
+  doorstepQrCodeId?: string | null;
   /** Order-level charges included in what the customer pays (0 when not part of this rider's share). */
   handlingFee?: number;
   tipAmount?: number;
@@ -466,6 +469,59 @@ export const deleteDeliveryAccount = async () => {
   try {
     const response = await api.delete(`${BASE_URL}/account`);
     return response.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+export interface DeliveryCodQr {
+  alreadyPaid?: boolean;
+  qrCodeId: string;
+  imageUrl: string;
+  amount: number;
+  paymentId?: string;
+  closeBy: string;
+}
+
+export interface DeliveryCodQrStatus {
+  qrCodeId: string;
+  qrStatus: string;
+  closeReason?: string;
+  paymentsReceived?: boolean;
+  paid: boolean;
+  settled?: boolean;
+  paymentId?: string;
+  amountPaid: number;
+}
+
+export const createDeliveryCodQr = async (orderId: string): Promise<DeliveryCodQr> => {
+  try {
+    const response = await api.post(`${BASE_URL}/orders/${orderId}/upi-qr`, {});
+    return response.data.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+export const getDeliveryCodQrStatus = async (
+  orderId: string,
+  qrCodeId: string,
+): Promise<DeliveryCodQrStatus> => {
+  try {
+    const response = await api.get(`${BASE_URL}/orders/${orderId}/upi-qr/${qrCodeId}`);
+    return response.data.data;
+  } catch (error) {
+    throw handleApiError(error);
+  }
+};
+
+export const closeDeliveryCodQr = async (
+  orderId: string,
+  qrCodeId: string,
+): Promise<{ closed: boolean; alreadyPaid: boolean; paymentId?: string; amountPaid?: number }> => {
+  try {
+    const response = await api.post(`${BASE_URL}/orders/${orderId}/upi-qr/${qrCodeId}/close`, {});
+    return response.data.data;
   } catch (error) {
     throw handleApiError(error);
   }

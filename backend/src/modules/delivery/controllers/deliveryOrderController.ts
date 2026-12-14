@@ -468,7 +468,10 @@ export const getOrderDetails = asyncHandler(
       codAmountToCollect: qcCtx.assignedQcCodAmount,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
-      isCod: String(order.paymentMethod || "").toUpperCase() === "COD",
+      isCod: String(order.paymentMethod || "").toUpperCase() === "COD" && !orderAny.qcDoorstepOnlinePaid,
+      qcDoorstepOnlinePaid: Boolean(orderAny.qcDoorstepOnlinePaid),
+      qcDoorstepOnlineAmountPaid: Number(orderAny.qcDoorstepOnlineAmountPaid || 0),
+      doorstepQrCodeId: orderAny.doorstepQrCodeId || null,
       createdAt: order.createdAt,
       // Trip distance (pickup → customer road km, same as admin / pay basis)
       deliveryDistanceKm: orderTripDistanceKm(order),
@@ -574,7 +577,7 @@ export const updateOrderStatus = asyncHandler(
       }
 
       // CASH COLLECTION AND COMMISSION LOGIC
-      if (order.paymentMethod === "COD") {
+      if (order.paymentMethod === "COD" && !(order as any).qcDoorstepOnlinePaid) {
         // Use new COD processing function
         const { processCODOrderDelivery } =
           await import("../../../services/commissionService");
@@ -877,10 +880,22 @@ export const sendDeliveryOtp = asyncHandler(
     }
 
     try {
+      const { reconcilePendingDoorstepQrBeforeOtp, DeliveryCodQrError } = await import(
+        "../../../services/deliveryCodQrService"
+      );
+      const io = (req.app as any).get("io");
+      try {
+        await reconcilePendingDoorstepQrBeforeOtp(id, deliveryId!, { closeIfUnpaid: false }, io);
+      } catch (qrErr: any) {
+        if (qrErr instanceof DeliveryCodQrError) {
+          return res.status(qrErr.statusCode).json({ success: false, message: qrErr.message });
+        }
+        throw qrErr;
+      }
+
       const result = await generateDeliveryOtp(id);
 
       // Emit otp-sent event to delivery boy
-      const io = (req.app as any).get("io");
       if (io) {
         io.to(`delivery-${deliveryId}`).emit("otp-sent", {
           orderId: id,
@@ -937,6 +952,19 @@ export const verifyDeliveryOtpController = asyncHandler(
     }
 
     try {
+      const { reconcilePendingDoorstepQrBeforeOtp, DeliveryCodQrError } = await import(
+        "../../../services/deliveryCodQrService"
+      );
+      const ioPre = (req.app as any).get("io");
+      try {
+        await reconcilePendingDoorstepQrBeforeOtp(id, deliveryId!, { closeIfUnpaid: true }, ioPre);
+      } catch (qrErr: any) {
+        if (qrErr instanceof DeliveryCodQrError) {
+          return res.status(qrErr.statusCode).json({ success: false, message: qrErr.message });
+        }
+        throw qrErr;
+      }
+
       const previousStatus = order.status;
       // The controller owns fulfillment-aware status updates. The OTP service
       // must not transiently mark a MIXED parent order Delivered.
@@ -1472,6 +1500,64 @@ export const rejectOrderController = asyncHandler(
     } else {
       return res.status(400).json(result);
     }
+  }
+);
+
+async function runDeliveryQrAction(
+  req: Request,
+  res: Response,
+  fn: (orderId: string, deliveryId: string, io: any) => Promise<unknown>,
+) {
+  const deliveryId = req.user?.userId;
+  if (!deliveryId) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+  const { DeliveryCodQrError } = await import("../../../services/deliveryCodQrService");
+  const io = (req.app as any).get("io");
+  try {
+    const data = await fn(req.params.id, deliveryId, io);
+    return res.status(200).json({ success: true, data });
+  } catch (error: any) {
+    if (error instanceof DeliveryCodQrError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    throw error;
+  }
+}
+
+/**
+ * Create (or reuse) a single-use fixed-amount Razorpay UPI QR for a COD delivery.
+ */
+export const createDeliveryUpiQrController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { createDeliveryCodQr } = await import("../../../services/deliveryCodQrService");
+    return runDeliveryQrAction(req, res, (orderId, deliveryId, io) =>
+      createDeliveryCodQr(orderId, deliveryId, io),
+    );
+  }
+);
+
+/**
+ * Check payment status of a doorstep COD UPI QR (finalizes payment when captured).
+ */
+export const getDeliveryUpiQrStatusController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { getDeliveryCodQrStatus } = await import("../../../services/deliveryCodQrService");
+    return runDeliveryQrAction(req, res, (orderId, deliveryId, io) =>
+      getDeliveryCodQrStatus(orderId, req.params.qrCodeId, deliveryId, io),
+    );
+  }
+);
+
+/**
+ * Close an unpaid doorstep COD UPI QR when switching back to Cash.
+ */
+export const closeDeliveryUpiQrController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { closeDeliveryCodQr } = await import("../../../services/deliveryCodQrService");
+    return runDeliveryQrAction(req, res, (orderId, deliveryId, io) =>
+      closeDeliveryCodQr(orderId, req.params.qrCodeId, deliveryId, io),
+    );
   }
 );
 

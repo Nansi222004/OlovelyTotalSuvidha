@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { getOrderDetails, updateOrderStatus, getSellerLocationsForOrder, sendDeliveryOtp, verifyDeliveryOtp, updateDeliveryLocation, checkSellerProximity, confirmSellerPickup, checkCustomerProximity, DeliveryOrderDetails } from '../../../services/api/delivery/deliveryService';
+import { getOrderDetails, updateOrderStatus, getSellerLocationsForOrder, sendDeliveryOtp, verifyDeliveryOtp, updateDeliveryLocation, checkSellerProximity, confirmSellerPickup, checkCustomerProximity, createDeliveryCodQr, getDeliveryCodQrStatus, closeDeliveryCodQr, DeliveryOrderDetails, DeliveryCodQr } from '../../../services/api/delivery/deliveryService';
 import deliveryIcon from '@assets/deliveryboy/deliveryIcon.png';
 import GoogleMapsTracking from '../../../components/GoogleMapsTracking';
 import { useToast } from '../../../context/ToastContext';
@@ -126,6 +126,14 @@ export default function DeliveryOrderDetail() {
     const [getOtpEnabled, setGetOtpEnabled] = useState(false);
     const [isTestMode, setIsTestMode] = useState(false);
 
+    // Doorstep COD collection mode: Cash (existing) or Online (Razorpay UPI QR -> direct to Admin)
+    const [codCollectionMode, setCodCollectionMode] = useState<'CASH' | 'ONLINE'>('CASH');
+    const [upiQr, setUpiQr] = useState<DeliveryCodQr | null>(null);
+    const [upiLoading, setUpiLoading] = useState(false);
+    const [upiChecking, setUpiChecking] = useState(false);
+    const [upiPaid, setUpiPaid] = useState<{ paymentId?: string; amountPaid: number } | null>(null);
+    const [upiCheckError, setUpiCheckError] = useState('');
+
     const fetchOrder = async () => {
         if (!id) return;
         try {
@@ -162,6 +170,27 @@ export default function DeliveryOrderDetail() {
 
         socket.on('order-updated', (data: any) => {
             if (data?.orderId === id || data?.id === id) {
+                if (data?.qcDoorstepOnlinePaid) {
+                    setUpiPaid({
+                        paymentId: data.paymentId,
+                        amountPaid: Number(data.amountPaid || 0),
+                    });
+                    setCodCollectionMode('ONLINE');
+                    setUpiCheckError('');
+                }
+                fetchOrder();
+            }
+        });
+
+        socket.on('delivery-cod-qr-paid', (data: any) => {
+            if (data?.orderId === id) {
+                setUpiPaid({
+                    paymentId: data.paymentId,
+                    amountPaid: Number(data.amountPaid || 0),
+                });
+                setCodCollectionMode('ONLINE');
+                setUpiCheckError('');
+                showToast('Online UPI payment received directly by Admin!', 'success');
                 fetchOrder();
             }
         });
@@ -238,11 +267,147 @@ export default function DeliveryOrderDetail() {
     const couponDiscount = Number(order?.couponDiscount) || 0;
     const walletUsed = Number(order?.walletUsed) || 0;
     const customerTotal = Math.max(0, displayedTotal + handlingFee + smallCartFee + tipAmount + giftPackagingFee - couponDiscount);
-    const cashToCollect = order?.codAmountToCollect != null
-        ? Number(order.codAmountToCollect)
-        : Math.max(0, customerTotal - walletUsed);
+    const cashToCollect = order?.qcDoorstepOnlinePaid
+        ? 0
+        : order?.codAmountToCollect != null
+            ? Number(order.codAmountToCollect)
+            : Math.max(0, customerTotal - walletUsed);
+    const isDoorstepCod = Boolean(order && order.paymentMethod === 'COD' && !order.qcDoorstepOnlinePaid && cashToCollect >= 1);
+    const isOnlineDoorstepPaid = Boolean(order?.qcDoorstepOnlinePaid || upiPaid);
     // Anything in the cash amount not explained by the lines above (older API / unusual split orders)
-    const unexplainedCash = cashToCollect - (customerTotal - walletUsed);
+    const unexplainedCash = order?.qcDoorstepOnlinePaid ? 0 : cashToCollect - (customerTotal - walletUsed);
+
+    // Sync paid state if order reloads with qcDoorstepOnlinePaid already settled (e.g. via webhook)
+    useEffect(() => {
+        if (order?.qcDoorstepOnlinePaid && !upiPaid) {
+            setUpiPaid({
+                amountPaid: Number(order.qcDoorstepOnlineAmountPaid || 0),
+            });
+            setCodCollectionMode('ONLINE');
+        }
+    }, [order?.qcDoorstepOnlinePaid, order?.qcDoorstepOnlineAmountPaid, upiPaid]);
+
+    // If rider generated a QR earlier and refreshed/reopened the page before payment finished,
+    // rehydrate the active QR (or settle immediately if the customer already paid it).
+    const restoredQrIdRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!id || !isDoorstepCod || !order?.doorstepQrCodeId || upiQr || isOnlineDoorstepPaid) return;
+        if (restoredQrIdRef.current === order.doorstepQrCodeId) return;
+        restoredQrIdRef.current = order.doorstepQrCodeId;
+        setCodCollectionMode('ONLINE');
+        createDeliveryCodQr(id)
+            .then((qr) => {
+                if (qr.alreadyPaid) {
+                    setUpiPaid({ paymentId: qr.paymentId, amountPaid: qr.amount });
+                    fetchOrder();
+                } else {
+                    setUpiQr(qr);
+                }
+            })
+            .catch(() => {
+                // Leave cash option available if the old QR expired/couldn't be fetched
+            });
+    }, [id, isDoorstepCod, order?.doorstepQrCodeId, upiQr, isOnlineDoorstepPaid]);
+
+    // Poll Razorpay QR payment status every 3s while an unpaid QR is active
+    useEffect(() => {
+        if (!id || !upiQr || isOnlineDoorstepPaid) return;
+        let stopped = false;
+        const check = async () => {
+            try {
+                const status = await getDeliveryCodQrStatus(id, upiQr.qrCodeId);
+                if (stopped) return;
+                setUpiCheckError('');
+                if (status.paid) {
+                    setUpiPaid({ paymentId: status.paymentId, amountPaid: status.amountPaid });
+                    showToast(`₹${status.amountPaid.toFixed(2)} received online! Proceed with OTP.`, 'success');
+                    await fetchOrder();
+                } else if (status.qrStatus === 'closed') {
+                    const paymentComing = status.closeReason === 'paid' || Boolean(status.paymentsReceived);
+                    if (paymentComing) return;
+                    setUpiQr(null);
+                    showToast('The UPI QR expired before payment. Generate a new QR or collect cash.', 'info');
+                }
+            } catch (err: any) {
+                if (!stopped) {
+                    setUpiCheckError(err?.message || 'Could not verify payment status');
+                }
+            }
+        };
+        const timer = setInterval(check, 3000);
+        check();
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+        };
+    }, [id, upiQr?.qrCodeId, isOnlineDoorstepPaid]);
+
+    const handleSelectCollectionMode = async (mode: 'CASH' | 'ONLINE') => {
+        if (mode === codCollectionMode || isOnlineDoorstepPaid) return;
+        if (mode === 'CASH' && upiQr && id) {
+            try {
+                setUpiLoading(true);
+                const res = await closeDeliveryCodQr(id, upiQr.qrCodeId);
+                if (res.alreadyPaid) {
+                    setUpiPaid({ paymentId: res.paymentId, amountPaid: Number(res.amountPaid || upiQr.amount) });
+                    setCodCollectionMode('ONLINE');
+                    showToast('Payment already received online! Do not collect cash.', 'success');
+                    await fetchOrder();
+                    return;
+                }
+                setUpiQr(null);
+                setUpiCheckError('');
+            } catch (err: any) {
+                showToast(err?.message || 'Unable to cancel QR right now', 'error');
+                return;
+            } finally {
+                setUpiLoading(false);
+            }
+        }
+        setCodCollectionMode(mode);
+    };
+
+    const handleGenerateUpiQr = async () => {
+        if (!id) return;
+        try {
+            setUpiLoading(true);
+            setUpiCheckError('');
+            const qr = await createDeliveryCodQr(id);
+            if (qr.alreadyPaid) {
+                setUpiPaid({ paymentId: qr.paymentId, amountPaid: qr.amount });
+                showToast('Online payment already received for this order!', 'success');
+                await fetchOrder();
+                return;
+            }
+            setUpiQr(qr);
+        } catch (err: any) {
+            showToast(err?.message || 'Failed to generate UPI QR', 'error');
+        } finally {
+            setUpiLoading(false);
+        }
+    };
+
+    const handleCheckUpiNow = async () => {
+        if (!id || !upiQr || isOnlineDoorstepPaid) return;
+        try {
+            setUpiChecking(true);
+            setUpiCheckError('');
+            const status = await getDeliveryCodQrStatus(id, upiQr.qrCodeId);
+            if (status.paid) {
+                setUpiPaid({ paymentId: status.paymentId, amountPaid: status.amountPaid });
+                showToast(`₹${status.amountPaid.toFixed(2)} received online!`, 'success');
+                await fetchOrder();
+            } else if (status.closeReason === 'paid' || status.paymentsReceived) {
+                showToast('UPI payment is settling. Checking again in a moment...', 'info');
+            } else {
+                showToast('Payment not received yet. Ask customer to complete UPI scan.', 'info');
+            }
+        } catch (err: any) {
+            setUpiCheckError(err?.message || 'Could not check payment status');
+        } finally {
+            setUpiChecking(false);
+        }
+    };
 
     const isAssignedToMe = Boolean(
         order &&
@@ -1193,14 +1358,24 @@ export default function DeliveryOrderDetail() {
                     <div className="mt-3 pt-3 border-t border-neutral-100 flex justify-between items-center text-sm">
                         <span className="text-neutral-500 font-medium">Payment Mode</span>
                         <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                            order.paymentMethod === 'COD'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-green-100 text-green-800'
+                            isOnlineDoorstepPaid
+                                ? 'bg-green-100 text-green-800'
+                                : order.paymentMethod === 'COD'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-green-100 text-green-800'
                         }`}>
-                            {order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Prepaid / Online'}
+                            {isOnlineDoorstepPaid
+                                ? 'Paid Online (UPI QR)'
+                                : order.paymentMethod === 'COD'
+                                    ? 'Cash on Delivery'
+                                    : 'Prepaid / Online'}
                         </span>
                     </div>
-                    {order.paymentMethod === 'COD' ? (
+                    {isOnlineDoorstepPaid ? (
+                        <div className="mt-2 p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-800 font-medium text-center">
+                            ✅ ₹{Number(order.qcDoorstepOnlineAmountPaid || upiPaid?.amountPaid || 0).toFixed(2)} paid online directly to Admin via UPI QR. No cash to hand over.
+                        </div>
+                    ) : order.paymentMethod === 'COD' ? (
                         <div className="mt-2 p-3 bg-amber-50/80 border border-amber-200 rounded-xl flex justify-between items-center">
                             <div>
                                 <p className="text-xs text-amber-800 font-bold uppercase tracking-wider">Collect Cash from Customer</p>
@@ -1250,16 +1425,122 @@ export default function DeliveryOrderDetail() {
 
             </div>
 
-            {/* Customer Delivery OTP Section (only when order is Out for Delivery and has QC items) */}
+            {/* Customer Delivery OTP & COD Collection Section (only when order is Out for Delivery and has QC items) */}
             {order.status === 'Out for Delivery' && hasQcItems && (
                 <div className="fixed bottom-24 left-6 right-6 z-30">
-                    <div className="bg-white rounded-2xl p-4 shadow-2xl border border-neutral-200">
+                    <div className="bg-white rounded-2xl p-4 shadow-2xl border border-neutral-200 max-h-[75vh] overflow-y-auto">
                         {isTestMode && (
                             <div className="mb-3 px-3 py-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs font-semibold flex items-center justify-between shadow-sm">
                                 <span>⚡ Development Test Mode</span>
                                 <span className="text-[11px] text-amber-700">GPS verification bypassed</span>
                             </div>
                         )}
+
+                        {/* Cash vs Online QR Selector for COD orders */}
+                        {(isDoorstepCod || isOnlineDoorstepPaid) && !showOtpInput && (
+                            <div className="mb-3 pb-3 border-b border-neutral-100">
+                                {isOnlineDoorstepPaid ? (
+                                    <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-900">
+                                        <p className="font-bold text-sm text-green-800">✅ Paid Online to Admin</p>
+                                        <p className="mt-0.5 text-green-700">
+                                            ₹{Number(order.qcDoorstepOnlineAmountPaid || upiPaid?.amountPaid || 0).toFixed(2)} received via UPI QR. No cash collection or handover needed. Now verify OTP to finish delivery.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="flex items-center justify-between mb-2">
+                                            <span className="text-xs font-bold uppercase tracking-wider text-neutral-600">
+                                                Collect ₹{cashToCollect.toFixed(2)} via
+                                            </span>
+                                            <span className="text-[11px] text-neutral-500">Customer choice at door</span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                disabled={upiLoading}
+                                                onClick={() => handleSelectCollectionMode('CASH')}
+                                                className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                                                    codCollectionMode === 'CASH'
+                                                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                                        : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                                                }`}
+                                            >
+                                                💵 Cash
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={upiLoading}
+                                                onClick={() => handleSelectCollectionMode('ONLINE')}
+                                                className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                                                    codCollectionMode === 'ONLINE'
+                                                        ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                                                        : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                                                }`}
+                                            >
+                                                📱 Online (UPI QR)
+                                            </button>
+                                        </div>
+
+                                        {codCollectionMode === 'ONLINE' && (
+                                            <div className="mt-3">
+                                                {!upiQr ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleGenerateUpiQr}
+                                                        disabled={upiLoading}
+                                                        className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm transition-colors disabled:opacity-50"
+                                                    >
+                                                        {upiLoading ? 'Generating QR...' : `Generate Payment QR (₹${cashToCollect.toFixed(2)})`}
+                                                    </button>
+                                                ) : (
+                                                    <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-xl text-center">
+                                                        <p className="text-xs font-bold text-teal-900">
+                                                            Customer scans to pay Admin ₹{upiQr.amount.toFixed(2)}
+                                                        </p>
+                                                        {upiQr.imageUrl ? (
+                                                            <div className="my-2.5 flex justify-center">
+                                                                <img
+                                                                    src={upiQr.imageUrl}
+                                                                    alt="UPI Payment QR"
+                                                                    className="w-44 h-44 rounded-lg border border-teal-200 bg-white p-1.5 object-contain"
+                                                                />
+                                                            </div>
+                                                        ) : (
+                                                            <p className="my-2 text-xs text-teal-700">QR ID: {upiQr.qrCodeId}</p>
+                                                        )}
+                                                        <p className="text-[11px] text-teal-700 font-medium mb-2">
+                                                            ⏳ Waiting for UPI confirmation (auto-checks every 3s)...
+                                                        </p>
+                                                        {upiCheckError && (
+                                                            <p className="text-[11px] text-red-600 mb-2">{upiCheckError}</p>
+                                                        )}
+                                                        <div className="flex gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleCheckUpiNow}
+                                                                disabled={upiChecking || upiLoading}
+                                                                className="flex-1 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold disabled:opacity-50"
+                                                            >
+                                                                {upiChecking ? 'Checking...' : 'Check Payment'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSelectCollectionMode('CASH')}
+                                                                disabled={upiLoading}
+                                                                className="flex-1 py-2 rounded-lg bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 text-xs font-semibold disabled:opacity-50"
+                                                            >
+                                                                Switch to Cash
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
+
                         <p className="text-sm font-semibold text-neutral-900 mb-3">{t("delivery.customerDeliveryOtp", "Customer Delivery OTP")}</p>
 
                         {/* Distance indicator */}
@@ -1296,13 +1577,19 @@ export default function DeliveryOrderDetail() {
                             {!showOtpInput ? (
                                 <button
                                     onClick={handleSendOtp}
-                                    disabled={!getOtpEnabled || otpSending}
-                                    className={`flex-1 py-3 rounded-xl font-semibold transition-all ${getOtpEnabled && !otpSending
+                                    disabled={!getOtpEnabled || otpSending || (isDoorstepCod && codCollectionMode === 'ONLINE' && !isOnlineDoorstepPaid)}
+                                    className={`flex-1 py-3 rounded-xl font-semibold transition-all ${getOtpEnabled && !otpSending && !(isDoorstepCod && codCollectionMode === 'ONLINE' && !isOnlineDoorstepPaid)
                                         ? 'bg-green-600 text-white hover:bg-green-700 active:scale-[0.98]'
                                         : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
                                         }`}
                                 >
-                                    {otpSending ? t("delivery.sending", "Sending...") : getOtpEnabled ? t("delivery.getOtp", "Get OTP") : 'Move within 500m to get OTP'}
+                                    {otpSending
+                                        ? t("delivery.sending", "Sending...")
+                                        : (isDoorstepCod && codCollectionMode === 'ONLINE' && !isOnlineDoorstepPaid)
+                                            ? 'Complete UPI payment or switch to Cash'
+                                            : getOtpEnabled
+                                                ? t("delivery.getOtp", "Get OTP")
+                                                : 'Move within 500m to get OTP'}
                                 </button>
                             ) : (
                                 <>
