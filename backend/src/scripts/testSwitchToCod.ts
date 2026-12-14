@@ -116,6 +116,47 @@ const mkRes = () => {
     assert.equal(after.paymentStatus, "Pending");
   });
 
+  await check("customer Pay Now on COD order flips to Online/Paid, clears codAmountPending, and notifies rider room", async () => {
+    const riderId = new mongoose.Types.ObjectId();
+    const o = await mkOnlineOrder({
+      paymentMethod: "COD",
+      paymentStatus: "Pending",
+      status: "Out for Delivery",
+      deliveryBoy: riderId,
+      codAmountPending: 127,
+      onlineAmountDue: 0,
+      total: 127,
+      doorstepQrCodeId: "qr_old_123",
+      doorstepQrAmount: 127,
+      codPayNowRazorpayOrderId: "order_mock_paynow_127",
+    });
+    const emitted: Array<{ room: string; event: string; payload: any }> = [];
+    const fakeIo = {
+      to: (room: string) => ({
+        emit: (event: string, payload: any) => emitted.push({ room, event, payload }),
+      }),
+    };
+    const r: any = await paymentService.capturePayment(
+      String(o._id),
+      "order_mock_paynow_127",
+      "pay_mock_paynow_127",
+      "sig_mock_paynow_127",
+      fakeIo,
+    );
+    assert.equal(r.success, true, JSON.stringify(r));
+    const after: any = await Order.findById(o._id).lean();
+    assert.equal(after.paymentMethod, "Online");
+    assert.equal(after.paymentStatus, "Paid");
+    assert.equal(after.codAmountPending, 0);
+    assert.equal(after.onlineAmountPaid, 127);
+    assert.equal(after.codPayNowRazorpayOrderId, undefined);
+    assert.equal(after.doorstepQrCodeId, undefined);
+    const riderNotified = emitted.some(
+      (e) => e.room === `delivery-${riderId}` && e.event === "order-updated" && e.payload.paidViaOrderCheckout === true && e.payload.codAmountPending === 0,
+    );
+    assert.equal(riderNotified, true, "delivery partner room receives order-updated");
+  });
+
   await mongoose.disconnect();
   await mem.stop();
   console.log(`\nSwitch-to-COD tests: ${failed ? "FAILED" : "all passed"} (${failed} failed)`);

@@ -37,6 +37,7 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
   const watchIdRef = useRef<number | null>(null);
   const lastUpdateTimeRef = useRef<number>(0);
   const statusUpdateInFlightRef = useRef(false);
+  const usingLowAccuracyRef = useRef(false);
 
   const fetchStatus = useCallback(async (showLoading = false) => {
     if (showLoading) setIsStatusLoading(true);
@@ -97,19 +98,21 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
     return () => stopTracking();
   }, [isOnline]);
 
-  const startTracking = () => {
+  const startTracking = (highAccuracy = true) => {
     if (!navigator.geolocation) {
       setLocationError("Geolocation is not supported by your browser");
       return;
     }
 
+    stopTracking();
+    usingLowAccuracyRef.current = !highAccuracy;
     setLocationError(null);
     watchIdRef.current = navigator.geolocation.watchPosition(
       handleLocationUpdate,
       handleLocationError,
       {
-        enableHighAccuracy: true,
-        maximumAge: 0, // Force fresh GPS data
+        enableHighAccuracy: highAccuracy,
+        maximumAge: highAccuracy ? 10000 : 30000,
         timeout: 15000,
       }
     );
@@ -125,6 +128,7 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
   const handleLocationUpdate = async (position: GeolocationPosition) => {
     const { latitude, longitude } = position.coords;
     setCurrentLocation({ latitude, longitude });
+    setLocationError(null);
 
     // Battery optimization: only update backend every 30 seconds
     const now = Date.now();
@@ -148,6 +152,14 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
   };
 
   const handleLocationError = (error: GeolocationPositionError) => {
+    if (
+      (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT) &&
+      !usingLowAccuracyRef.current
+    ) {
+      startTracking(false);
+      return;
+    }
+
     let message = "An unknown error occurred with location services";
     switch (error.code) {
       case error.PERMISSION_DENIED:

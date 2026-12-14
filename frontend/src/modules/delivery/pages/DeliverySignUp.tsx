@@ -12,6 +12,7 @@ import OTPInput from "../../../components/OTPInput";
 import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import DateOfBirthSelect from "../../../components/DateOfBirthSelect";
 import GoogleMapsAutocomplete from "../../../components/GoogleMapsAutocomplete";
+import { getCurrentLocationAddress } from "../../../utils/currentLocationAddress";
 import deliveryLogo from "@assets/delivery_logo.jpg";
 
 export default function DeliverySignUp() {
@@ -87,79 +88,25 @@ export default function DeliverySignUp() {
   };
 
   // Uses GPS + reverse geocoding to fill address, city and pincode
-  const fetchCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setError("Location is not supported on this device. Please enter your address manually.");
-      return;
-    }
-
+  const fetchCurrentLocation = async () => {
     setError("");
     setIsCityLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        try {
-          const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-          if (apiKey) {
-            const response = await fetch(
-              `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${apiKey}`
-            );
-            const data = await response.json();
-            if (data.status === "OK" && data.results?.length) {
-              const result = data.results[0];
-              const comps: any[] = result.address_components || [];
-              const find = (...types: string[]) =>
-                comps.find((c) => types.some((t) => c.types.includes(t)))?.long_name || "";
-              const city =
-                find("locality") || find("administrative_area_level_3") || find("administrative_area_level_2");
-              const pincode = find("postal_code");
-              // Strip Google Plus Codes like "7JWV+3C," from the start
-              const address = String(result.formatted_address || "")
-                .replace(/^[A-Z0-9]{4}\+[A-Z0-9]{2,3},?\s*/i, "")
-                .trim();
-              setFormData((prev) => ({
-                ...prev,
-                address: address || prev.address,
-                city: city || prev.city,
-                pincode: pincode || prev.pincode,
-              }));
-              return;
-            }
-          }
-
-          // OpenStreetMap Nominatim fallback
-          const osmRes = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&accept-language=en`
-          );
-          if (osmRes.ok) {
-            const osmData = await osmRes.json();
-            const a = osmData.address || {};
-            const city = a.city || a.town || a.village || a.state_district || a.county || "";
-            setFormData((prev) => ({
-              ...prev,
-              address: osmData.display_name || prev.address,
-              city: city || prev.city,
-              pincode: a.postcode ? String(a.postcode).replace(/\D/g, "").slice(0, 6) : prev.pincode,
-            }));
-            if (osmData.display_name) return;
-          }
-          setError("Could not fetch your address automatically. Please enter it manually.");
-        } catch (err) {
-          setError("Could not fetch your address automatically. Please enter it manually.");
-        } finally {
-          setIsCityLoading(false);
-        }
-      },
-      () => {
-        setError("Location access denied. Please allow location or enter your address manually.");
-        setIsCityLoading(false);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 20000,
-        maximumAge: 0
+    try {
+      const loc = await getCurrentLocationAddress();
+      setFormData((prev) => ({
+        ...prev,
+        address: loc.address || prev.address,
+        city: loc.city || prev.city,
+        pincode: loc.pincode || prev.pincode,
+      }));
+      if (!loc.address) {
+        setError("Could not fetch your address automatically. Please enter it manually.");
       }
-    );
+    } catch (err: any) {
+      setError(err?.message || "Could not get your current location. Turn on GPS and try again.");
+    } finally {
+      setIsCityLoading(false);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

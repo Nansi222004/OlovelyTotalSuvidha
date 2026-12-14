@@ -1909,6 +1909,7 @@ export const switchOrderToCod = async (req: Request, res: Response) => {
           onlineAmountPaid: 0,
           paymentSwitchedToCodAt: new Date(),
         },
+        $unset: { codPayNowRazorpayOrderId: 1 },
       },
       { new: true },
     );

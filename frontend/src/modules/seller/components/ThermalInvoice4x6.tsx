@@ -3,6 +3,8 @@ import type { OrderDetail, OrderItem } from '../../../services/api/orderService'
 import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { BarcodeGraphic } from '../../admin/components/BarcodeLabel';
 import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
+import { useAppSettings } from '../../../context/AppSettingsContext';
+import { getAdminPrintIdentity, joinContactParts } from '../../../utils/supportContact';
 
 export interface ThermalInvoice4x6Props {
   orderDetail: OrderDetail;
@@ -13,6 +15,8 @@ export interface ThermalInvoice4x6Props {
 export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice4x6Props>(
   ({ orderDetail, channel, className = '' }, ref) => {
     const showSellerDetails = useShowSellerDetails();
+    const { settings } = useAppSettings();
+    const adminIdentity = getAdminPrintIdentity(settings);
     const formatDate = (dateString?: string) => {
       if (!dateString) return 'N/A';
       const date = new Date(dateString);
@@ -54,13 +58,20 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       ? items[0].soldBy
       : defaultStoreName;
     const seller = orderDetail.sellerDetails;
-    const hideVendorDetails = !showSellerDetails && !isPlatformOwner;
-    const billingEntityName = hideVendorDetails
-      ? 'Olovely Total Suvidha'
+    const useAdminDetails = !showSellerDetails || isPlatformOwner;
+    const billingEntityName = useAdminDetails
+      ? adminIdentity.businessName
       : (seller?.storeName || items[0]?.billingEntityName || sellerStoreName);
-    const billingEntityGstin = hideVendorDetails ? undefined : (seller?.gstin || items[0]?.billingEntityGstin);
-    const sellerAddress = hideVendorDetails ? '' : (seller?.address || '');
-    const sellerPhone = hideVendorDetails ? '' : (seller?.phone || '');
+    const billingEntityGstin = useAdminDetails
+      ? (adminIdentity.gstin || (isPlatformOwner ? (seller?.gstin || items[0]?.billingEntityGstin) : undefined))
+      : (seller?.gstin || items[0]?.billingEntityGstin);
+    const sellerAddress = useAdminDetails
+      ? (adminIdentity.address || (isPlatformOwner ? (seller?.address || '') : ''))
+      : (seller?.address || '');
+    const sellerPhone = useAdminDetails
+      ? (adminIdentity.phoneDisplay || (isPlatformOwner ? (seller?.phone || '') : ''))
+      : (seller?.phone || '');
+    const sellerEmail = useAdminDetails ? adminIdentity.email : '';
 
     // Subtotal and tax calculations
     const itemsSubtotal = items.reduce(
@@ -179,7 +190,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
         {/* Header: Brand & Document Heading */}
         <div className="text-center border-b-2 border-black pb-1 mb-1.5">
           <div className="text-[13.5pt] font-black tracking-tight uppercase leading-tight">
-            OLOVELY TOTAL SUVIDHA
+            {adminIdentity.businessName}
           </div>
           <div className="text-[8.5pt] uppercase tracking-wider font-semibold">
             {docTitle}
@@ -208,7 +219,11 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
               <strong>Pay:</strong>{' '}
               <span className="font-bold uppercase">
                 {orderDetail.paymentMethod || 'Prepaid'}{' '}
-                ({orderDetail.paymentStatus === 'Paid' ? 'PAID' : 'COD'})
+                ({orderDetail.paymentStatus === 'Paid'
+                  ? 'PAID'
+                  : String(orderDetail.paymentMethod || '').toUpperCase() === 'COD'
+                  ? 'COD'
+                  : 'PENDING'})
               </span>
             </span>
           </div>
@@ -227,10 +242,10 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
 
         {/* Seller & Customer Information Side-by-Side */}
         <div className="grid grid-cols-2 gap-1.5 border border-black p-1 mb-1.5 text-[8pt]">
-          {/* Seller / Billing Entity */}
+          {/* Seller / Admin Billing Entity */}
           <div className="border-r border-gray-400 pr-1">
             <div className="font-bold uppercase tracking-wider border-b border-gray-300 pb-0.5 mb-0.5 text-[8.5pt]">
-              Sold By (Seller)
+              {useAdminDetails ? 'Sold / Billed By' : 'Sold By (Seller)'}
             </div>
             <div className="font-bold text-[9.5pt]">{billingEntityName}</div>
             {billingEntityGstin && (
@@ -240,6 +255,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
             )}
             {sellerAddress && <div className="text-gray-700 leading-tight">{sellerAddress}</div>}
             {sellerPhone && <div>Ph: {sellerPhone}</div>}
+            {sellerEmail && <div>Email: {sellerEmail}</div>}
           </div>
 
           {/* Customer / Delivery Details */}
@@ -392,10 +408,14 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
             </div>
           )}
           <div className="text-[7pt] text-gray-700 mt-0.5 uppercase font-semibold">
-            Thank you for shopping on Olovely Total Suvidha!
+            Thank you for shopping on {adminIdentity.businessName}!
           </div>
           <div className="text-[6.5pt] text-gray-500 leading-tight">
-            Support: Contact store via Olovely App • Returns valid as per policy
+            {joinContactParts([
+              adminIdentity.phoneDisplay && `Support: ${adminIdentity.phoneDisplay}`,
+              adminIdentity.email,
+              'Returns valid as per policy',
+            ], ' · ')}
           </div>
         </div>
       </div>

@@ -105,6 +105,8 @@ export interface IOrder extends Document {
   // Doorstep UPI QR payment for COD quick-commerce orders (paid directly to Admin)
   doorstepQrCodeId?: string;
   doorstepQrAmount?: number;
+  /** Set when customer initiates "Pay now" on a COD order (distinguishes from stale Online->COD checkout orders). */
+  codPayNowRazorpayOrderId?: string;
   qcDoorstepOnlinePaid?: boolean;
   qcDoorstepOnlinePaidAt?: Date;
   qcDoorstepOnlinePaymentId?: string;
@@ -507,6 +509,10 @@ const OrderSchema = new Schema<IOrder>(
     doorstepQrAmount: {
       type: Number,
       min: 0,
+    },
+    codPayNowRazorpayOrderId: {
+      type: String,
+      trim: true,
     },
     qcDoorstepOnlinePaid: {
       type: Boolean,

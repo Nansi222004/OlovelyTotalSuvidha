@@ -4,6 +4,9 @@ import userLogo from '@assets/user_logo.jpg';
 
 export interface AppSettingsData {
   appName: string;
+  businessName?: string;
+  gstin?: string;
+  stateCode?: string;
   appLogo?: string;
   appFavicon?: string;
   estimatedDeliveryTime?: string;

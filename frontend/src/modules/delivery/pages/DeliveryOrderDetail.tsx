@@ -177,6 +177,12 @@ export default function DeliveryOrderDetail() {
                     });
                     setCodCollectionMode('ONLINE');
                     setUpiCheckError('');
+                } else if (data?.paymentStatus === 'Paid' || String(data?.paymentMethod || '').toUpperCase() === 'ONLINE') {
+                    setUpiQr(null);
+                    setUpiCheckError('');
+                    if (data?.paidViaOrderCheckout) {
+                        showToast('Customer paid online in the app! Do NOT collect cash.', 'success');
+                    }
                 }
                 fetchOrder();
             }
@@ -287,6 +293,14 @@ export default function DeliveryOrderDetail() {
         }
     }, [order?.qcDoorstepOnlinePaid, order?.qcDoorstepOnlineAmountPaid, upiPaid]);
 
+    // Clear any open doorstep QR if the customer paid online via app checkout ("Pay now")
+    useEffect(() => {
+        if (order && !isDoorstepCod && upiQr) {
+            setUpiQr(null);
+            setUpiCheckError('');
+        }
+    }, [order, isDoorstepCod, upiQr]);
+
     // If rider generated a QR earlier and refreshed/reopened the page before payment finished,
     // rehydrate the active QR (or settle immediately if the customer already paid it).
     const restoredQrIdRef = useRef<string | null>(null);
@@ -311,14 +325,18 @@ export default function DeliveryOrderDetail() {
 
     // Poll Razorpay QR payment status every 3s while an unpaid QR is active
     useEffect(() => {
-        if (!id || !upiQr || isOnlineDoorstepPaid) return;
+        if (!id || !upiQr || isOnlineDoorstepPaid || !isDoorstepCod) return;
         let stopped = false;
         const check = async () => {
             try {
                 const status = await getDeliveryCodQrStatus(id, upiQr.qrCodeId);
                 if (stopped) return;
                 setUpiCheckError('');
-                if (status.paid) {
+                if ((status as any).paidViaCustomerCheckout) {
+                    setUpiQr(null);
+                    showToast('Customer paid online in the app! Do NOT collect cash.', 'success');
+                    await fetchOrder();
+                } else if (status.paid) {
                     setUpiPaid({ paymentId: status.paymentId, amountPaid: status.amountPaid });
                     showToast(`₹${status.amountPaid.toFixed(2)} received online! Proceed with OTP.`, 'success');
                     await fetchOrder();
@@ -340,7 +358,7 @@ export default function DeliveryOrderDetail() {
             stopped = true;
             clearInterval(timer);
         };
-    }, [id, upiQr?.qrCodeId, isOnlineDoorstepPaid]);
+    }, [id, upiQr?.qrCodeId, isOnlineDoorstepPaid, isDoorstepCod]);
 
     const handleSelectCollectionMode = async (mode: 'CASH' | 'ONLINE') => {
         if (mode === codCollectionMode || isOnlineDoorstepPaid) return;
@@ -393,7 +411,11 @@ export default function DeliveryOrderDetail() {
             setUpiChecking(true);
             setUpiCheckError('');
             const status = await getDeliveryCodQrStatus(id, upiQr.qrCodeId);
-            if (status.paid) {
+            if ((status as any).paidViaCustomerCheckout) {
+                setUpiQr(null);
+                showToast('Customer paid online in the app! Do NOT collect cash.', 'success');
+                await fetchOrder();
+            } else if (status.paid) {
                 setUpiPaid({ paymentId: status.paymentId, amountPaid: status.amountPaid });
                 showToast(`₹${status.amountPaid.toFixed(2)} received online!`, 'success');
                 await fetchOrder();

@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import DeliveryHeader from '../components/DeliveryHeader';
 import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { useDeliveryUser } from '../context/DeliveryUserContext';
+import { useDeliveryStatus } from '../context/DeliveryStatusContext';
 import { getDeliveryProfile, updateProfile } from '../../../services/api/delivery/deliveryService';
 import { useToast } from '../../../context/ToastContext';
 import { useLanguage } from '../../../context/LanguageContext';
-import { getCurrentLocationAddress } from '../../../utils/currentLocationAddress';
+import { getCurrentLocationAddress, reverseGeocodeCoordinates } from '../../../utils/currentLocationAddress';
 
 export default function DeliveryProfile() {
   const navigate = useNavigate();
@@ -15,6 +16,7 @@ export default function DeliveryProfile() {
   const [isEditing, setIsEditing] = useState(false);
   const [locating, setLocating] = useState(false);
   const { userName, setUserName } = useDeliveryUser();
+  const { currentLocation } = useDeliveryStatus();
 
   const [profileData, setProfileData] = useState({
     name: '',
@@ -98,7 +100,19 @@ export default function DeliveryProfile() {
   const handleUseCurrentLocation = async () => {
     setLocating(true);
     try {
-      const loc = await getCurrentLocationAddress();
+      let loc;
+      try {
+        loc = await getCurrentLocationAddress();
+      } catch (gpsError: any) {
+        const isPermissionDenied = /permission denied/i.test(gpsError?.message || '');
+        // When DeliveryStatusContext already holds an active fix from watchPosition,
+        // reuse it instead of failing if a competing getCurrentPosition call times out.
+        if (!isPermissionDenied && currentLocation?.latitude && currentLocation?.longitude) {
+          loc = await reverseGeocodeCoordinates(currentLocation.latitude, currentLocation.longitude);
+        } else {
+          throw gpsError;
+        }
+      }
       if (!loc.address) {
         showToast("Got your location but couldn't find the address. Please type it.", "error");
         return;

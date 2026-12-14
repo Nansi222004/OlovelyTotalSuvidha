@@ -23,6 +23,7 @@ interface TrackingData {
     status: string
     orderStatus: string | null // The actual order status (Placed, Out for Delivery, Delivered, etc.)
     localDeliveryStatus: string | null
+    paymentUpdateTick: number
     isConnected: boolean
     lastUpdate: Date | null
     error: string | null
@@ -40,6 +41,7 @@ export const useDeliveryTracking = (orderId: string | undefined, enabled: boolea
         status: 'idle',
         orderStatus: null,
         localDeliveryStatus: null,
+        paymentUpdateTick: 0,
         isConnected: false,
         lastUpdate: null,
         error: null,
@@ -149,6 +151,15 @@ export const useDeliveryTracking = (orderId: string | undefined, enabled: boolea
             setTrackingData(prev => ({
                 ...prev,
                 orderStatus: data.status,
+                lastUpdate: new Date(),
+            }))
+        })
+
+        socket.on('order-updated', (data: any) => {
+            if (data?.orderId && data.orderId !== orderId) return
+            setTrackingData(prev => ({
+                ...prev,
+                paymentUpdateTick: prev.paymentUpdateTick + 1,
                 lastUpdate: new Date(),
             }))
         })

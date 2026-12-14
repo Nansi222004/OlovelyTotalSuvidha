@@ -21,29 +21,52 @@ export function hasValidStoreCoordinates(latitude: unknown, longitude: unknown):
     && Number.isFinite(lng) && lng >= -180 && lng <= 180;
 }
 
-export function getBrowserStoreCoordinates(
-  geolocation: Geolocation | undefined = typeof navigator !== 'undefined' ? navigator.geolocation : undefined
+function requestBrowserCoordinates(
+  geolocation: Geolocation,
+  options: PositionOptions
 ): Promise<StoreCoordinates> {
-  if (!geolocation) {
-    return Promise.reject(new Error('Location is not supported by this browser. Search for your store address instead.'));
-  }
-
   return new Promise((resolve, reject) => {
     geolocation.getCurrentPosition(
       (position) => resolve({
         latitude: Number(position.coords.latitude.toFixed(6)),
         longitude: Number(position.coords.longitude.toFixed(6)),
       }),
-      (error) => {
-        if (error.code === 1) {
-          reject(new Error('Location access was denied. Search for your store address or select it on the map.'));
-          return;
-        }
-        reject(new Error('Unable to get your current location. Search for your store address or try again.'));
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      (error) => reject(error),
+      options
     );
   });
+}
+
+export async function getBrowserStoreCoordinates(
+  geolocation: Geolocation | undefined = typeof navigator !== 'undefined' ? navigator.geolocation : undefined
+): Promise<StoreCoordinates> {
+  if (!geolocation) {
+    throw new Error('Location is not supported by this browser. Search for your store address instead.');
+  }
+
+  try {
+    return await requestBrowserCoordinates(geolocation, {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 10000,
+    });
+  } catch (error: any) {
+    if (error?.code === 1) {
+      throw new Error('Location access was denied. Search for your store address or select it on the map.');
+    }
+    try {
+      return await requestBrowserCoordinates(geolocation, {
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 60000,
+      });
+    } catch (fallbackError: any) {
+      if (fallbackError?.code === 1) {
+        throw new Error('Location access was denied. Search for your store address or select it on the map.');
+      }
+      throw new Error('Unable to get your current location. Search for your store address or try again.');
+    }
+  }
 }
 
 export function reverseGeocodeStoreCoordinates(

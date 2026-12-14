@@ -4,7 +4,7 @@ import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { useAppSettings } from '../../../context/AppSettingsContext';
 import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
 import olovelyLogo from '@assets/olovelylogo.jpeg';
-import { getSupportContact, joinContactParts } from '../../../utils/supportContact';
+import { getAdminPrintIdentity, getSupportContact, joinContactParts } from '../../../utils/supportContact';
 
 export interface SellerInvoiceProps {
   orderDetail: OrderDetail;
@@ -16,6 +16,7 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
     const { settings: appSettings } = useAppSettings();
     const showSellerDetails = useShowSellerDetails();
     const supportContact = getSupportContact(appSettings);
+    const adminIdentity = getAdminPrintIdentity(appSettings);
     const formatDate = (dateString?: string) => {
       if (!dateString) return 'N/A';
       const date = new Date(dateString);
@@ -192,38 +193,61 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
               />
               <div>
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight text-neutral-900 leading-tight">
-                  OLOVELY TOTAL SUVIDHA
+                  {adminIdentity.businessName.toUpperCase()}
                 </h1>
                 <p className="text-xs text-neutral-500 font-medium">
                   Hyperlocal Quick Commerce & E-Commerce Platform
                 </p>
                 <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                  Sold by:{' '}
+                  {!showSellerDetails || isPlatformOwner ? 'Sold / Billed by: ' : 'Sold by: '}
                   <span className="font-bold">
-                    {!showSellerDetails && !isPlatformOwner
-                      ? 'Olovely Total Suvidha'
+                    {!showSellerDetails || isPlatformOwner
+                      ? adminIdentity.businessName
                       : (orderDetail.sellerDetails?.storeName || billingEntityName)}
                   </span>
                 </p>
-                {(showSellerDetails || isPlatformOwner) && orderDetail.sellerDetails?.address && (
-                  <p className="text-[11px] text-neutral-600 mt-0.5">{orderDetail.sellerDetails.address}</p>
-                )}
-                {(showSellerDetails || isPlatformOwner) && (orderDetail.sellerDetails?.phone || orderDetail.sellerDetails?.email) && (
-                  <p className="text-[11px] text-neutral-600 mt-0.5">
-                    {orderDetail.sellerDetails?.phone && <>Phone: {orderDetail.sellerDetails.phone}</>}
-                    {orderDetail.sellerDetails?.phone && orderDetail.sellerDetails?.email && " · "}
-                    {orderDetail.sellerDetails?.email && <>Email: {orderDetail.sellerDetails.email}</>}
-                  </p>
-                )}
-                {(showSellerDetails || isPlatformOwner) && (orderDetail.sellerDetails?.gstin || billingEntityGstin) && (
-                  <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
-                    GSTIN: <span className="font-mono font-bold">{orderDetail.sellerDetails?.gstin || billingEntityGstin}</span>
-                  </p>
-                )}
-                {(showSellerDetails || isPlatformOwner) && orderDetail.sellerDetails?.fssaiLicNo && (
-                  <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
-                    FSSAI Lic. No: <span className="font-mono font-bold">{orderDetail.sellerDetails.fssaiLicNo}</span>
-                  </p>
+                {(!showSellerDetails || isPlatformOwner) ? (
+                  <>
+                    {adminIdentity.address && (
+                      <p className="text-[11px] text-neutral-600 mt-0.5">{adminIdentity.address}</p>
+                    )}
+                    {(adminIdentity.phoneDisplay || adminIdentity.email) && (
+                      <p className="text-[11px] text-neutral-600 mt-0.5">
+                        {joinContactParts([
+                          adminIdentity.phoneDisplay && `Phone: ${adminIdentity.phoneDisplay}`,
+                          adminIdentity.email && `Email: ${adminIdentity.email}`,
+                        ], ' · ')}
+                      </p>
+                    )}
+                    {adminIdentity.gstin && (
+                      <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
+                        GSTIN: <span className="font-mono font-bold">{adminIdentity.gstin}</span>
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {orderDetail.sellerDetails?.address && (
+                      <p className="text-[11px] text-neutral-600 mt-0.5">{orderDetail.sellerDetails.address}</p>
+                    )}
+                    {(orderDetail.sellerDetails?.phone || orderDetail.sellerDetails?.email) && (
+                      <p className="text-[11px] text-neutral-600 mt-0.5">
+                        {orderDetail.sellerDetails?.phone && <>Phone: {orderDetail.sellerDetails.phone}</>}
+                        {orderDetail.sellerDetails?.phone && orderDetail.sellerDetails?.email && " · "}
+                        {orderDetail.sellerDetails?.email && <>Email: {orderDetail.sellerDetails.email}</>}
+                      </p>
+                    )}
+                    {(orderDetail.sellerDetails?.gstin || billingEntityGstin) && (
+                      <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
+                        GSTIN: <span className="font-mono font-bold">{orderDetail.sellerDetails?.gstin || billingEntityGstin}</span>
+                      </p>
+                    )}
+                    {orderDetail.sellerDetails?.fssaiLicNo && (
+                      <p className="text-[11px] text-neutral-700 font-semibold mt-0.5">
+                        FSSAI Lic. No: <span className="font-mono font-bold">{orderDetail.sellerDetails.fssaiLicNo}</span>
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </div>

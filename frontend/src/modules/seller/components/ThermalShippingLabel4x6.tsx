@@ -3,6 +3,8 @@ import type { ShippingLabelData } from '../../../services/api/orderService';
 import { formatDeliveryAddress } from '../../../utils/addressUtils';
 import { BarcodeGraphic } from '../../admin/components/BarcodeLabel';
 import { useShowSellerDetails } from '../../../hooks/useShowSellerDetails';
+import { useAppSettings } from '../../../context/AppSettingsContext';
+import { getAdminPrintIdentity } from '../../../utils/supportContact';
 
 export interface ThermalShippingLabel4x6Props {
   label: ShippingLabelData;
@@ -12,17 +14,19 @@ export interface ThermalShippingLabel4x6Props {
 export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalShippingLabel4x6Props>(
   ({ label, className = '' }, ref) => {
     const showSellerDetails = useShowSellerDetails();
+    const { settings } = useAppSettings();
+    const adminIdentity = getAdminPrintIdentity(settings);
     const isQc = label.channel === 'QUICK_COMMERCE' || label.type === 'INTERNAL_THERMAL';
     const isPlatformPickup =
       label.isPlatformPickup !== undefined
         ? Boolean(label.isPlatformPickup)
         : /platform|olovely total suvidha/i.test(String(label.pickupStoreName || ''));
-    const hideVendorPickup = !showSellerDetails && !isPlatformPickup;
+    const showAdminDispatch = !showSellerDetails || isPlatformPickup;
     const deliveryAddr = label.deliveryAddress || {};
     const addressInfo = formatDeliveryAddress(deliveryAddr);
-    const city = deliveryAddr.city || 'Patna';
+    const city = deliveryAddr.city || adminIdentity.city || '';
     const state = deliveryAddr.state || '';
-    const pincode = deliveryAddr.pincode || '800001';
+    const pincode = deliveryAddr.pincode || adminIdentity.pincode || '';
     const landmark = deliveryAddr.landmark || '';
     const rawAddress = deliveryAddr.address || addressInfo.cleanAddress || addressInfo.formatted;
     const isCod = Boolean(label.isCod && label.codAmount && label.codAmount > 0);
@@ -48,7 +52,7 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
             style={{ width: '4in', minHeight: '6in', boxSizing: 'border-box' }}
           >
             <div className="text-center border-b-2 border-black pb-2 mb-3">
-              <div className="text-base font-black tracking-tight uppercase">OLOVELY TOTAL SUVIDHA</div>
+              <div className="text-base font-black tracking-tight uppercase">{adminIdentity.businessName}</div>
               <div className="text-[8pt] font-bold uppercase tracking-wider">ECOMMERCE SHIPPING LABEL</div>
             </div>
 
@@ -119,12 +123,14 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
         {/* Top Header */}
         <div className="flex justify-between items-center border-b-2 border-black pb-1.5 mb-1.5">
           <div>
-            <div className="text-base font-black tracking-tight leading-none uppercase">
-              OLOVELY
+            <div className="text-sm font-black tracking-tight leading-tight uppercase">
+              {adminIdentity.businessName}
             </div>
-            <div className="text-[6.5pt] font-bold tracking-widest uppercase">
-              TOTAL SUVIDHA
-            </div>
+            {(adminIdentity.phoneDisplay || adminIdentity.email) && (
+              <div className="text-[6.5pt] font-semibold text-gray-700 leading-tight">
+                {adminIdentity.phoneDisplay || adminIdentity.email}
+              </div>
+            )}
           </div>
           <div className="text-right">
             <div className="text-[7.5pt] font-black uppercase border border-black px-1.5 py-0.5 inline-block">
@@ -137,9 +143,9 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
         </div>
 
         {/* Large COD / Prepaid Prominent Banner */}
-        <div className="mb-2">
+        <div className="mb-1.5">
           {isCod ? (
-            <div className="bg-black text-white text-center py-1 px-1.5 font-black uppercase text-[10.5pt] tracking-wide border-2 border-black">
+            <div className="bg-black text-white text-center py-1 px-1.5 font-black uppercase text-[10pt] tracking-wide border-2 border-black">
               ★ COLLECT COD: ₹{Number(label.codAmount || 0).toFixed(2)} ★
             </div>
           ) : (
@@ -149,16 +155,16 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
           )}
         </div>
 
-        {/* Deliver To Customer Box (High Contrast & Big Pincode) */}
-        <div className="border-2 border-black p-2 mb-2">
+        {/* Deliver To Customer Box */}
+        <div className="border-2 border-black p-1.5 mb-1.5">
           <div className="text-[6.5pt] font-black uppercase tracking-wider border-b border-black pb-0.5 mb-1 text-gray-700">
             DELIVER TO CUSTOMER
           </div>
-          <div className="text-[11pt] font-black leading-tight uppercase">
+          <div className="text-[10.5pt] font-black leading-tight uppercase">
             {label.customerName || 'Valued Customer'}
           </div>
           {label.customerPhone && (
-            <div className="text-[9.5pt] font-bold font-mono mt-0.5">
+            <div className="text-[9pt] font-bold font-mono mt-0.5">
               📞 {label.customerPhone}
             </div>
           )}
@@ -167,33 +173,40 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
             {landmark && (
               <div className="text-[7.5pt] italic">Landmark: {landmark}</div>
             )}
-            <div>
-              {city}
-              {state ? `, ${state}` : ''}
+            <div className="flex flex-wrap items-center justify-between gap-1 mt-0.5">
+              <span>
+                {city}
+                {state ? `, ${state}` : ''}
+              </span>
+              {pincode && (
+                <span className="font-mono font-black text-[8.5pt] border border-black px-1.5 py-0.2">
+                  PIN: {pincode}
+                </span>
+              )}
             </div>
-          </div>
-          {/* Prominent PINCODE Box */}
-          <div className="mt-1.5 pt-1 border-t border-black flex justify-between items-center">
-            <span className="text-[7pt] font-bold uppercase">DELIVERY PINCODE:</span>
-            <span className="text-[12pt] font-black font-mono tracking-widest border border-black px-2 py-0.5">
-              {pincode}
-            </span>
           </div>
         </div>
 
-        {/* Pickup & Rider Routing Info */}
-        <div className="grid grid-cols-2 gap-1.5 border border-black p-1.5 mb-2 text-[7pt]">
-          {/* Pickup Store */}
+        {/* Dispatch / Admin & Rider Routing Info */}
+        <div className="grid grid-cols-2 gap-1.5 border border-black p-1.5 mb-1.5 text-[7pt]">
+          {/* Dispatch / Admin or Pickup Store */}
           <div className="border-r border-gray-400 pr-1">
             <div className="font-bold uppercase tracking-wider text-[6.5pt] border-b border-gray-300 pb-0.5 mb-0.5">
-              Pickup Store
+              {showAdminDispatch ? 'Dispatched By (Admin)' : 'Pickup Store'}
             </div>
             <div className="font-bold text-[7.5pt] leading-tight truncate">
-              {hideVendorPickup ? 'Olovely Fulfillment' : (label.pickupStoreName || 'Olovely Store')}
+              {showAdminDispatch ? adminIdentity.businessName : (label.pickupStoreName || adminIdentity.businessName)}
             </div>
             <div className="text-[6.5pt] text-gray-700 mt-0.5 line-clamp-2">
-              {hideVendorPickup ? 'Olovely Partner Dispatch' : (label.pickupAddress || 'Patna, Bihar')}
+              {showAdminDispatch
+                ? (adminIdentity.address || [adminIdentity.city, adminIdentity.state, adminIdentity.pincode].filter(Boolean).join(', '))
+                : (label.pickupAddress || adminIdentity.address)}
             </div>
+            {showAdminDispatch && adminIdentity.phoneDisplay && (
+              <div className="font-mono text-[6.5pt] mt-0.5">
+                Ph: {adminIdentity.phoneDisplay}
+              </div>
+            )}
           </div>
 
           {/* Rider / Delivery Info */}
@@ -215,16 +228,11 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
                 Ph: {label.deliveryBoy.mobile}
               </div>
             )}
-            {label.deliveryOtp && (
-              <div className="mt-0.5 font-bold">
-                OTP: <span className="font-mono">{label.deliveryOtp}</span>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Item Packing Checklist */}
-        <div className="border border-black mb-2 text-[7pt]">
+        <div className="border border-black mb-1.5 text-[7pt]">
           <div className="bg-gray-100 font-bold uppercase px-1.5 py-0.5 border-b border-black text-[6.5pt] flex justify-between">
             <span>Package Contents ({label.itemCount || label.items.length} Units)</span>
             <span>Check</span>
@@ -244,8 +252,8 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
 
         {/* Scannable Code 128 Barcode for XP-460B (203 DPI optimized) */}
         <div className="text-center pt-1 border-t-2 border-black">
-          <div className="mx-auto" style={{ maxWidth: '90%' }}>
-            <BarcodeGraphic value={label.barcodeValue || label.orderNumber} height={42} />
+          <div className="mx-auto" style={{ maxWidth: '88%' }}>
+            <BarcodeGraphic value={label.barcodeValue || label.orderNumber} height={34} />
           </div>
           <div className="font-mono text-[8pt] font-black tracking-widest mt-0.5">
             *{label.barcodeValue || label.orderNumber}*

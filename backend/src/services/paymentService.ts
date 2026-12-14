@@ -23,6 +23,46 @@ const isMockIdentifier = (razorpayOrderId?: string, razorpayPaymentId?: string, 
 
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
+const getExpectedCheckoutPayable = (order: any): number => {
+    if (String(order?.paymentMethod || '').toUpperCase() === 'COD') {
+        return round2(Number(order.codAmountPending ?? getOnlineAmountDue(order)));
+    }
+    return getOnlineAmountDue(order);
+};
+
+const closeSupersededDoorstepQrIfAny = async (qrCodeId?: string) => {
+    if (!qrCodeId) return;
+    try {
+        const { closeOrphanedDoorstepQr } = await import('./deliveryCodQrService');
+        await closeOrphanedDoorstepQr(qrCodeId);
+    } catch {
+        // Best-effort cleanup
+    }
+};
+
+const emitOrderOnlinePaymentUpdates = (io: any, order: any, paidViaOrderCheckout: boolean) => {
+    if (!io || !order) return;
+    const orderIdStr = order._id.toString();
+    const payload = {
+        orderId: orderIdStr,
+        orderNumber: order.orderNumber,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        codAmountPending: order.codAmountPending,
+        onlineAmountPaid: order.onlineAmountPaid,
+        paidViaOrderCheckout,
+    };
+    io.to(`order-${orderIdStr}`).emit('order-updated', payload);
+    const riderIds = new Set<string>();
+    if (order.deliveryBoy) riderIds.add(order.deliveryBoy.toString());
+    for (const g of order.fulfillmentGroups || []) {
+        if (g.deliveryBoy) riderIds.add(g.deliveryBoy.toString());
+    }
+    riderIds.forEach((riderId) => {
+        io.to(`delivery-${riderId}`).emit('order-updated', payload);
+    });
+};
+
 // Initialize Razorpay instance
 export const getRazorpayInstance = () => {
     const keyId = process.env.RAZORPAY_KEY_ID;
@@ -44,7 +84,8 @@ export const getRazorpayInstance = () => {
 export const createRazorpayOrder = async (
     orderId: string,
     amount: number,
-    currency: string = 'INR'
+    currency: string = 'INR',
+    notes: Record<string, string> = {}
 ) => {
     try {
         const razorpay = getRazorpayInstance();
@@ -55,6 +96,7 @@ export const createRazorpayOrder = async (
             receipt: orderId,
             notes: {
                 orderId,
+                ...notes,
             },
         };
 
@@ -284,9 +326,14 @@ export const capturePayment = async (
         };
     }
 
-    // The customer switched this order to Cash on Delivery: never mark it paid online.
-    // If money was actually captured, refund it so the customer does not pay twice.
-    if (existingOrder.paymentMethod === 'COD') {
+    const isIntentionalCodPayNow = Boolean(
+        (existingOrder as any).codPayNowRazorpayOrderId &&
+        (existingOrder as any).codPayNowRazorpayOrderId === razorpayOrderId
+    );
+
+    // The customer switched this order to Cash on Delivery before a stale checkout payment arrived:
+    // never mark it paid online unless this Razorpay order was explicitly created via Pay Now on the COD order.
+    if (String(existingOrder.paymentMethod || '').toUpperCase() === 'COD' && !isIntentionalCodPayNow) {
         if (verifyPaymentSignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
             try {
                 await refundLatePaymentOnCodOrder(existingOrder, razorpayOrderId, razorpayPaymentId);
@@ -328,7 +375,7 @@ export const capturePayment = async (
         return { success: false, message: 'Payment does not belong to this order' };
     }
 
-    const expectedPayable = getOnlineAmountDue(existingOrder);
+    const expectedPayable = getExpectedCheckoutPayable(existingOrder);
 
     let payStatus = 'captured';
     if (!isMockIdentifier(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
@@ -396,7 +443,10 @@ export const capturePayment = async (
                 };
             }
 
-            const payableAmount = getOnlineAmountDue(order);
+            const payableAmount = getExpectedCheckoutPayable(order);
+            const prevOrderStatus = order.status;
+            const wasCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
+            const prevQrCodeId = (order as any).doorstepQrCodeId as string | undefined;
 
             console.log(`\n[PAYMENT VERIFY]\nOrder ID: ${orderId}\nRazorpay Order ID: ${razorpayOrderId}\nRazorpay Payment ID: ${razorpayPaymentId}\nRazorpay Payment Status: ${payStatus}`);
 
@@ -431,10 +481,15 @@ export const capturePayment = async (
             }
 
             // Update order payment status and allocation fields
+            order.paymentMethod = 'Online';
             order.paymentStatus = 'Paid';
             order.paymentId = razorpayPaymentId;
-            order.onlineAmountPaid = payableAmount;
+            order.onlineAmountPaid = round2((wasCodOrder ? Number(order.onlineAmountPaid || 0) : 0) + payableAmount);
+            order.onlineAmountDue = 0;
             order.codAmountPending = 0;
+            (order as any).codPayNowRazorpayOrderId = undefined;
+            (order as any).doorstepQrCodeId = undefined;
+            (order as any).doorstepQrAmount = undefined;
             if (order.status === 'Pending') {
                 order.status = 'Received';
             }
@@ -443,6 +498,10 @@ export const capturePayment = async (
                 await session.commitTransaction();
             } else {
                 await order.save();
+            }
+
+            if (prevQrCodeId) {
+                await closeSupersededDoorstepQrIfAny(prevQrCodeId);
             }
 
             // Commit coupon usage if order has an uncommitted coupon
@@ -457,8 +516,8 @@ export const capturePayment = async (
 
             console.log(`\n[ORDER PAYMENT UPDATE]\nOrder ID: ${orderId}\nPayment Method: ${order.paymentMethod}\nPayment Status: ${order.paymentStatus}`);
 
-            // Notify sellers after successful payment capture
-            if (io) {
+            // Notify sellers of NEW_ORDER only when payment confirms an initial Pending order
+            if (io && prevOrderStatus === 'Pending') {
                 try {
                     const { notifySellersOfOrderUpdate } = await import('./sellerNotificationService');
                     await notifySellersOfOrderUpdate(io, order, 'NEW_ORDER');
@@ -468,17 +527,19 @@ export const capturePayment = async (
                 }
             }
 
-            // Notify customer of order placement confirmation (independent of socket.io availability)
-            try {
-                const { sendOrderStatusNotification } = await import('./notificationService');
-                const custId = (order.customer as any)?._id?.toString() || order.customer?.toString();
-                if (custId) {
-                    sendOrderStatusNotification(order._id.toString(), custId, order.status, io).catch((e) =>
-                        console.error("Error sending customer notification after online payment capture:", e)
-                    );
+            // Notify customer of initial placement confirmation only when transitioning out of Pending
+            if (prevOrderStatus === 'Pending') {
+                try {
+                    const { sendOrderStatusNotification } = await import('./notificationService');
+                    const custId = (order.customer as any)?._id?.toString() || order.customer?.toString();
+                    if (custId) {
+                        sendOrderStatusNotification(order._id.toString(), custId, order.status, io).catch((e) =>
+                            console.error("Error sending customer notification after online payment capture:", e)
+                        );
+                    }
+                } catch (notifErr) {
+                    console.error("Error sending customer notification on capturePayment:", notifErr);
                 }
-            } catch (notifErr) {
-                console.error("Error sending customer notification on capturePayment:", notifErr);
             }
 
             // Create Pending Commissions
@@ -489,10 +550,11 @@ export const capturePayment = async (
                 console.error("Failed to create pending commissions after payment:", commError);
             }
 
-            // Manifest Ecommerce shipments if any
+            // Manifest Ecommerce shipments if not already booked
             if (order.fulfillmentGroups) {
                 for (const group of order.fulfillmentGroups) {
-                    if (group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
+                    const alreadyBooked = Boolean((group as any).shiprocketOrderId || (group as any).awbCode);
+                    if (!alreadyBooked && group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
                         try {
                             const { createEcommerceShipment } = await import('./shipping/shippingService');
                             await createEcommerceShipment(order._id.toString(), group.groupId);
@@ -507,6 +569,8 @@ export const capturePayment = async (
                     }
                 }
             }
+
+            emitOrderOnlinePaymentUpdates(io, order, wasCodOrder);
 
             return {
                 success: true,
@@ -865,8 +929,12 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
             return;
         }
 
-        // Order was switched to Cash on Delivery before this payment completed: refund it, keep COD.
-        if (order.paymentMethod === 'COD') {
+        const isIntentionalCodPayNow =
+            Boolean((order as any).codPayNowRazorpayOrderId && (order as any).codPayNowRazorpayOrderId === razorpayOrderId) ||
+            payload.notes?.intent === 'COD_PAY_NOW';
+
+        // Order was switched to Cash on Delivery before a stale checkout payment completed: refund it, keep COD.
+        if (String(order.paymentMethod || '').toUpperCase() === 'COD' && !isIntentionalCodPayNow) {
             await refundLatePaymentOnCodOrder(order, razorpayOrderId, razorpayPaymentId);
             return;
         }
@@ -881,7 +949,7 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
         // (order.total includes any wallet-funded part).
         const capturedAmount = Number.isFinite(Number(payload.amount)) && Number(payload.amount) > 0
             ? round2(Number(payload.amount) / 100)
-            : getOnlineAmountDue(order);
+            : getExpectedCheckoutPayable(order);
 
         // Create or update Payment record
         if (!payment) {
@@ -916,14 +984,26 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
 
         // Update order state
         const prevPaymentStatus = order.paymentStatus;
+        const prevOrderStatus = order.status;
+        const wasCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
+        const prevQrCodeId = (order as any).doorstepQrCodeId as string | undefined;
+        order.paymentMethod = 'Online';
         order.paymentStatus = 'Paid';
         order.paymentId = razorpayPaymentId;
-        order.onlineAmountPaid = capturedAmount;
+        order.onlineAmountPaid = round2((wasCodOrder ? Number(order.onlineAmountPaid || 0) : 0) + capturedAmount);
+        order.onlineAmountDue = 0;
         order.codAmountPending = 0;
+        (order as any).codPayNowRazorpayOrderId = undefined;
+        (order as any).doorstepQrCodeId = undefined;
+        (order as any).doorstepQrAmount = undefined;
         if (order.status === 'Pending') {
             order.status = 'Received';
         }
         await order.save();
+
+        if (prevQrCodeId) {
+            await closeSupersededDoorstepQrIfAny(prevQrCodeId);
+        }
 
         // Commit coupon usage if order has an uncommitted coupon
         if (order.couponCode && !order.couponUsageCommitted) {
@@ -937,8 +1017,8 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
 
         // Execute side-effects ONLY IF transitioning into Paid for the first time
         if (prevPaymentStatus !== 'Paid') {
-            // Notify sellers
-            if (io) {
+            // Notify sellers of NEW_ORDER only when payment confirms an initial Pending order
+            if (io && prevOrderStatus === 'Pending') {
                 try {
                     const { notifySellersOfOrderUpdate } = await import('./sellerNotificationService');
                     await notifySellersOfOrderUpdate(io, order, 'NEW_ORDER');
@@ -948,17 +1028,19 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
                 }
             }
 
-            // Notify customer of order placement confirmation on first transition to Paid
-            try {
-                const { sendOrderStatusNotification } = await import('./notificationService');
-                const custId = (order.customer as any)?._id?.toString() || order.customer?.toString();
-                if (custId) {
-                    sendOrderStatusNotification(order._id.toString(), custId, order.status, io).catch((e) =>
-                        console.error("Error sending customer notification after webhook payment capture:", e)
-                    );
+            // Notify customer of order placement confirmation on first transition from Pending -> Received
+            if (prevOrderStatus === 'Pending') {
+                try {
+                    const { sendOrderStatusNotification } = await import('./notificationService');
+                    const custId = (order.customer as any)?._id?.toString() || order.customer?.toString();
+                    if (custId) {
+                        sendOrderStatusNotification(order._id.toString(), custId, order.status, io).catch((e) =>
+                            console.error("Error sending customer notification after webhook payment capture:", e)
+                        );
+                    }
+                } catch (notifErr) {
+                    console.error("Error sending customer notification on webhook capture:", notifErr);
                 }
-            } catch (notifErr) {
-                console.error("Error sending customer notification on webhook capture:", notifErr);
             }
 
             // Create Pending Commissions
@@ -969,10 +1051,11 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
                 console.error("Failed to create pending commissions after webhook payment:", commError);
             }
 
-            // Manifest Ecommerce shipments if any (idempotently)
+            // Manifest Ecommerce shipments if not already booked
             if (order.fulfillmentGroups) {
                 for (const group of order.fulfillmentGroups) {
-                    if (group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
+                    const alreadyBooked = Boolean((group as any).shiprocketOrderId || (group as any).awbCode);
+                    if (!alreadyBooked && group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
                         try {
                             const { createEcommerceShipment } = await import('./shipping/shippingService');
                             await createEcommerceShipment(order._id.toString(), group.groupId);
@@ -987,6 +1070,8 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
                     }
                 }
             }
+
+            emitOrderOnlinePaymentUpdates(io, order, wasCodOrder);
         }
     } catch (error) {
         console.error('Error handling payment captured webhook:', error);

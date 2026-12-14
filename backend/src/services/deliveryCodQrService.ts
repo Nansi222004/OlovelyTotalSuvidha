@@ -399,6 +399,27 @@ export async function getDeliveryCodQrStatus(
     };
   }
 
+  if (order.paymentStatus === "Paid" || String(order.paymentMethod || "").toUpperCase() !== "COD") {
+    await closeOrphanedDoorstepQr(qrCodeId);
+    if (order.doorstepQrCodeId === qrCodeId) {
+      await Order.updateOne(
+        { _id: order._id, doorstepQrCodeId: qrCodeId },
+        { $unset: { doorstepQrCodeId: 1, doorstepQrAmount: 1 } },
+      );
+    }
+    return {
+      qrCodeId,
+      qrStatus: "closed",
+      closeReason: "paid_via_order_checkout",
+      paymentsReceived: true,
+      paid: true,
+      settled: true,
+      paidViaCustomerCheckout: true,
+      paymentId: order.paymentId,
+      amountPaid: round2(Number(order.onlineAmountPaid || order.total || 0)),
+    };
+  }
+
   const state = await fetchQrPaymentState(qrCodeId, String(order._id));
   const expectedAmount = round2(Number(order.doorstepQrAmount || qcCtx.assignedQcCodAmount));
 
@@ -454,6 +475,22 @@ export async function closeDeliveryCodQr(
       alreadyPaid: true,
       paymentId: order.qcDoorstepOnlinePaymentId,
       amountPaid: Number(order.qcDoorstepOnlineAmountPaid || 0),
+    };
+  }
+
+  if (order.paymentStatus === "Paid" || String(order.paymentMethod || "").toUpperCase() !== "COD") {
+    await closeOrphanedDoorstepQr(qrCodeId);
+    if (order.doorstepQrCodeId === qrCodeId) {
+      order.doorstepQrCodeId = undefined;
+      order.doorstepQrAmount = undefined;
+      await order.save();
+    }
+    return {
+      closed: true,
+      alreadyPaid: true,
+      paidViaCustomerCheckout: true,
+      paymentId: order.paymentId,
+      amountPaid: round2(Number(order.onlineAmountPaid || order.total || 0)),
     };
   }
 
@@ -549,4 +586,52 @@ export async function reconcilePendingDoorstepQrBeforeOtp(
     );
   }
   return { paidOnline: false };
+}
+
+/** Best-effort close of a superseded Razorpay doorstep QR (e.g. after customer completes Pay Now). */
+export async function closeOrphanedDoorstepQr(qrCodeId: string): Promise<void> {
+  if (!QR_ID_PATTERN.test(String(qrCodeId || ""))) return;
+  try {
+    await getClient().close(qrCodeId);
+  } catch {
+    // Ignore if already closed/expired or Razorpay unavailable
+  }
+}
+
+/**
+ * Reconcile any active doorstep QR before creating a customer "Pay now" Razorpay order
+ * so the customer cannot pay twice after already scanning the rider's QR.
+ */
+export async function reconcileDoorstepQrForCustomerCheckout(
+  orderId: string,
+  io?: SocketIOServer,
+): Promise<{ alreadyPaidViaQr: boolean }> {
+  const order: any = await Order.findById(orderId).select("doorstepQrCodeId qcDoorstepOnlinePaid");
+  if (!order || order.qcDoorstepOnlinePaid) {
+    return { alreadyPaidViaQr: Boolean(order?.qcDoorstepOnlinePaid) };
+  }
+  if (!order.doorstepQrCodeId) {
+    return { alreadyPaidViaQr: false };
+  }
+  const qrId = String(order.doorstepQrCodeId);
+  let state: any;
+  try {
+    state = await fetchQrPaymentState(qrId, String(order._id));
+  } catch (err: any) {
+    if (err instanceof DeliveryCodQrError && err.statusCode === 503) {
+      return { alreadyPaidViaQr: false };
+    }
+    throw err;
+  }
+  if (state.paid && state.paymentId) {
+    await finalizeDeliveryCodQrPayment(String(order._id), qrId, state.paymentId, state.amountPaid, io);
+    return { alreadyPaidViaQr: true };
+  }
+  if (state.closeReason === "paid" || state.paymentsReceived) {
+    throw new DeliveryCodQrError(
+      409,
+      "Your UPI QR payment is currently confirming. Please refresh in a few seconds instead of paying again.",
+    );
+  }
+  return { alreadyPaidViaQr: false };
 }

@@ -1504,8 +1504,9 @@ export async function buildShippingLabelsResponse(
 
       if (isQc) {
         // Quick Commerce Local Delivery Label (4x6 Internal Thermal)
-        const isCod = order.paymentMethod === "COD";
-        const isPaid = order.paymentStatus === "Paid";
+        const isDoorstepQrPaid = Boolean((order as any).qcDoorstepOnlinePaid);
+        const isCod = order.paymentMethod === "COD" && !isDoorstepQrPaid;
+        const isPaid = order.paymentStatus === "Paid" || isDoorstepQrPaid;
         // Same rule as the rider app (deliveryOrderScopingHelper): the cash still owed
         // (codAmountPending = total − wallet portion), scoped to this group when split.
         const fullCodPending = Number((order as any).codAmountPending ?? order.total ?? group.subtotal ?? 0);
@@ -1535,9 +1536,9 @@ export async function buildShippingLabelsResponse(
             : order.deliveryBoy
             ? { name: (order.deliveryBoy as any).name, mobile: (order.deliveryBoy as any).mobile }
             : null,
-          deliveryOtp: group.deliveryOtp || order.deliveryOtp || null,
-          paymentMethod: order.paymentMethod,
-          paymentStatus: order.paymentStatus,
+          deliveryOtp: null,
+          paymentMethod: isDoorstepQrPaid && order.orderType !== "MIXED" ? "Online" : order.paymentMethod,
+          paymentStatus: isPaid ? "Paid" : order.paymentStatus,
           isCod,
           codAmount,
           barcodeValue: order.orderNumber,

@@ -488,6 +488,7 @@ export default function OrderDetail() {
     status: trackingStatus,
     orderStatus: socketOrderStatus, // Real-time order status from socket
     localDeliveryStatus: socketLocalDeliveryStatus,
+    paymentUpdateTick,
     isConnected,
     lastUpdate,
     error: trackingError,
@@ -694,6 +695,16 @@ export default function OrderDetail() {
       }
     });
   }, [socketLocalDeliveryStatus, id, fetchOrderById]);
+
+  useEffect(() => {
+    if (!paymentUpdateTick || !id) return;
+    fetchOrderById(id).then((fetchedOrder) => {
+      if (fetchedOrder) {
+        setOrder(fetchedOrder);
+        setOrderStatus(fetchedOrder.status);
+      }
+    });
+  }, [paymentUpdateTick, id, fetchOrderById]);
 
   // Simulate order status progression
   useEffect(() => {
@@ -1441,7 +1452,17 @@ export default function OrderDetail() {
         })()}
 
         {/* Payment Pending */}
-        {order?.paymentStatus !== "Paid" && order?.paymentStatus !== "Completed" && order?.paymentStatus !== "Refunded" && (
+        {(() => {
+          const isTerminalOrder = ["Cancelled", "Returned", "Delivered", "Completed"].includes(orderStatus);
+          const pendingAmount = Number(
+            order?.paymentMethod === "COD" && order?.codAmountPending != null
+              ? order.codAmountPending
+              : Math.max(0, (order?.totalAmount || order?.total || 0) - (order?.walletAmountUsed || 0)),
+          );
+          if (isTerminalOrder || pendingAmount <= 0 || ["Paid", "Completed", "Refunded"].includes(order?.paymentStatus)) {
+            return null;
+          }
+          return (
           <motion.div
             className="bg-white rounded-xl p-4 shadow-sm"
             initial={{ opacity: 0, y: 20 }}
@@ -1450,11 +1471,7 @@ export default function OrderDetail() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-semibold text-gray-900">
-                  Payment of ₹{Number(
-                    order.paymentMethod === "COD" && Number(order.codAmountPending) > 0
-                      ? order.codAmountPending
-                      : Math.max(0, (order.totalAmount || order.total || 0) - (order.walletAmountUsed || 0)),
-                  ).toFixed(2)} pending
+                  Payment of ₹{pendingAmount.toFixed(2)} pending
                 </p>
                 <p className="text-sm text-gray-500 mt-1">
                   Pay now, or pay to the delivery partner using Cash/UPI
@@ -1467,7 +1484,8 @@ export default function OrderDetail() {
               </Button>
             </div>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* Delivery Partner Assignment - Only show if no partner assigned yet during active delivery */}
         {!order?.deliveryPartner && !["Delivered", "Completed", "Cancelled", "Returned"].includes(orderStatus) && (

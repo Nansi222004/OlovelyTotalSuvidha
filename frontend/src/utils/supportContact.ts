@@ -13,6 +13,11 @@ type ContactSettings = {
   contactPhone?: string;
   businessName?: string;
   appName?: string;
+  companyAddress?: string;
+  companyCity?: string;
+  companyState?: string;
+  companyPincode?: string;
+  gstin?: string;
 } | null | undefined;
 
 /**
@@ -45,4 +50,36 @@ export function getSupportContact(settings: ContactSettings) {
 /** Joins only the configured parts, e.g. joinContactParts("Email: a@b.c", "" ) → "Email: a@b.c". */
 export function joinContactParts(parts: Array<string | false | null | undefined>, separator = " | "): string {
   return parts.filter((part): part is string => typeof part === "string" && part.trim() !== "").join(separator);
+}
+
+/**
+ * Canonical Admin / Platform billing & dispatch identity from Admin → App Settings.
+ * Used when "Show Seller Details" is OFF or for Platform-owned items so bills and
+ * shipping labels display Admin's configured business details instead of seller info.
+ */
+export function getAdminPrintIdentity(settings: ContactSettings) {
+  const contact = getSupportContact(settings);
+  const rawAddr = String(settings?.companyAddress || "").trim();
+  const city = String(settings?.companyCity || "").trim();
+  const state = String(settings?.companyState || "").trim();
+  const pincode = String(settings?.companyPincode || "").trim();
+
+  const lowerAddr = rawAddr.toLowerCase();
+  const addressParts = [
+    rawAddr,
+    city && !lowerAddr.includes(city.toLowerCase()) ? city : "",
+    state && !lowerAddr.includes(state.toLowerCase()) ? state : "",
+    pincode && !lowerAddr.includes(pincode.toLowerCase()) ? pincode : "",
+  ].filter(Boolean);
+
+  return {
+    businessName: contact.businessName,
+    address: addressParts.join(", "),
+    city,
+    state,
+    pincode,
+    email: contact.email,
+    phoneDisplay: contact.phoneDisplay,
+    gstin: String(settings?.gstin || "").trim(),
+  };
 }

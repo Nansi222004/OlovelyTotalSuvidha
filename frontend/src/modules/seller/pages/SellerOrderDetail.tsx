@@ -337,10 +337,10 @@ export default function SellerOrderDetail() {
           <h2 className="text-base sm:text-lg font-semibold">Order Action Section</h2>
         </div>
         <div className="bg-neutral-50 px-4 sm:px-6 py-4">
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-            <div className="flex-1 w-full sm:w-auto flex flex-wrap gap-3 items-center">
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+            <div className="flex flex-wrap gap-2.5 items-center">
               {['Received', 'Pending'].includes(orderStatus) ? (
-                <div className="flex gap-3 w-full sm:w-auto">
+                <div className="flex gap-2.5 w-full sm:w-auto">
                   <button
                     onClick={async () => {
                       if (isPureEcommerce) {
@@ -349,24 +349,24 @@ export default function SellerOrderDetail() {
                         setShowAssignPopup(true);
                       }
                     }}
-                    className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg transition-colors font-medium shadow-sm"
+                    className="flex-1 sm:flex-none h-10 bg-green-600 hover:bg-green-700 text-white px-5 rounded-lg transition-colors text-sm font-semibold shadow-sm whitespace-nowrap cursor-pointer"
                   >
                     Accept Order
                   </button>
                   <button
                     onClick={() => setShowRejectModal(true)}
-                    className="flex-1 sm:flex-none bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg transition-colors font-medium shadow-sm"
+                    className="flex-1 sm:flex-none h-10 bg-red-600 hover:bg-red-700 text-white px-5 rounded-lg transition-colors text-sm font-semibold shadow-sm whitespace-nowrap cursor-pointer"
                   >
                     Reject Order
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                   <select
                     // The API shows "On the way" as "Out For Delivery"; the dropdown option is "On the way"
                     value={orderStatus === 'Out For Delivery' ? 'On the way' : orderStatus}
                     onChange={(e) => handleStatusUpdate(e.target.value)}
-                    className="w-full sm:w-64 px-4 py-2 border border-neutral-300 rounded-lg text-sm text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                    className="h-10 w-full sm:w-56 px-3.5 border border-neutral-300 rounded-lg text-sm font-medium text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
                     disabled={orderStatus === 'Rejected' || orderStatus === 'Cancelled' || orderStatus === 'Delivered'}
                   >
                     {orderStatus === 'Accepted' && <option value="Accepted">Accepted</option>}
@@ -401,7 +401,7 @@ export default function SellerOrderDetail() {
                   {hasQcGroup && (!orderDetail?.deliveryBoyName || orderDetail?.deliveryBoyName === 'Self Assign') && ['Accepted', 'Processed', 'Received'].includes(orderStatus) && (
                     <button
                       onClick={() => setShowRiderModal(true)}
-                      className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                      className="inline-flex items-center gap-2 h-10 bg-teal-600 hover:bg-teal-700 text-white px-4 rounded-lg text-sm font-semibold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
                     >
                       <span>🛵</span> {isMixedOrder ? 'Assign QC Delivery Partner' : 'Assign by Seller'}
                     </button>
@@ -413,14 +413,14 @@ export default function SellerOrderDetail() {
                       type="button"
                       onClick={handleMarkCodPaid}
                       disabled={markingCodPaid}
-                      className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-10 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 rounded-lg text-sm font-semibold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
                     >
                       <span>💵</span>
                       {markingCodPaid ? 'Marking...' : 'Mark COD Paid to Admin'}
                     </button>
                   )}
                   {orderDetail.paymentMethod === 'COD' && orderDetail.codPaidToAdminAt && (
-                    <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1.5 rounded-lg text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">
                       ✓ COD Paid to Admin ({formatDate(orderDetail.codPaidToAdminAt)})
                     </span>
                   )}
@@ -428,6 +428,7 @@ export default function SellerOrderDetail() {
               )}
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
               {/* Primary Vendor Action 1: Print 4x6 Thermal Invoice / Bill */}
               <button
                 type="button"
@@ -435,15 +436,15 @@ export default function SellerOrderDetail() {
                   setThermalModalMode('INVOICE');
                   setShowThermalModal(true);
                 }}
-                className="flex items-center gap-1.5 bg-neutral-900 hover:bg-black text-white px-3.5 py-2 rounded-lg transition-colors text-sm font-bold shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-10 bg-neutral-900 hover:bg-black text-white px-3.5 rounded-lg transition-colors text-sm font-semibold shadow-xs whitespace-nowrap cursor-pointer"
                 title="Print 4×6 Thermal Invoice or Packing Slip"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0">
                   <polyline points="6 9 6 2 18 2 18 9" />
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                   <rect x="6" y="14" width="12" height="8" />
                 </svg>
-                Print Invoice / Bill
+                Thermal Bill (4×6)
               </button>
 
               {/* Primary Vendor Action 2: Print 4x6 Shipping Label */}
@@ -453,14 +454,14 @@ export default function SellerOrderDetail() {
                   setThermalModalMode('SHIPPING_LABEL');
                   setShowThermalModal(true);
                 }}
-                className="flex items-center gap-1.5 bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg transition-colors text-sm font-bold shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-10 bg-teal-700 hover:bg-teal-800 text-white px-3.5 rounded-lg transition-colors text-sm font-semibold shadow-xs whitespace-nowrap cursor-pointer"
                 title="Print 4×6 Shipping Label (QC Local or Courier)"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0">
                   <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
                   <line x1="7" y1="7" x2="7.01" y2="7" />
                 </svg>
-                Print Shipping Label
+                Shipping Label
               </button>
 
               {isMixedOrder ? (
@@ -468,14 +469,14 @@ export default function SellerOrderDetail() {
                   <button
                     type="button"
                     onClick={() => navigate(`/seller/orders/${orderDetail.id}/invoice?channel=QUICK_COMMERCE`)}
-                    className="flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-3 py-2 rounded-lg text-sm font-semibold"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap cursor-pointer"
                   >
                     QC Bill
                   </button>
                   <button
                     type="button"
                     onClick={() => navigate(`/seller/orders/${orderDetail.id}/invoice?channel=ECOMMERCE`)}
-                    className="flex items-center gap-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 border border-blue-300 px-3 py-2 rounded-lg text-sm font-semibold"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 bg-blue-100 hover:bg-blue-200 text-blue-900 border border-blue-300 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap cursor-pointer"
                   >
                     Ecommerce Bill
                   </button>
@@ -484,10 +485,10 @@ export default function SellerOrderDetail() {
                 <button
                   type="button"
                   onClick={() => setShowInvoiceModal(true)}
-                  className="flex items-center gap-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-300 px-3 py-2 rounded-lg transition-colors text-sm font-semibold cursor-pointer shadow-xs"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 bg-white hover:bg-neutral-100 text-neutral-800 border border-neutral-300 px-3.5 rounded-lg transition-colors text-sm font-semibold shadow-xs whitespace-nowrap cursor-pointer"
                   title="View Tax Invoice modal"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
@@ -498,23 +499,24 @@ export default function SellerOrderDetail() {
                 type="button"
                 onClick={handleExportPDF}
                 disabled={isExporting}
-                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg transition-colors text-sm font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 h-10 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 rounded-lg transition-colors text-sm font-semibold shadow-xs whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <polyline points="14 2 14 8 20 8" />
                   <line x1="16" y1="13" x2="8" y2="13" />
                   <line x1="16" y1="17" x2="8" y2="17" />
                   <polyline points="10 9 9 9 8 9" />
                 </svg>
-                {isExporting ? 'Exporting PDF...' : 'Export Invoice PDF'}
+                {isExporting ? 'Exporting PDF...' : 'Export PDF'}
               </button>}
               {!isMixedOrder && <button
                 type="button"
                 onClick={handlePrint}
-                className="flex items-center gap-2 bg-neutral-900 hover:bg-black text-white px-4 py-2 rounded-lg transition-colors text-sm font-semibold shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-10 bg-slate-700 hover:bg-slate-800 text-white px-3.5 rounded-lg transition-colors text-sm font-semibold shadow-xs whitespace-nowrap cursor-pointer"
+                title="Print full A4 Tax Invoice"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
                   <polyline points="6 9 6 2 18 2 18 9" />
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                   <rect x="6" y="14" width="12" height="8" />
@@ -524,6 +526,7 @@ export default function SellerOrderDetail() {
             </div>
           </div>
         </div>
+      </div>
 
         {/* View Order Details Section */}
         <div className="bg-white rounded-lg shadow-sm border border-neutral-200 overflow-hidden">

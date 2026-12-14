@@ -52,7 +52,39 @@ router.post('/create-order', authenticate, requireUserType('Customer'), async (r
             });
         }
 
-        const payableAmount = getOnlineAmountDue(order);
+        const isCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
+        if (isCodOrder && ['Cancelled', 'Returned', 'Delivered'].includes(String(order.status))) {
+            return res.status(400).json({
+                success: false,
+                message: 'This order can no longer be paid online.',
+            });
+        }
+
+        if (isCodOrder && (order as any).doorstepQrCodeId && !(order as any).qcDoorstepOnlinePaid) {
+            try {
+                const { reconcileDoorstepQrForCustomerCheckout, DeliveryCodQrError } = await import('../services/deliveryCodQrService');
+                try {
+                    const qrCheck = await reconcileDoorstepQrForCustomerCheckout(String(order._id), req.app.get('io'));
+                    if (qrCheck.alreadyPaidViaQr) {
+                        return res.status(400).json({
+                            success: false,
+                            message: 'Payment was already received via UPI QR. Please refresh this page.',
+                        });
+                    }
+                } catch (qrErr: any) {
+                    if (qrErr instanceof DeliveryCodQrError) {
+                        return res.status(qrErr.statusCode).json({ success: false, message: qrErr.message });
+                    }
+                    throw qrErr;
+                }
+            } catch (reconcileErr: any) {
+                console.warn('Doorstep QR reconcile check failed before Pay Now:', reconcileErr?.message || reconcileErr);
+            }
+        }
+
+        const payableAmount = isCodOrder
+            ? Math.round(Number(order.codAmountPending ?? getOnlineAmountDue(order)) * 100) / 100
+            : getOnlineAmountDue(order);
 
         if (order.paymentStatus === 'Paid' || payableAmount <= 0) {
             return res.status(400).json({
@@ -61,10 +93,22 @@ router.post('/create-order', authenticate, requireUserType('Customer'), async (r
             });
         }
 
-        const result = await createRazorpayOrder(orderId, payableAmount);
+        const result = await createRazorpayOrder(
+            orderId,
+            payableAmount,
+            'INR',
+            isCodOrder ? { intent: 'COD_PAY_NOW' } : undefined,
+        );
 
         if (!result.success) {
             return res.status(400).json(result);
+        }
+
+        if (isCodOrder && result.data?.razorpayOrderId) {
+            await Order.updateOne(
+                { _id: order._id, paymentMethod: 'COD' },
+                { $set: { codPayNowRazorpayOrderId: result.data.razorpayOrderId } },
+            );
         }
 
         return res.status(200).json(result);
