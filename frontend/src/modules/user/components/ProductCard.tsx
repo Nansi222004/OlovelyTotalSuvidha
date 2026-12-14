@@ -252,7 +252,7 @@ export default function ProductCard({
               {discount}% OFF
             </div>
           )}
-          {!isWholesaleActive && <ProductOfferBadge product={product} />}
+          <ProductOfferBadge product={product} />
           {isWholesaleActive && (
             <div className="bg-purple-900/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-2xs">
               Min. {wholesaleMoq} units
