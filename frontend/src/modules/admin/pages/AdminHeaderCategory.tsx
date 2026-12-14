@@ -6,7 +6,7 @@ import {
   deleteHeaderCategory,
   HeaderCategory
 } from '../../../services/api/headerCategoryService';
-import { themes } from '../../../utils/themes';
+import { themes, resolveThemeKey } from '../../../utils/themes';
 import { ICON_LIBRARY, getIconByName, IconDef } from '../../../utils/iconLibrary';
 import { useToast } from '../../../context/ToastContext';
 import ConfirmationModal from '../../../components/ConfirmationModal';
@@ -22,7 +22,7 @@ export default function AdminHeaderCategory() {
   const [selectedIconLibrary, setSelectedIconLibrary] = useState('Custom'); // Default to Custom for SVG
   const [headerCategoryIcon, setHeaderCategoryIcon] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(''); // This maps to relatedCategory
-  const [selectedTheme, setSelectedTheme] = useState('all'); // This maps to slug
+  const [selectedTheme, setSelectedTheme] = useState('all'); // Theme color key, stored in `theme`
   const [selectedStatus, setSelectedStatus] = useState<'Published' | 'Unpublished'>('Published');
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -98,7 +98,8 @@ export default function AdminHeaderCategory() {
   const filteredCategories = headerCategories.filter(category =>
     String(category.name || "").toLowerCase().includes(q) ||
     String(category.relatedCategory || "").toLowerCase().includes(q) ||
-    String(category.slug || "").toLowerCase().includes(q)
+    String(category.slug || "").toLowerCase().includes(q) ||
+    String(category.theme || "").toLowerCase().includes(q)
   );
 
   const totalPages = Math.ceil(filteredCategories.length / entriesPerPage);
@@ -127,7 +128,7 @@ export default function AdminHeaderCategory() {
         name: headerCategoryName,
         iconLibrary: selectedIconLibrary,
         iconName: headerCategoryIcon,
-        slug: selectedTheme, // Use theme as slug for color mapping
+        theme: selectedTheme, // Several header categories may share a color; the slug is set by the server from the name
         relatedCategory: selectedCategory,
         status: selectedStatus,
       };
@@ -154,7 +155,8 @@ export default function AdminHeaderCategory() {
     setSelectedIconLibrary(category.iconLibrary);
     setHeaderCategoryIcon(category.iconName);
     setSelectedCategory(category.relatedCategory || '');
-    setSelectedTheme(category.slug);
+    const themeKey = resolveThemeKey(category);
+    setSelectedTheme(themes[themeKey] ? themeKey : 'all');
     setSelectedStatus(category.status);
     setIconSearchTerm('');
   };
@@ -432,9 +434,9 @@ export default function AdminHeaderCategory() {
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-neutral-100 text-neutral-800 capitalize border border-neutral-200">
                           <div
                             className="w-2 h-2 rounded-full mr-1.5"
-                            style={{ background: themes[category.slug]?.primary[0] || '#ccc' }}
+                            style={{ background: themes[resolveThemeKey(category)]?.primary[0] || '#ccc' }}
                           />
-                          {category.slug}
+                          {resolveThemeKey(category)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm">

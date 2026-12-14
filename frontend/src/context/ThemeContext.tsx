@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
-import { getTheme, Theme } from '../utils/themes';
+import { createContext, useContext, useState, useSyncExternalStore, ReactNode } from 'react';
+import { getTheme, getThemeRegistryVersion, subscribeThemeRegistry, Theme } from '../utils/themes';
 
 interface ThemeContextType {
     activeCategory: string;
@@ -12,6 +12,8 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export function ThemeProvider({ children }: { children: ReactNode }) {
     const [activeCategory, setActiveCategory] = useState('all');
 
+    // Re-render once header categories load, so a slug restored before the fetch gets its color.
+    useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
     const currentTheme = getTheme(activeCategory);
 
     return (

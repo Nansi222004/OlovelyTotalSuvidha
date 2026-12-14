@@ -191,6 +191,43 @@ export const themes: Record<string, Theme> = {
   },
 };
 
+// Header category slug -> theme key. Header categories created before the separate
+// `theme` field existed used the theme key as their slug, so they need no entry here.
+const headerThemeBySlug = new Map<string, string>();
+const themeRegistryListeners = new Set<() => void>();
+let themeRegistryVersion = 0;
+
+export const resolveThemeKey = (category: { slug: string; theme?: string }): string =>
+  category.theme && themes[category.theme] ? category.theme : category.slug;
+
+export const registerHeaderCategoryThemes = (
+  categories: ReadonlyArray<{ slug: string; theme?: string }>
+) => {
+  let changed = false;
+  for (const category of categories) {
+    if (!category?.slug) continue;
+    const key = resolveThemeKey(category);
+    if (headerThemeBySlug.get(category.slug) !== key) {
+      headerThemeBySlug.set(category.slug, key);
+      changed = true;
+    }
+  }
+  if (changed) {
+    themeRegistryVersion++;
+    themeRegistryListeners.forEach((listener) => listener());
+  }
+};
+
+export const subscribeThemeRegistry = (listener: () => void) => {
+  themeRegistryListeners.add(listener);
+  return () => {
+    themeRegistryListeners.delete(listener);
+  };
+};
+
+export const getThemeRegistryVersion = () => themeRegistryVersion;
+
 export const getTheme = (tabId: string): Theme => {
-  return themes[tabId] || themes.all;
+  const key = headerThemeBySlug.get(tabId) || tabId;
+  return themes[key] || themes.all;
 };
