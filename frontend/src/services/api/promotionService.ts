@@ -208,6 +208,6 @@ export const offersForProduct = (
     const buy = matches(o.buyProductIds, o.buyCategoryIds);
     const getListEmpty = o.getProductIds.length === 0 && o.getCategoryIds.length === 0;
     const get = getListEmpty ? buy : matches(o.getProductIds, o.getCategoryIds);
-    return buy || get;
+    return o.sameProductOnly ? buy && get : buy || get;
   });
 };

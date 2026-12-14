@@ -11,7 +11,7 @@
  *    free candidates and makes the result independent of cart order).
  *  - sameProductOnly: cycles are formed per product; free units come from that same product.
  *  - Seller-owned promotions only ever see that seller's lines.
- *  - Wholesale-priced lines are excluded (B2B pricing is not combined with BOGO).
+ *  - Wholesale-priced lines participate in BOGO using their server-verified wholesale unit price.
  */
 
 export const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
@@ -209,7 +209,6 @@ export const computeBogo = (promotionsIn: BogoPromotion[], linesIn: BogoLine[]):
 
   const units: Unit[] = [];
   for (const line of [...lines].sort((a, b) => String(a.lineId).localeCompare(String(b.lineId)))) {
-    if (line.isWholesale) continue;
     for (let i = 0; i < line.quantity; i += 1) {
       units.push({
         key: `${line.lineId}#${String(i).padStart(5, "0")}`,

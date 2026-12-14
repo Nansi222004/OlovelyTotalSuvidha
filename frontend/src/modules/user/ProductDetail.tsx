@@ -844,8 +844,8 @@ export default function ProductDetail() {
             </div>
           )}
 
-          {/* Buy X Get Y offers this product takes part in (retail only) */}
-          {!isWholesaleActive && <ProductOfferBadge product={product} variant="detail" className="mb-2" />}
+          {/* Buy X Get Y offers this product takes part in */}
+          <ProductOfferBadge product={product} variant="detail" className="mb-2" />
 
           {/* Stock Status */}
           {isVariantAvailable ? (

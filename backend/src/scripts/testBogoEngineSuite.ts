@@ -150,7 +150,17 @@ const line = (lineId: string, productId: string, unitPrice: number, quantity: nu
 }
 {
   const r = computeBogo([promo("p", 1, 1)], [line("L1", "a", 100, 2, { isWholesale: true })]);
-  eq("Wholesale lines are excluded", r.totalDiscount, 0);
+  eq("Wholesale lines participate in BOGO", [r.totalDiscount, r.lines.L1.freeQuantity], [100, 1]);
+  const r15 = computeBogo([promo("p", 15, 1, {}, { sameProductOnly: true })], [line("L1", "mirchi", 239, 16, { isWholesale: true })]);
+  eq("Wholesale B15G1 same product: 16 units → 1 free", [r15.totalDiscount, r15.lines.L1.freeQuantity], [239, 1]);
+  const ref = computePromotionAwareRefund({
+    promotions: [promo("p", 15, 1, {}, { sameProductOnly: true })],
+    lines: [line("L1", "mirchi", 239, 16, { isWholesale: true })],
+    goneBefore: {},
+    leaving: { L1: 1 },
+    couponDiscount: 0,
+  });
+  eq("Wholesale B15G1 return 1 of 16 → refund ₹0 (free unit)", ref.refund, 0);
 }
 
 // ── Security: engine only trusts the lines it is given ───────────────────────
