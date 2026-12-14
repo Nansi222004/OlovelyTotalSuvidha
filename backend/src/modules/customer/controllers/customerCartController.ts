@@ -15,7 +15,7 @@ import { resolveAvailableStock } from '../../../utils/stockHelper';
 import { evaluateFirstOrderFreeShipping } from '../../../services/shipping/shippingPromotionService';
 import { evaluateSmallCart, evaluateCourierShipping } from '../../../services/cartChargesService';
 import { getCommerceChannels } from '../../../services/commerceChannelService';
-import { resolveInventoryOwner } from '../../../utils/inventoryHelper';
+import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from '../../../utils/inventoryHelper';
 import {
     evaluateEcommerce,
     evaluatePlatformQuickCommerce,
@@ -620,6 +620,15 @@ export const addToCart = async (req: Request, res: Response) => {
 
         const isEcommerceProduct = product.productType === 'ECOMMERCE';
         const seller = product.seller as any;
+
+        // A shop switched Offline takes no new items: Quick Commerce or Ecommerce.
+        if (isSellerShopClosed(seller, product)) {
+            return res.status(400).json({
+                success: false,
+                errorCode: 'SHOP_CLOSED',
+                message: shopClosedMessage(seller),
+            });
+        }
         // Quick Commerce is always checked against its owner-specific authoritative origin.
         let nearbySellerIds: mongoose.Types.ObjectId[] = [];
         let hasValidLocation = false;
@@ -649,14 +658,6 @@ export const addToCart = async (req: Request, res: Response) => {
             //         message: 'Location is required to add Quick Commerce items to cart'
             //     });
             // }
-
-            const isPlatformProduct = product.ownerType === 'PLATFORM' || resolveInventoryOwner(seller, product).isPlatform;
-            if (!isPlatformProduct && seller && seller.isShopOpen === false) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Seller is not available at this moment'
-                });
-            }
 
             // If coordinates are already available, preserve the existing
             // cart-stage serviceability rejection for a known unserviceable area.
@@ -929,6 +930,19 @@ export const updateCartItem = async (req: Request, res: Response) => {
 
         const product = cartItem.product as any;
         const isEcommerceProduct = cartItem.productType === 'ECOMMERCE' || product?.productType === 'ECOMMERCE';
+
+        if (product?.seller) {
+            const itemSeller = await Seller.findById(product.seller)
+                .select('isShopOpen isPlatform category email sellerName storeName')
+                .lean();
+            if (isSellerShopClosed(itemSeller, product)) {
+                return res.status(400).json({
+                    success: false,
+                    errorCode: 'SHOP_CLOSED',
+                    message: `${shopClosedMessage(itemSeller)} Please remove this item to continue.`,
+                });
+            }
+        }
 
         const channelAvailability = await getCommerceChannels();
         if (isEcommerceProduct && !channelAvailability.ecommerceEnabled) {

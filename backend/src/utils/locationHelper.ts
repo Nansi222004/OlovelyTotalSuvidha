@@ -49,8 +49,11 @@ export async function findSellersWithinRange(
 
   try {
     // Fetch all approved sellers with location data
+    // Sellers who switched their shop Offline are left out, so their items
+    // show as unavailable everywhere this list is used.
     const sellers = await Seller.find({
       status: "Approved",
+      isShopOpen: { $ne: false },
     }).select("_id location serviceRadiusKm latitude longitude");
 
     // Filter sellers where user is within their service radius

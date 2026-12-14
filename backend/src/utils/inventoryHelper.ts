@@ -23,6 +23,18 @@ export interface ResolvedInventoryOwner {
  * Uses explicit model flags (ownerType, isPlatform) with safe backward-compatible fallbacks.
  * Never silently reclassifies authentic vendors.
  */
+/**
+ * True when the product's seller has switched their shop Offline.
+ * The platform (admin) store is never treated as closed.
+ */
+export function isSellerShopClosed(sellerDoc?: any, productDoc?: any): boolean {
+  if (!sellerDoc || sellerDoc.isShopOpen !== false) return false;
+  return !resolveInventoryOwner(sellerDoc, productDoc).isPlatform;
+}
+
+export const shopClosedMessage = (sellerDoc?: any): string =>
+  `${sellerDoc?.storeName || 'This store'} is closed right now. Please try again later.`;
+
 export function resolveInventoryOwner(
   sellerDoc?: any,
   productDoc?: any

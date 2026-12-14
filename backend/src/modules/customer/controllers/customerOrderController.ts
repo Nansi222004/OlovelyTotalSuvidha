@@ -49,7 +49,7 @@ import {
 } from "../../../services/shipping/shippingPromotionService";
 import { getCommerceChannels } from "../../../services/commerceChannelService";
 import { resolveProductTaxRate } from "../../../services/productTaxService";
-import { resolveInventoryOwner } from "../../../utils/inventoryHelper";
+import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from "../../../utils/inventoryHelper";
 import { evaluateSmallCart, evaluateCourierShipping } from "../../../services/cartChargesService";
 import {
   evaluatePlatformQuickCommerce,
@@ -650,6 +650,14 @@ export const createOrder = async (req: Request, res: Response) => {
       if (!sellerDoc) {
         const err: any = new Error(`Seller not found for product "${product.productName}"`);
         err.statusCode = 400;
+        throw err;
+      }
+      if (isSellerShopClosed(sellerDoc, product)) {
+        const err: any = new Error(
+          `${shopClosedMessage(sellerDoc)} Please remove "${product.productName}" from your cart to continue.`
+        );
+        err.statusCode = 400;
+        err.errorCode = 'SHOP_CLOSED';
         throw err;
       }
       const resolvedOwner = resolveInventoryOwner(sellerDoc, product);

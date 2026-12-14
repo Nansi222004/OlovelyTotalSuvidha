@@ -40,6 +40,7 @@
     "test:header-category-theme": "node scripts/runTypeScriptTest.cjs src/scripts/testHeaderCategoryThemeIsolated.ts",
     "test:seller-signup-resubmit": "node scripts/runTypeScriptTest.cjs src/scripts/testSellerSignupResubmitIsolated.ts",
     "test:rider-pickup-radius": "node scripts/runTypeScriptTest.cjs src/scripts/testRiderPickupRadiusIsolated.ts",
+    "test:seller-shop-closed": "node scripts/runTypeScriptTest.cjs src/scripts/testSellerShopClosedIsolated.ts",
     "test:delivery-cod-qr": "node scripts/runTypeScriptTest.cjs src/scripts/testDeliveryCodQrIsolated.ts",
     "seed:grocery-kitchen": "tsx src/scripts/seedGroceryKitchen.ts",
     "seed:personal-care": "tsx src/scripts/seedPersonalCare.ts",
