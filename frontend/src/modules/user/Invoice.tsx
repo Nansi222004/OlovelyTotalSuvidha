@@ -258,13 +258,14 @@ export default function Invoice() {
   const deliveryFee = order.shipping ?? order.fees?.deliveryFee ?? 0;
   const platformFee = order.platformFee ?? order.fees?.platformFee ?? 0;
   const smallCartFee = Number(order.smallCartFee ?? order.fees?.smallCartFee ?? 0);
+  const codCharge = Number(order.codCharge ?? order.fees?.codCharge ?? 0);
   const discount = order.discount || 0;
   const tax = order.tax || 0;
   const tipAmount = getOrderTipAmount(order);
   // GST is inclusive in item prices, so it is never added to the total.
-  const totalAmount = order.totalAmount ?? order.total ?? Math.max(0, subtotal + deliveryFee + platformFee + smallCartFee + tipAmount - discount);
+  const totalAmount = order.totalAmount ?? order.total ?? Math.max(0, subtotal + deliveryFee + platformFee + smallCartFee + codCharge + tipAmount - discount);
   // Snapshot when present; for older orders derived from the stored total.
-  const giftPackagingFee = getOrderGiftPackagingFee({ ...order, total: totalAmount, shipping: deliveryFee, platformFee, smallCartFee });
+  const giftPackagingFee = getOrderGiftPackagingFee({ ...order, total: totalAmount, shipping: deliveryFee, platformFee, smallCartFee, codCharge });
   const customerName = typeof order.customerName === "string" && order.customerName.trim()
     ? order.customerName.trim()
     : (typeof addr.name === "string" && addr.name.trim() ? addr.name.trim() : "Valued Customer");
@@ -723,6 +724,14 @@ export default function Invoice() {
                 <div className="flex justify-between text-gray-600">
                   <span>Small Cart Fee</span>
                   <span className="font-semibold text-gray-900">{formatCurrency(smallCartFee)}</span>
+                </div>
+              )}
+
+              {/* COD charge */}
+              {codCharge > 0 && (
+                <div className="flex justify-between text-gray-600">
+                  <span>COD Charge</span>
+                  <span className="font-semibold text-gray-900">{formatCurrency(codCharge)}</span>
                 </div>
               )}
 

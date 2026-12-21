@@ -101,6 +101,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
     );
     const platformFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.platformFee || 0);
     const smallCartFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.smallCartFee) || 0);
+    const codCharge = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number((orderDetail as any).codCharge) || 0);
     const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
     const giftPackagingFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
     const discount = orderDetail.invoiceChannel || isMultiSeller ? scopedPromoDiscount : (orderDetail.discount || 0);
@@ -112,7 +113,7 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
     const grandTotal = orderDetail.invoiceChannel || isMultiSeller
       ? Math.max(0, itemsSubtotal + shippingCharge - discount)
       : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
-          itemsSubtotal + shippingCharge + platformFee + smallCartFee + tipAmount + giftPackagingFee - discount
+          itemsSubtotal + shippingCharge + platformFee + smallCartFee + codCharge + tipAmount + giftPackagingFee - discount
         ));
 
     // Courier AWB & carrier (for Ecommerce / Shiprocket orders)
@@ -359,6 +360,12 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
             <div className="flex justify-between py-0.5">
               <span>Small Cart Fee:</span>
               <span className="font-mono">{formatCurrency(smallCartFee)}</span>
+            </div>
+          )}
+          {codCharge > 0 && (
+            <div className="flex justify-between py-0.5">
+              <span>COD Charge:</span>
+              <span className="font-mono">{formatCurrency(codCharge)}</span>
             </div>
           )}
           {giftPackagingFee > 0 && (

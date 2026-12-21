@@ -175,9 +175,22 @@ export interface WebhookProcessResult {
   ignoredReason?: string;
 }
 
+/** What the carrier charges the platform for a booked shipment. */
+export interface ShipmentCharges {
+  totalCharge: number;
+  freightCharge: number;
+  codCharge: number;
+  zone?: string;
+  appliedWeightKg?: number;
+  courierName?: string;
+}
+
 export interface IThirdPartyCommerceProvider {
   readonly providerId: string;
   readonly providerName: string;
+
+  /** Actual charges of a booked shipment (by the carrier's order id); null when not available yet. */
+  getShipmentCharges?(externalOrderId: string): Promise<ShipmentCharges | null>;
 
   // Catalog & Inventory Verification
   fetchProductDetails?(externalSku: string): Promise<ExternalProductData>;

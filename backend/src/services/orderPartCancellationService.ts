@@ -190,7 +190,14 @@ export async function settleCancelledOrderItems(
       // Small cart fee is charged for the Quick Commerce part: returned when that part is gone.
       const smallCartFee = Math.max(0, Number((order as any).smallCartFee) || 0);
       const smallCartValue = smallCartFee > 0 && qcActiveBefore && !qcActiveAfter ? smallCartFee : 0;
-      const partValue = round2(itemsValue + shippingValue + tipValue + smallCartValue);
+      // COD charge is charged for the courier part: returned when that part is gone.
+      const codChargeAmount = Math.max(0, Number((order as any).codCharge) || 0);
+      const courierActiveBefore = allItems.some(
+        (i) => !isQcItem(i) && (targetIds.has(String(i._id)) || !FINAL_ITEM_STATUSES.includes(String(i.status))),
+      );
+      const courierActiveAfter = remainingActive.some((i) => !isQcItem(i));
+      const codChargeValue = codChargeAmount > 0 && courierActiveBefore && !courierActiveAfter ? codChargeAmount : 0;
+      const partValue = round2(itemsValue + shippingValue + tipValue + smallCartValue + codChargeValue);
 
       // ── Money ────────────────────────────────────────────────────────────────────────
       const isCod = String(order.paymentMethod || "").toUpperCase() === "COD";

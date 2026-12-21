@@ -63,6 +63,12 @@ export interface IOrder extends Document {
   platformFee: number;
   /** Small cart fee charged because the Quick Commerce items were below the admin threshold (platform income). */
   smallCartFee?: number;
+  /**
+   * COD charge collected from the customer (COD orders with courier items only), fixed at
+   * placement / switch to COD from the admin's settings at that time. Platform income that
+   * offsets the carrier's COD fee; the courier collects it with the courier part.
+   */
+  codCharge?: number;
   /** Set when the customer abandoned online payment and switched this same order to COD. */
   paymentSwitchedToCodAt?: Date;
   /** Total order discount = couponDiscount + promotionDiscount (one field, as existing consumers expect). */
@@ -263,6 +269,19 @@ export interface IFulfillmentGroup {
     lastError?: string;
     idempotencyKey?: string;
     codAmount?: number;
+    /** What the carrier actually charges the platform for this shipment (read back after booking). */
+    providerCharges?: {
+      /** Total shipment charge (freight incl. COD fee) as reported by the carrier. */
+      totalCharge?: number;
+      /** Freight part = totalCharge − codCharge. */
+      freightCharge?: number;
+      /** Carrier COD fee (0 for prepaid). */
+      codCharge?: number;
+      zone?: string;
+      appliedWeightKg?: number;
+      courierName?: string;
+      fetchedAt?: Date;
+    };
     /** Set when the app asked the carrier to cancel this booking and the carrier refused / failed. */
     cancelRequestFailedAt?: Date;
     cancelRequestError?: string;
@@ -397,6 +416,11 @@ const OrderSchema = new Schema<IOrder>(
       type: Number,
       default: 0,
       min: [0, "Small cart fee cannot be negative"],
+    },
+    codCharge: {
+      type: Number,
+      default: 0,
+      min: [0, "COD charge cannot be negative"],
     },
     paymentSwitchedToCodAt: {
       type: Date,
@@ -801,6 +825,15 @@ const OrderSchema = new Schema<IOrder>(
           idempotencyKey: { type: String, trim: true },
           // COD cash the carrier was told to collect for this shipment (fixed at booking).
           codAmount: { type: Number },
+          providerCharges: {
+            totalCharge: { type: Number },
+            freightCharge: { type: Number },
+            codCharge: { type: Number },
+            zone: { type: String, trim: true },
+            appliedWeightKg: { type: Number },
+            courierName: { type: String, trim: true },
+            fetchedAt: { type: Date },
+          },
           // The app asked the carrier to cancel this booking and it failed: the pickup may still be live.
           cancelRequestFailedAt: { type: Date },
           cancelRequestError: { type: String, trim: true },

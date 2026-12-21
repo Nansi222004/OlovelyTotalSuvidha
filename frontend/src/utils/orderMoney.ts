@@ -3,7 +3,7 @@
  * shows the same breakdown of `order.total`.
  *
  * Backend rule (customerOrderController.createOrder):
- *   total = subtotal − discount + platformFee + shipping + tipAmount + giftPackagingFee
+ *   total = subtotal − discount + platformFee + shipping + smallCartFee + codCharge + tipAmount + giftPackagingFee
  * GST is INCLUSIVE in item prices and is never added to the total.
  */
 
@@ -28,6 +28,7 @@ export const getOrderGiftPackagingFee = (order: any): number => {
     (Number(order?.platformFee ?? order?.fees?.platformFee) || 0) +
     (Number(order?.shipping ?? order?.fees?.deliveryFee) || 0) +
     (Number(order?.smallCartFee ?? order?.fees?.smallCartFee) || 0) +
+    (Number(order?.codCharge ?? order?.fees?.codCharge) || 0) +
     getOrderTipAmount(order);
   return Math.max(0, round2(total - known));
 };

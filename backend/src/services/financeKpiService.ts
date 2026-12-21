@@ -104,6 +104,8 @@ export interface FinanceKpis {
   platformFees: number;
   /** Small cart fees charged (platform income). */
   smallCartFees: number;
+  /** COD charges collected from customers (platform income; offsets carrier COD fees in courierCharges). */
+  codCharges: number;
   deliveryFees: number;
   sellerCommissions: number;
   riderEarnings: number;
@@ -131,6 +133,7 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
         promotionDiscount: { $sum: { $ifNull: ["$promotionDiscount", 0] } },
         platformFees: { $sum: { $ifNull: ["$platformFee", 0] } },
         smallCartFees: { $sum: { $ifNull: ["$smallCartFee", 0] } },
+        codCharges: { $sum: { $ifNull: ["$codCharge", 0] } },
         deliveryFees: { $sum: { $ifNull: ["$shipping", 0] } },
         tips: { $sum: { $ifNull: ["$tipAmount", 0] } },
         tipsCredited: { $sum: { $cond: [{ $ifNull: ["$tipCreditedAt", false] }, { $ifNull: ["$tipAmount", 0] }, 0] } },
@@ -291,11 +294,12 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
   const riderEarnings = round2(sum("DELIVERY_BOY", "commission"));
   const platformFees = round2(orderAgg?.platformFees || 0);
   const smallCartFees = round2(orderAgg?.smallCartFees || 0);
+  const codCharges = round2(orderAgg?.codCharges || 0);
   const deliveryFees = round2(orderAgg?.deliveryFees || 0);
   const courierCharges = round2(remitAgg?.charges || 0);
   const sellerFundedPromotionDiscount = round2(orderAgg?.sellerFundedPromotion || 0);
   const couponCostNet = round2(Math.max(0, couponDiscount - sellerFundedPromotionDiscount - returnedCouponShare));
-  const platformEarningsGross = round2(sellerCommissions + platformFees + smallCartFees + deliveryFees - riderEarnings - courierCharges);
+  const platformEarningsGross = round2(sellerCommissions + platformFees + smallCartFees + codCharges + deliveryFees - riderEarnings - courierCharges);
 
   const gateway = round2(payAgg?.refunded || 0);
   const wallet = round2(walletRefundAgg?.total || 0);
@@ -321,6 +325,7 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
     netSalesExGst,
     platformFees,
     smallCartFees,
+    codCharges,
     deliveryFees,
     sellerCommissions,
     riderEarnings,

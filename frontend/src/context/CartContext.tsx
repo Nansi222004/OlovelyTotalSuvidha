@@ -19,7 +19,7 @@ const CART_STORAGE_KEY = 'saved_cart';
 type CartCharges = Pick<
   Cart,
   'smallCartFee' | 'amountToAvoidSmallCartFee' | 'configuredSmallCartFee' | 'ecomFreeShippingThreshold' | 'amountToFreeCourierShipping'
-  | 'promotionDiscount' | 'promotions'
+  | 'promotionDiscount' | 'promotions' | 'codCharge' | 'codChargeType' | 'codChargeRate'
 >;
 const pickCartCharges = (data: any): CartCharges => ({
   smallCartFee: Number(data?.smallCartFee) || 0,
@@ -28,6 +28,9 @@ const pickCartCharges = (data: any): CartCharges => ({
   ecomFreeShippingThreshold: Number(data?.ecomFreeShippingThreshold) || 0,
   amountToFreeCourierShipping: Number(data?.amountToFreeCourierShipping) || 0,
   promotionDiscount: Number(data?.promotionDiscount) || 0,
+  codCharge: Number(data?.codCharge) || 0,
+  codChargeType: data?.codChargeType === 'PERCENTAGE' || data?.codChargeType === 'FIXED' ? data.codChargeType : undefined,
+  codChargeRate: Number(data?.codChargeRate) || undefined,
   promotions: data?.promotions && typeof data.promotions === 'object' ? data.promotions : undefined,
 });
 

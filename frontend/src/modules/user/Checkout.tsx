@@ -714,7 +714,7 @@ export default function Checkout() {
   // Small cart fee: server-computed on the Quick Commerce items (before coupon); never discounted.
   const smallCartFee = qcItems.length > 0 ? Number(cart.smallCartFee) || 0 : 0;
   const amountToAvoidSmallCartFee = smallCartFee > 0 ? Number(cart.amountToAvoidSmallCartFee) || 0 : 0;
-  const grandTotal = Math.max(
+  const totalBeforeCodCharge = Math.max(
     0,
     discountedTotal -
       promotionDiscount -
@@ -724,6 +724,12 @@ export default function Checkout() {
       smallCartFee +
       finalTipAmount,
   );
+  // COD charge: server-computed for the courier items, added only when cash is collected
+  // (COD selected and the wallet does not cover the whole order) — same rule as order placement.
+  const walletCoversWholeOrder = useWallet && totalBeforeCodCharge > 0 && walletBalance >= totalBeforeCodCharge;
+  const configuredCodCharge = ecomItems.length > 0 ? Number(cart.codCharge) || 0 : 0;
+  const codCharge = paymentMethod === "COD" && !walletCoversWholeOrder ? configuredCodCharge : 0;
+  const grandTotal = Math.round((totalBeforeCodCharge + codCharge) * 100) / 100;
   const walletDeduction = useWallet ? Math.min(walletBalance, grandTotal) : 0;
   const finalPayable = Math.max(0, grandTotal - walletDeduction);
 
@@ -799,7 +805,9 @@ export default function Checkout() {
         Boolean(item.isWholesale),
       ]),
       address: (selectedAddress as any)?.id || (selectedAddress as any)?._id || `${selectedAddress?.latitude},${selectedAddress?.longitude}`,
-      total: Number(grandTotal.toFixed(2)),
+      // Without the COD charge: an unpaid online order must still match when the customer
+      // switches it to Cash on Delivery (the server adds the COD charge on switch).
+      total: Number(totalBeforeCodCharge.toFixed(2)),
       coupon: selectedCoupon?.code || "",
       tip: finalTipAmount,
       wallet: Number(walletDeduction.toFixed(2)),
@@ -3375,6 +3383,11 @@ export default function Checkout() {
               <p className="text-[8px] mt-0.5 opacity-70">
                 (Pay when you receive)
               </p>
+              {configuredCodCharge > 0 && !walletCoversWholeOrder && (
+                <p className="text-[9px] mt-0.5 font-semibold text-amber-700">
+                  +₹{configuredCodCharge.toLocaleString("en-IN")} COD charge
+                </p>
+              )}
             </button>
           </div>
         )}
@@ -3481,6 +3494,22 @@ export default function Checkout() {
               </div>
               <span className="text-xs font-semibold text-neutral-900">
                 ₹{smallCartFee.toLocaleString("en-IN")}
+              </span>
+            </div>
+          )}
+
+          {/* COD charge (courier items, Cash on Delivery only) */}
+          {codCharge > 0 && (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs" aria-hidden="true">💵</span>
+                <span className="text-xs text-neutral-700">
+                  COD charge
+                  {cart.codChargeType === "PERCENTAGE" && cart.codChargeRate ? ` (${cart.codChargeRate}%)` : ""}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-neutral-900">
+                ₹{codCharge.toLocaleString("en-IN")}
               </span>
             </div>
           )}

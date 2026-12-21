@@ -20,6 +20,14 @@ export default function AdminBillingSettings() {
     const [smallCartFee, setSmallCartFee] = useState<number>(0);
     const [ecommerceShippingFee, setEcommerceShippingFee] = useState<number>(40);
     const [ecommerceFreeShippingThreshold, setEcommerceFreeShippingThreshold] = useState<number>(0);
+    const [ecommerceShippingEnabled, setEcommerceShippingEnabled] = useState<boolean>(true);
+    // COD charge (courier COD orders only)
+    const [codChargeEnabled, setCodChargeEnabled] = useState<boolean>(false);
+    const [codChargeType, setCodChargeType] = useState<'FIXED' | 'PERCENTAGE'>('FIXED');
+    const [codChargeValue, setCodChargeValue] = useState<number>(0);
+    const [codChargeMin, setCodChargeMin] = useState<number>(0);
+    const [codChargeMax, setCodChargeMax] = useState<number>(0);
+    const [codPreviewValue, setCodPreviewValue] = useState<number>(500);
 
     // Distance Based Config
     const [isDistanceBased, setIsDistanceBased] = useState(false);
@@ -58,6 +66,12 @@ export default function AdminBillingSettings() {
                 setSmallCartFee(data.smallCartFee || 0);
                 setEcommerceShippingFee(data.ecommerceShippingFee ?? 40);
                 setEcommerceFreeShippingThreshold(data.ecommerceFreeShippingThreshold || 0);
+                setEcommerceShippingEnabled(data.ecommerceShippingEnabled !== false);
+                setCodChargeEnabled(data.codChargeConfig?.enabled === true);
+                setCodChargeType(data.codChargeConfig?.type === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED');
+                setCodChargeValue(data.codChargeConfig?.value || 0);
+                setCodChargeMin(data.codChargeConfig?.minCharge || 0);
+                setCodChargeMax(data.codChargeConfig?.maxCharge || 0);
 
                 if (data.deliveryConfig) {
                     setIsDistanceBased(data.deliveryConfig.isDistanceBased || false);
@@ -85,7 +99,21 @@ export default function AdminBillingSettings() {
         }
     };
 
+    const validateCourierCharges = (): string | null => {
+        if (codChargeEnabled) {
+            if (codChargeValue <= 0 && codChargeMin <= 0) return 'Enter a COD charge greater than 0, or turn COD charges off.';
+            if (codChargeType === 'PERCENTAGE' && codChargeValue > 100) return 'COD charge percentage cannot exceed 100%.';
+            if (codChargeMin > 0 && codChargeMax > 0 && codChargeMin > codChargeMax) return 'Minimum COD charge cannot be more than the maximum.';
+        }
+        return null;
+    };
+
     const handleSave = async () => {
+        const chargeError = validateCourierCharges();
+        if (chargeError) {
+            showToast(chargeError, 'error');
+            return;
+        }
         try {
             setSaving(true);
 
@@ -99,6 +127,14 @@ export default function AdminBillingSettings() {
                 smallCartFee,
                 ecommerceShippingFee,
                 ecommerceFreeShippingThreshold,
+                ecommerceShippingEnabled,
+                codChargeConfig: {
+                    enabled: codChargeEnabled,
+                    type: codChargeType,
+                    value: codChargeValue,
+                    minCharge: codChargeMin,
+                    maxCharge: codChargeMax,
+                },
                 deliveryConfig: {
                     isDistanceBased,
                     baseCharge,
@@ -285,45 +321,194 @@ export default function AdminBillingSettings() {
                     </div>
                 </div>
 
-                {/* Courier (Shiprocket) shipping */}
+                {/* Shipping & COD Charges (courier / Shiprocket items) */}
                 <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-                    <h2 className="text-lg font-semibold text-gray-900 mb-1">Courier (Shiprocket) Shipping</h2>
-                    <p className="text-sm text-gray-500 mb-4 pb-2 border-b">Charged to customers for courier (E-Commerce) items, once per order.</p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <h2 className="text-lg font-semibold text-gray-900 mb-1">Shipping &amp; COD Charges</h2>
+                    <p className="text-sm text-gray-500 mb-4 pb-2 border-b">
+                        What customers pay for courier (E-Commerce / Shiprocket) items. Quick Commerce delivery is set in Delivery Configuration below.
+                        Charges are fixed on each order when it is placed: changing them here never changes existing orders.
+                    </p>
+
+                    {/* Shipping charge */}
+                    <div className="flex items-center justify-between mb-4">
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Courier Shipping Fee (₹)</label>
-                            <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={ecommerceShippingFee}
-                                    onChange={(e) => setEcommerceShippingFee(e.target.value === '' ? 0 : Number(e.target.value))}
-                                    className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
-                                    placeholder="e.g. 40"
-                                />
-                            </div>
-                            <p className="mt-1 text-xs text-gray-500">Flat amount the customer pays for courier delivery.</p>
+                            <h3 className="text-sm font-semibold text-gray-900">Courier shipping charge</h3>
+                            <p className="text-xs text-gray-500">Off = courier shipping is free for customers (the platform pays Shiprocket).</p>
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Courier Free Shipping Above (₹)</label>
-                            <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₹</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={ecommerceFreeShippingThreshold === 0 ? '' : ecommerceFreeShippingThreshold}
-                                    onChange={(e) => setEcommerceFreeShippingThreshold(e.target.value === '' ? 0 : Number(e.target.value))}
-                                    className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
-                                    placeholder="e.g. 499"
-                                />
+                        <label className="relative inline-flex items-center cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={ecommerceShippingEnabled}
+                                onChange={(e) => setEcommerceShippingEnabled(e.target.checked)}
+                                className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                        </label>
+                    </div>
+
+                    {ecommerceShippingEnabled && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Shipping charge (₹)</label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₹</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={ecommerceShippingFee}
+                                        onChange={(e) => setEcommerceShippingFee(e.target.value === '' ? 0 : Number(e.target.value))}
+                                        className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                        placeholder="e.g. 90"
+                                    />
+                                </div>
+                                <p className="mt-1 text-xs text-gray-500">Flat amount the customer pays for courier delivery, once per order.</p>
                             </div>
-                            <p className="mt-1 text-xs text-gray-500">
-                                {ecommerceFreeShippingThreshold > 0
-                                    ? `Courier shipping is free when courier items total ₹${ecommerceFreeShippingThreshold} or more.`
-                                    : 'Empty / 0 = uses the Free Delivery Threshold above (whole cart).'}
-                            </p>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Free shipping above (₹)</label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₹</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={ecommerceFreeShippingThreshold === 0 ? '' : ecommerceFreeShippingThreshold}
+                                        onChange={(e) => setEcommerceFreeShippingThreshold(e.target.value === '' ? 0 : Number(e.target.value))}
+                                        className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                        placeholder="e.g. 499"
+                                    />
+                                </div>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {ecommerceFreeShippingThreshold > 0
+                                        ? `Courier shipping is free when courier items total ₹${ecommerceFreeShippingThreshold} or more.`
+                                        : 'Empty / 0 = uses the Free Delivery Threshold above (whole cart).'}
+                                </p>
+                            </div>
                         </div>
+                    )}
+
+                    {/* COD charge */}
+                    <div className="border-t pt-5">
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-900">COD charge</h3>
+                                <p className="text-xs text-gray-500">
+                                    Extra amount for Cash on Delivery orders with courier items, to cover Shiprocket's COD fee.
+                                    Never charged on prepaid / wallet orders or Quick-Commerce-only orders.
+                                </p>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={codChargeEnabled}
+                                    onChange={(e) => setCodChargeEnabled(e.target.checked)}
+                                    className="sr-only peer"
+                                />
+                                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                            </label>
+                        </div>
+
+                        {codChargeEnabled && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="md:col-span-2">
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">COD charge type</label>
+                                    <div className="inline-flex items-center gap-1 bg-neutral-100 p-1 rounded-lg">
+                                        <button
+                                            type="button"
+                                            onClick={() => setCodChargeType('FIXED')}
+                                            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${codChargeType === 'FIXED' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Fixed amount
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCodChargeType('PERCENTAGE')}
+                                            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${codChargeType === 'PERCENTAGE' ? 'bg-white text-green-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            % of order value
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        {codChargeType === 'PERCENTAGE' ? 'COD charge (%)' : 'COD charge (₹)'}
+                                    </label>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">{codChargeType === 'PERCENTAGE' ? '%' : '₹'}</span>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={codChargeType === 'PERCENTAGE' ? 100 : undefined}
+                                            step={codChargeType === 'PERCENTAGE' ? '0.1' : '1'}
+                                            value={codChargeValue === 0 ? '' : codChargeValue}
+                                            onChange={(e) => setCodChargeValue(e.target.value === '' ? 0 : Number(e.target.value))}
+                                            className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                            placeholder={codChargeType === 'PERCENTAGE' ? 'e.g. 2' : 'e.g. 50'}
+                                        />
+                                    </div>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        {codChargeType === 'PERCENTAGE'
+                                            ? 'Percent of the courier items\' value (before coupons).'
+                                            : 'Same amount on every courier COD order.'}
+                                    </p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Minimum (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={codChargeMin === 0 ? '' : codChargeMin}
+                                            onChange={(e) => setCodChargeMin(e.target.value === '' ? 0 : Number(e.target.value))}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                            placeholder="None"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Maximum (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={codChargeMax === 0 ? '' : codChargeMax}
+                                            onChange={(e) => setCodChargeMax(e.target.value === '' ? 0 : Number(e.target.value))}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                            placeholder="None"
+                                        />
+                                    </div>
+                                    <p className="col-span-2 -mt-1 text-xs text-gray-500">Limits on the COD charge. Empty = no limit.</p>
+                                </div>
+
+                                {(() => {
+                                    const value = Math.max(0, codPreviewValue || 0);
+                                    let charge = codChargeType === 'PERCENTAGE' ? (value * codChargeValue) / 100 : codChargeValue;
+                                    if (codChargeMin > 0) charge = Math.max(charge, codChargeMin);
+                                    if (codChargeMax > 0) charge = Math.min(charge, codChargeMax);
+                                    charge = Math.round(charge * 100) / 100;
+                                    return (
+                                        <div className="md:col-span-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-medium text-gray-800">Example: COD order with courier items worth ₹</span>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={codPreviewValue}
+                                                    onChange={(e) => setCodPreviewValue(e.target.value === '' ? 0 : Number(e.target.value))}
+                                                    className="w-24 px-2 py-1 border border-gray-300 rounded-md text-sm"
+                                                />
+                                                <span className="font-medium text-gray-800">→ COD charge</span>
+                                                <span className="font-semibold text-green-700">₹{charge}</span>
+                                            </div>
+                                            <p className="mt-2 text-[11px] text-gray-500">
+                                                Shiprocket's COD fee depends on the courier and the COD amount: check your Shiprocket rate card, and the
+                                                shipping cost recovery on each order's details page. The COD charge only covers the COD fee: set the
+                                                shipping charge to cover freight.
+                                            </p>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
                     </div>
                 </div>
 

@@ -14,6 +14,8 @@ import {
   getOrderEarningBreakdown as getOrderEarningBreakdownService,
 } from "../../../services/commissionService";
 import Seller from "../../../models/Seller";
+import { computeShippingRecovery } from "../../../services/shipping/shippingRecoveryService";
+import { syncShipmentProviderCharges } from "../../../services/shipping/shippingService";
 import { createApprovedReturnLogistics, ReturnLogisticsError } from "../../../services/returnShippingService";
 import { recordReturn } from "../../../services/inventoryService";
 import {
@@ -276,6 +278,55 @@ export const getOrderCODBreakdown = asyncHandler(
           ? "Self Assign: Delivery boy has no share. Delivery charge goes to seller(s)."
           : undefined,
       },
+    });
+  },
+);
+
+/**
+ * Shipping cost recovery: customer shipping + COD charge vs the carrier's freight + COD fee.
+ * GET /admin/orders/:id/shipping-recovery
+ */
+export const getOrderShippingRecovery = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid order id" });
+    }
+    const order = await Order.findById(id)
+      .select("paymentMethod subtotal codCharge fulfillmentGroups")
+      .lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+    return res.status(200).json({ success: true, data: computeShippingRecovery(order) });
+  },
+);
+
+/**
+ * Re-read the carrier's actual charges for the order's booked shipments (read-only towards the carrier).
+ * POST /admin/orders/:id/shipping-recovery/refresh
+ */
+export const refreshOrderShippingRecovery = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid order id" });
+    }
+    const exists = await Order.exists({ _id: id });
+    if (!exists) return res.status(404).json({ success: false, message: "Order not found" });
+    let updated = 0;
+    try {
+      updated = await syncShipmentProviderCharges(id);
+    } catch (e: any) {
+      return res.status(502).json({ success: false, message: `Could not read carrier charges: ${e?.message || e}` });
+    }
+    const order = await Order.findById(id)
+      .select("paymentMethod subtotal codCharge fulfillmentGroups")
+      .lean();
+    return res.status(200).json({
+      success: true,
+      message: updated > 0
+        ? `Carrier charges updated for ${updated} shipment${updated === 1 ? "" : "s"}.`
+        : "No carrier charges available yet (the shipment may not have an AWB yet).",
+      data: computeShippingRecovery(order),
     });
   },
 );

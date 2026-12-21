@@ -50,7 +50,7 @@ import {
 import { getCommerceChannels } from "../../../services/commerceChannelService";
 import { resolveProductTaxRate } from "../../../services/productTaxService";
 import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from "../../../utils/inventoryHelper";
-import { evaluateSmallCart, evaluateCourierShipping } from "../../../services/cartChargesService";
+import { evaluateSmallCart, evaluateCourierShipping, evaluateCodCharge } from "../../../services/cartChargesService";
 import {
   evaluatePlatformQuickCommerce,
   evaluateSellerQuickCommerce,
@@ -1056,8 +1056,8 @@ export const createOrder = async (req: Request, res: Response) => {
       deliveryFee = 0;
     }
 
-    // Courier (Shiprocket) shipping: admin flat fee, free above the courier threshold
-    // (or the global free-delivery threshold when no courier threshold is set).
+    // Courier (Shiprocket) shipping: the admin's fixed fee (or free when shipping charges are off),
+    // free above the courier threshold (or the global free-delivery threshold when none is set).
     let ecomShippingFee = 0;
     if (ecomItemIds.length > 0) {
       ecomShippingFee = evaluateCourierShipping(settings, {
@@ -1250,8 +1250,21 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
       }
     }
 
-    const remainingPayable = Number((finalTotal - walletAmountUsed).toFixed(2));
+    let remainingPayable = Number((finalTotal - walletAmountUsed).toFixed(2));
     newOrder.walletAmountUsed = Number(walletAmountUsed.toFixed(2));
+
+    // COD charge: only when cash is actually collected (not fully wallet-paid, not online) and the
+    // order has courier items. Added once here; the courier collects it with the courier part.
+    const willPayByCod =
+      !(walletAmountUsed > 0 && remainingPayable === 0) &&
+      paymentMethod !== "Online" &&
+      paymentMethod !== "razorpay";
+    const codCharge = evaluateCodCharge(settings, {
+      isCod: willPayByCod,
+      courierValue: ecomItemIds.length > 0 ? ecomSubtotal : 0,
+    }).charge;
+    if (codCharge > 0) remainingPayable = Number((remainingPayable + codCharge).toFixed(2));
+    const orderTotal = Number((finalTotal + codCharge).toFixed(2));
 
     if (walletAmountUsed > 0 && remainingPayable === 0) {
       newOrder.paymentMethod = "Wallet";
@@ -1343,8 +1356,8 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     newOrder.subtotal = Number(calculatedSubtotal.toFixed(2));
     // Informational GST already included in item prices; never add it to total again.
     newOrder.tax = Number(calculatedTax.toFixed(2));
-    newOrder.total = Number(finalTotal.toFixed(2));
-    newOrder.grandTotal = Number(finalTotal.toFixed(2)); // Sync grandTotal alias
+    newOrder.total = orderTotal;
+    newOrder.grandTotal = orderTotal; // Sync grandTotal alias
     newOrder.items = orderItemIds;
     newOrder.shipping = Number(combinedShippingFee.toFixed(2)); // Combined QC + Ecommerce shipping (₹0 if promo applied)
     newOrder.firstOrderFreeShippingApplied = firstOrderPromo.applied;
@@ -1352,6 +1365,7 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     newOrder.shippingDiscount = Number(firstOrderPromo.shippingDiscount.toFixed(2));
     newOrder.platformFee = Number(platformFee.toFixed(2)); // Platform fee charged once
     newOrder.smallCartFee = Number(smallCartFee.toFixed(2)); // Small cart fee (QC below threshold), platform income
+    newOrder.codCharge = codCharge; // COD charge snapshot (settings may change later)
     if (deliveryDistanceKm !== undefined && Number.isFinite(deliveryDistanceKm)) {
       newOrder.deliveryDistanceKm = deliveryDistanceKm;
     }
@@ -1601,6 +1615,7 @@ export const getMyOrders = async (req: Request, res: Response) => {
           platformFee: orderObj.platformFee || 0,
           deliveryFee: orderObj.shipping || 0,
           smallCartFee: Number(orderObj.smallCartFee) || 0,
+          codCharge: Number(orderObj.codCharge) || 0,
         },
         firstOrderFreeShippingApplied: Boolean(orderObj.firstOrderFreeShippingApplied),
         normalShippingAmount: orderObj.normalShippingAmount ?? (orderObj.shipping || 0),
@@ -1770,6 +1785,7 @@ export const getOrderById = async (req: Request, res: Response) => {
         platformFee: orderObj.platformFee || 0,
         deliveryFee: orderObj.shipping || 0,
         smallCartFee: Number(orderObj.smallCartFee) || 0,
+        codCharge: Number(orderObj.codCharge) || 0,
       },
       firstOrderFreeShippingApplied: Boolean(orderObj.firstOrderFreeShippingApplied),
       normalShippingAmount: orderObj.normalShippingAmount ?? (orderObj.shipping || 0),
@@ -1904,7 +1920,17 @@ export const switchOrderToCod = async (req: Request, res: Response) => {
       });
     }
 
-    const codAmountPending = Number(Math.max(0, (order.total || 0) - (order.walletAmountUsed || 0)).toFixed(2));
+    // COD charge (admin settings now) for the courier part; computed from the total WITHOUT any
+    // earlier COD charge and written with $set, so a retried / repeated switch never adds it twice.
+    const switchSettings = await AppSettings.getSettings();
+    const courierValue = (order.fulfillmentGroups || [])
+      .filter((g: any) => (g.fulfillmentType === "COURIER_SHIPPING" || g.fulfillmentType === "THIRD_PARTY_API") && g.status !== "Cancelled")
+      .reduce((s: number, g: any) => s + Math.max(0, Number(g.subtotal) || 0), 0);
+    const previousCodCharge = Math.max(0, Number(order.codCharge) || 0);
+    const totalWithoutCodCharge = Math.max(0, (Number(order.total) || 0) - previousCodCharge);
+    const switchCodCharge = evaluateCodCharge(switchSettings, { isCod: true, courierValue }).charge;
+    const switchedTotal = Number((totalWithoutCodCharge + switchCodCharge).toFixed(2));
+    const codAmountPending = Number(Math.max(0, switchedTotal - (order.walletAmountUsed || 0)).toFixed(2));
     // Atomic: only one request can switch it, and never after a payment capture flipped it.
     const switched: any = await Order.findOneAndUpdate(
       { _id: order._id, customer: userId, paymentMethod: order.paymentMethod, paymentStatus: "Pending", status: "Pending" },
@@ -1912,6 +1938,9 @@ export const switchOrderToCod = async (req: Request, res: Response) => {
         $set: {
           paymentMethod: "COD",
           status: "Received",
+          codCharge: switchCodCharge,
+          total: switchedTotal,
+          grandTotal: switchedTotal,
           codAmountPending,
           onlineAmountDue: 0,
           onlineAmountPaid: 0,

@@ -148,6 +148,34 @@ export async function checkPincode(pincode: string, providerId?: string) {
 }
 
 /**
+ * Reads what the carrier charges for each booked courier shipment of an order and stores it on
+ * the group (`thirdPartyOrderDetails.providerCharges`). Read-only towards the carrier; safe to
+ * repeat. Returns the number of groups updated.
+ */
+export async function syncShipmentProviderCharges(orderId: string, groupId?: string): Promise<number> {
+  const order = await Order.findById(orderId);
+  if (!order) throw new Error(`Order not found: ${orderId}`);
+  let updated = 0;
+  for (const group of order.fulfillmentGroups || []) {
+    if (groupId && group.groupId !== groupId) continue;
+    if (group.fulfillmentType !== 'COURIER_SHIPPING' && group.fulfillmentType !== 'THIRD_PARTY_API') continue;
+    const tpd: any = group.thirdPartyOrderDetails;
+    const externalOrderId = tpd?.externalOrderId;
+    if (!externalOrderId) continue;
+    const provider = getShippingProvider(tpd?.providerId);
+    if (typeof provider.getShipmentCharges !== 'function') continue;
+    const charges = await provider.getShipmentCharges(String(externalOrderId));
+    if (!charges) continue;
+    await Order.updateOne(
+      { _id: order._id, 'fulfillmentGroups.groupId': group.groupId },
+      { $set: { 'fulfillmentGroups.$.thirdPartyOrderDetails.providerCharges': { ...charges, fetchedAt: new Date() } } },
+    );
+    updated++;
+  }
+  return updated;
+}
+
+/**
  * Dispatch / Create Ecommerce Shipment for a Fulfillment Group
  *
  * Uses Idempotency Key: OLV-<ORDER_ID>-<GROUP_HASH> (see shiprocketOrderIds.ts; Shiprocket max 50 chars)
@@ -243,7 +271,9 @@ export async function createEcommerceShipment(
   const dimensionsCm = maxLen > 0 && maxWid > 0 && maxHgt > 0 ? { length: maxLen, width: maxWid, height: maxHgt } : undefined;
 
   // COD: the courier must collect exactly the courier share the platform expects it to remit
-  // (courier items + shipping + platform fee − coupon − wallet; the tip is collected by the rider).
+  // (courier items + shipping + platform fee + COD charge − coupon − wallet; the tip is collected
+  // by the rider). The COD charge is already inside that amount (order.codAmountPending), so it
+  // reaches the carrier once, as part of `transaction_charges` — it is never added separately.
   // Prepaid: also pass platform fee / gift fee & coupon discount so Shiprocket's invoice value matches.
   let codAmount: number | undefined;
   let prepaidTransactionCharges: number | undefined;
@@ -339,6 +369,14 @@ export async function createEcommerceShipment(
 
   group.status = 'Shipped';
   await order.save();
+
+  // Record what the carrier charges for this shipment (freight + COD fee) for the admin's
+  // shipping cost recovery view. Best-effort and read-only: admin can refresh it later.
+  if (process.env.NODE_ENV !== 'test') {
+    syncShipmentProviderCharges(order._id.toString(), group.groupId).catch((e) =>
+      console.warn(`[Shipping] Could not read carrier charges for ${group.groupId}:`, e?.message || e)
+    );
+  }
 
   // Trigger customer fulfillment group update email with tracking details
   import('../orderEmailService').then(({ sendCustomerFulfillmentGroupEmail }) => {

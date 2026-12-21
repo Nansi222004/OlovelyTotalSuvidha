@@ -10,6 +10,7 @@ import {
 import { cache } from "../../../utils/cache";
 import { GSTIN_PATTERN, normalizeStateCode, validateStateIdentity } from "../../../utils/indianStates";
 import { validatePlatformQuickCommerceFulfillment } from "../../../services/productServiceabilityService";
+import { validateCourierChargeSettings } from "../../../services/cartChargesService";
 
 /**
  * Get app settings
@@ -114,6 +115,33 @@ export const updateAppSettings = asyncHandler(
       updateData.companyState = stateIdentity.name;
       updateData.stateCode = stateIdentity.code;
       updateData.gstin = gstin;
+    }
+
+    // ── COURIER SHIPPING & COD CHARGES ─────────────────────────────────────
+    const courierChargeKeys = [
+      "ecommerceShippingEnabled", "ecommerceShippingFee", "codChargeConfig",
+    ];
+    if (courierChargeKeys.some((key) => Object.prototype.hasOwnProperty.call(updateData, key))) {
+      if (updateData.codChargeConfig && typeof updateData.codChargeConfig === "object") {
+        const current: any = (settings?.toObject() as any)?.codChargeConfig || {};
+        const incoming = updateData.codChargeConfig;
+        // Merge so a partial update keeps the other COD fields; store clean numbers.
+        updateData.codChargeConfig = {
+          enabled: incoming.enabled !== undefined ? incoming.enabled === true : current.enabled === true,
+          type: incoming.type ?? current.type ?? "FIXED",
+          value: Number(incoming.value ?? current.value ?? 0),
+          minCharge: Number(incoming.minCharge ?? current.minCharge ?? 0),
+          maxCharge: Number(incoming.maxCharge ?? current.maxCharge ?? 0),
+        };
+      }
+      const effective = { ...(settings?.toObject() || {}), ...updateData } as any;
+      const chargeError = validateCourierChargeSettings(effective);
+      if (chargeError) {
+        return res.status(400).json({ success: false, message: chargeError });
+      }
+      if (updateData.ecommerceShippingEnabled !== undefined) {
+        updateData.ecommerceShippingEnabled = updateData.ecommerceShippingEnabled !== false;
+      }
     }
 
     // ── COMMERCE CHANNELS INVARIANT VALIDATION ──────────────────────────────

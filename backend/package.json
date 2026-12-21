@@ -42,6 +42,7 @@
     "test:rider-pickup-radius": "node scripts/runTypeScriptTest.cjs src/scripts/testRiderPickupRadiusIsolated.ts",
     "test:seller-shop-closed": "node scripts/runTypeScriptTest.cjs src/scripts/testSellerShopClosedIsolated.ts",
     "test:delivery-cod-qr": "node scripts/runTypeScriptTest.cjs src/scripts/testDeliveryCodQrIsolated.ts",
+    "test:cod-charges": "node scripts/runTypeScriptTest.cjs src/scripts/testCodChargesIsolated.ts",
     "seed:grocery-kitchen": "tsx src/scripts/seedGroceryKitchen.ts",
     "seed:personal-care": "tsx src/scripts/seedPersonalCare.ts",
     "seed:grocery-categories": "tsx src/scripts/seedGroceryCategories.ts",

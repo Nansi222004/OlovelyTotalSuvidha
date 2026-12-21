@@ -92,6 +92,14 @@ export interface AppSettings {
   smallCartFee?: number;
   ecommerceShippingFee?: number;
   ecommerceFreeShippingThreshold?: number;
+  ecommerceShippingEnabled?: boolean;
+  codChargeConfig?: {
+    enabled: boolean;
+    type: 'FIXED' | 'PERCENTAGE';
+    value: number;
+    minCharge: number;
+    maxCharge: number;
+  };
   firstOrderFreeShippingEnabled?: boolean;
   commerceChannels?: {
     quickCommerceEnabled?: boolean;

@@ -115,13 +115,14 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
     const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
     const giftPackagingFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
     const smallCartFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number((orderDetail as any).smallCartFee) || 0);
+    const codCharge = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number((orderDetail as any).codCharge) || 0);
 
     // Authoritative grand total: strictly seller-scoped for multi-seller, order-snapshot for single-seller.
     // GST is inclusive in item prices, so it is never added.
     const computedGrandTotal = orderDetail.invoiceChannel || isMultiSeller
       ? Math.max(0, itemsSubtotal + shippingCharge - discount)
       : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
-          itemsSubtotal + shippingCharge + platformFee + smallCartFee + tipAmount + giftPackagingFee - discount
+          itemsSubtotal + shippingCharge + platformFee + smallCartFee + codCharge + tipAmount + giftPackagingFee - discount
         ));
 
     const renderItemRows = (items: OrderItem[], startIndex: number) => {
@@ -470,6 +471,14 @@ export const SellerInvoice = React.forwardRef<HTMLDivElement, SellerInvoiceProps
               <div className="flex justify-between text-neutral-700">
                 <span>Small Cart Fee:</span>
                 <span className="font-semibold text-neutral-900">{formatCurrency(smallCartFee)}</span>
+              </div>
+            )}
+
+            {/* COD charge (order-level, platform income) */}
+            {codCharge > 0 && (
+              <div className="flex justify-between text-neutral-700">
+                <span>COD Charge:</span>
+                <span className="font-semibold text-neutral-900">{formatCurrency(codCharge)}</span>
               </div>
             )}
 

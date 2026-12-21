@@ -99,6 +99,8 @@ export interface OrderDetail {
   shippingDiscount?: number;
   platformFee?: number;
   smallCartFee?: number;
+  /** COD charge (courier COD orders), part of total. */
+  codCharge?: number;
   tipAmount?: number;
   giftPackagingFee?: number;
   discount?: number;

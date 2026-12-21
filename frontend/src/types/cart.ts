@@ -37,6 +37,11 @@ export interface Cart {
   /** Courier free-shipping threshold (0 = follows freeDeliveryThreshold). */
   ecomFreeShippingThreshold?: number;
   amountToFreeCourierShipping?: number;
+  /** COD charge added when Cash on Delivery is selected (courier items only). Server-computed. */
+  codCharge?: number;
+  codChargeType?: 'FIXED' | 'PERCENTAGE';
+  /** Percent, when codChargeType is PERCENTAGE. */
+  codChargeRate?: number;
   /** Automatic Buy X Get Y discount on free units. Server-computed; subtract from total. */
   promotionDiscount?: number;
   /** Applied offers (with free items by cart item id) and "add N more" nudges. Server-computed. */

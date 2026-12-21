@@ -1390,6 +1390,7 @@ export default function OrderDetail() {
           const delivery = Number(order.shipping ?? order.deliveryFee ?? 0);
           const platformFee = Number(order.platformFee || 0);
           const smallCartFee = Number(order.smallCartFee ?? order.fees?.smallCartFee ?? 0);
+          const codCharge = Number(order.codCharge ?? order.fees?.codCharge ?? 0);
           const tip = Number(order.tipAmount || 0);
           const discount = Number(order.discount || 0);
           // order.discount = coupon + Buy X Get Y offer; show them separately
@@ -1406,6 +1407,7 @@ export default function OrderDetail() {
             ["Delivery", delivery > 0 ? money(delivery) : "Free"],
             ...(platformFee > 0 ? [["Handling", money(platformFee)] as [string, string]] : []),
             ...(smallCartFee > 0 ? [["Small cart fee", money(smallCartFee)] as [string, string]] : []),
+            ...(codCharge > 0 ? [["COD charge", money(codCharge)] as [string, string]] : []),
             ...(tip > 0 ? [["Delivery partner tip", money(tip)] as [string, string]] : []),
             ...(offerDiscount > 0 ? [[offerLabels ? `Offer (${offerLabels})` : "Offer discount", `−${money(offerDiscount)}`, "text-green-700"] as [string, string, string]] : []),
             ...(couponDiscount > 0 ? [["Coupon discount", `−${money(couponDiscount)}`, "text-green-700"] as [string, string, string]] : []),

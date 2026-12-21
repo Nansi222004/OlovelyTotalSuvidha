@@ -80,6 +80,18 @@ export interface IAppSettings extends Document {
   smallCartFee?: number;
   ecommerceShippingFee?: number;
   ecommerceFreeShippingThreshold?: number;
+  /** Courier shipping charge to the customer. OFF → courier shipping is always free for the customer. */
+  ecommerceShippingEnabled?: boolean;
+  /** Extra charge to the customer on COD orders that contain courier (Shiprocket) items. */
+  codChargeConfig?: {
+    enabled: boolean;
+    type: "FIXED" | "PERCENTAGE";
+    /** Rupees (FIXED) or percent of the courier items' value (PERCENTAGE). */
+    value: number;
+    /** Bounds on the computed charge (0 = no bound). */
+    minCharge: number;
+    maxCharge: number;
+  };
   /** Admin promotional setting: give new customers free shipping on their first eligible order */
   firstOrderFreeShippingEnabled?: boolean;
   deliveryConfig?: {
@@ -402,6 +414,17 @@ const AppSettingsSchema = new Schema<IAppSettings>(
       type: Number,
       default: 499,
       min: [0, "Ecommerce free shipping threshold cannot be negative"],
+    },
+    ecommerceShippingEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    codChargeConfig: {
+      enabled: { type: Boolean, default: false },
+      type: { type: String, enum: ["FIXED", "PERCENTAGE"], default: "FIXED" },
+      value: { type: Number, default: 0, min: [0, "COD charge cannot be negative"] },
+      minCharge: { type: Number, default: 0, min: [0, "Minimum COD charge cannot be negative"] },
+      maxCharge: { type: Number, default: 0, min: [0, "Maximum COD charge cannot be negative"] },
     },
     firstOrderFreeShippingEnabled: {
       type: Boolean,

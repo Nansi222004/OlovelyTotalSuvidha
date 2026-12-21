@@ -21,6 +21,7 @@ import { SellerInvoice } from '../../seller/components/SellerInvoice';
 import { exportElementToPdf } from '../../../utils/invoicePdfExport';
 import type { OrderDetail } from '../../../services/api/orderService';
 import { getOrderTipAmount, getOrderGiftPackagingFee } from '../../../utils/orderMoney';
+import ShippingRecoveryCard from '../components/ShippingRecoveryCard';
 
 const ALLOWED_ORDER_TRANSITIONS: Record<string, string[]> = {
   Received: ['Accepted', 'Cancelled', 'Rejected'],
@@ -305,6 +306,7 @@ export default function AdminOrderDetail() {
     appliedPromotions: (order as any).appliedPromotions || [],
     platformFee: (order as any).platformFee || 0,
     smallCartFee: (order as any).smallCartFee || 0,
+    codCharge: (order as any).codCharge || 0,
     tipAmount: orderTipAmount,
     giftPackagingFee: orderGiftFee,
     couponCode: order.couponCode,
@@ -975,6 +977,9 @@ export default function AdminOrderDetail() {
             </div>
           )}
 
+          {/* Courier shipping cost recovery (Shiprocket) */}
+          {order._id && <ShippingRecoveryCard orderId={order._id} />}
+
           {/* Earning breakdown for Admin (COD & Online) */}
           {earningBreakdown && (
             <div className="bg-white rounded-xl shadow-sm border border-teal-100 p-6 space-y-4">
@@ -1000,6 +1005,12 @@ export default function AdminOrderDetail() {
                   <div className="flex justify-between text-neutral-700">
                     <span>Small Cart Fee:</span>
                     <span className="font-semibold">₹{Number(earningBreakdown.smallCartFee).toFixed(2)}</span>
+                  </div>
+                )}
+                {Number(earningBreakdown.codCharge) > 0 && (
+                  <div className="flex justify-between text-neutral-700">
+                    <span>COD Charge:</span>
+                    <span className="font-semibold">₹{Number(earningBreakdown.codCharge).toFixed(2)}</span>
                   </div>
                 )}
                 {orderGiftFee > 0 && (
@@ -1071,6 +1082,12 @@ export default function AdminOrderDetail() {
                   <div className="flex justify-between text-emerald-800">
                     <span>Small Cart Fee:</span>
                     <span className="font-semibold">₹{Number(earningBreakdown.smallCartFee).toFixed(2)}</span>
+                  </div>
+                )}
+                {Number(earningBreakdown.codCharge) > 0 && (
+                  <div className="flex justify-between text-emerald-800">
+                    <span>COD Charge:</span>
+                    <span className="font-semibold">₹{Number(earningBreakdown.codCharge).toFixed(2)}</span>
                   </div>
                 )}
                 {platformOwnSales > 0 && (

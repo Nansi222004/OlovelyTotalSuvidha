@@ -13,7 +13,7 @@ import Seller from '../../../models/Seller';
 import { checkWholesaleEligibility, validateWholesalePrice } from '../../../utils/categoryChannelHelper';
 import { resolveAvailableStock } from '../../../utils/stockHelper';
 import { evaluateFirstOrderFreeShipping } from '../../../services/shipping/shippingPromotionService';
-import { evaluateSmallCart, evaluateCourierShipping } from '../../../services/cartChargesService';
+import { evaluateSmallCart, evaluateCourierShipping, evaluateCodCharge } from '../../../services/cartChargesService';
 import { getCommerceChannels } from '../../../services/commerceChannelService';
 import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from '../../../utils/inventoryHelper';
 import {
@@ -326,6 +326,11 @@ const buildUnifiedCartResponse = async (
         ecomSubtotal: ecomItems.length > 0 ? ecomSubtotal : 0,
         cartSubtotal: totalProductSubtotal,
     });
+    // What checkout adds when the customer picks Cash on Delivery (0 for other methods).
+    const codChargeEval = evaluateCodCharge(settings, {
+        isCod: true,
+        courierValue: ecomItems.length > 0 ? ecomSubtotal : 0,
+    });
     let ecomShippingFee = ecomItems.length > 0 ? courier.fee : 0;
     const smallCart = evaluateSmallCart(settings, {
         qcSubtotal: qcItems.length > 0 ? qcSubtotal : 0,
@@ -447,6 +452,10 @@ const buildUnifiedCartResponse = async (
         configuredSmallCartFee: smallCart.feeModeEnabled ? Number(settings?.smallCartFee) || 0 : 0,
         ecomFreeShippingThreshold: courier.freeThreshold,
         amountToFreeCourierShipping: ecomShippingFee > 0 ? courier.amountToFree : 0,
+        // Added to the payable amount ONLY when Cash on Delivery is selected (server applies the same rule).
+        codCharge: codChargeEval.charge,
+        codChargeType: codChargeEval.charge > 0 ? codChargeEval.config.type : undefined,
+        codChargeRate: codChargeEval.charge > 0 && codChargeEval.config.type === 'PERCENTAGE' ? codChargeEval.config.value : undefined,
     };
 };
 

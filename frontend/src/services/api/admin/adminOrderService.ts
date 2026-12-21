@@ -350,6 +350,7 @@ export interface EarningBreakdown {
   sellerEarningsList: { sellerId: string; amount: number; sellerName?: string; isPlatform?: boolean }[];
   platformFee: number;
   smallCartFee?: number;
+  codCharge?: number;
   totalDeliveryCharge: number;
   deliveryBoyCommission: number;
   adminDeliveryCommission: number;
@@ -368,6 +369,49 @@ export const getOrderEarningBreakdown = async (
   const response = await api.get<ApiResponse<EarningBreakdown>>(
     `/admin/orders/${id}/earning-breakdown`,
   );
+  return response.data;
+};
+
+/** Shipping cost recovery: customer shipping + COD charge vs Shiprocket freight + COD fee. */
+export interface ShippingRecoveryShipment {
+  groupId: string;
+  status?: string;
+  awbNumber?: string;
+  courierName?: string;
+  booked: boolean;
+  shippingCollected: number;
+  carrierChargesAvailable: boolean;
+  carrierFreight: number;
+  carrierCodFee: number;
+  carrierTotal: number;
+  zone?: string;
+  appliedWeightKg?: number;
+  fetchedAt?: string;
+}
+
+export interface ShippingRecovery {
+  paymentMethod: string;
+  productSubtotal: number;
+  courierShippingCollected: number;
+  codChargeCollected: number;
+  totalCollected: number;
+  carrierFreight: number;
+  carrierCodFee: number;
+  totalShippingCost: number;
+  /** Collected − cost (negative = loss). Null until all booked shipments have carrier charges. */
+  difference: number | null;
+  recoveryPercent: number | null;
+  chargesPending: boolean;
+  shipments: ShippingRecoveryShipment[];
+}
+
+export const getOrderShippingRecovery = async (id: string): Promise<ApiResponse<ShippingRecovery>> => {
+  const response = await api.get<ApiResponse<ShippingRecovery>>(`/admin/orders/${id}/shipping-recovery`);
+  return response.data;
+};
+
+export const refreshOrderShippingRecovery = async (id: string): Promise<ApiResponse<ShippingRecovery>> => {
+  const response = await api.post<ApiResponse<ShippingRecovery>>(`/admin/orders/${id}/shipping-recovery/refresh`);
   return response.data;
 };
 

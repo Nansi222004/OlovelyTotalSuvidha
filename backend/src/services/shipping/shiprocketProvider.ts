@@ -18,6 +18,7 @@ import {
   ExternalReturnResult,
   WebhookProcessResult,
   TrackingMilestone,
+  ShipmentCharges,
 } from '../../types/thirdPartyCommerce';
 import { shiprocketHttpClient } from './shiprocketHttpClient';
 import { buildShiprocketPickupLocationName, shiprocketPickupApi } from './shiprocketPickupService';
@@ -260,6 +261,43 @@ export class ShiprocketProvider implements IThirdPartyCommerceProvider {
         pincode: cleanPincode,
         isServiceable: false,
       };
+    }
+  }
+
+  /**
+   * Actual charges of a booked shipment.
+   * GET /v1/external/orders/show/{id} → awb_data.charges. There `freight_charges` is the full
+   * shipment charge INCLUDING the COD fee (it equals the serviceability `rate`), and `cod_charges` is the
+   * COD part, so freight = freight_charges − cod_charges. Null until an AWB is assigned.
+   */
+  async getShipmentCharges(externalOrderId: string): Promise<ShipmentCharges | null> {
+    if (!externalOrderId || !shiprocketHttpClient.hasCredentials()) return null;
+    try {
+      const body: any = await shiprocketHttpClient.request({
+        method: 'GET',
+        url: `/v1/external/orders/show/${encodeURIComponent(String(externalOrderId))}`,
+      });
+      const order = body?.data || body || {};
+      const charges = order?.awb_data?.charges;
+      if (!charges) return null;
+      const totalCharge = round2Money(
+        Number(charges.freight_charges ?? charges.applied_weight_amount ?? 0) || 0
+      );
+      if (!(totalCharge > 0)) return null;
+      const isCod = String(order.payment_method || '').toLowerCase() === 'cod';
+      const codCharge = isCod ? round2Money(Math.min(totalCharge, Number(charges.cod_charges) || 0)) : 0;
+      const appliedWeight = Number(charges.applied_weight ?? order?.awb_data?.applied_weight);
+      return {
+        totalCharge,
+        freightCharge: round2Money(totalCharge - codCharge),
+        codCharge,
+        zone: charges.zone ? String(charges.zone) : undefined,
+        appliedWeightKg: Number.isFinite(appliedWeight) ? appliedWeight : undefined,
+        courierName: order?.shipments?.courier || undefined,
+      };
+    } catch (err: any) {
+      console.warn(`[Shiprocket] Could not read charges for order ${externalOrderId}:`, err?.message || err);
+      return null;
     }
   }
 

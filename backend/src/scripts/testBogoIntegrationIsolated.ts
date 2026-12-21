@@ -631,6 +631,38 @@ async function main() {
       expectEq("returnedCouponShare excludes seller-funded BOGO", kpi.returnedCouponShare, 0);
       expectEq("couponCostNet stays ₹30 (Order 2 platform coupon)", kpi.couponCostNet, 30);
     });
+
+    await check("Wholesale B15G1 checkout applies automatically on wholesale unit price", async () => {
+      await Coupon.updateMany({}, { $set: { isActive: false } });
+      await AppSettings.updateOne({}, { $set: { "wholesaleSettings.wholesaleEnabled": true } });
+      const wsCat = await Category.create({ name: `WSCat ${uniq()}`, slug: `ws-cat-${uniq()}`, status: "Active", wholesaleEnabled: true });
+      const wsSeller = await Seller.create({
+        sellerName: `WSSeller ${uniq()}`, storeName: `WSStore ${uniq()}`, email: `ws${uniq()}@t.test`, mobile: `7${uniq().slice(-9)}`,
+        category: "General", commissionRate: 10, commission: 10, balance: 0, onHoldBalance: 0, status: "Approved", wholesaleEnabled: true,
+      });
+      const mirchi = await Product.create({
+        productName: `SPECIAL MORA MIRCHI ${uniq()}`, price: 550, discPrice: 550, stock: 159, isReturnable: true, maxReturnDays: 7,
+        seller: wsSeller._id, category: wsCat._id, headerCategoryId: new mongoose.Types.ObjectId(),
+        status: "Active", publish: true, productType: "ECOMMERCE",
+        wholesaleEnabled: true, wholesalePrice: 239, wholesaleMinimumQuantity: 15,
+      });
+      await mkOffer({ title: "CUSTUMBER HAPPY" }, { buyQuantity: 15, getQuantity: 1, sameProductOnly: true, buyProductIds: [String(mirchi._id)] });
+      const cust = await mkCustomer();
+      const res = await callCreateOrder(String(cust._id), {
+        items: [{ product: { id: String(mirchi._id), name: mirchi.productName }, quantity: 16, isWholesale: true }],
+        address: { name: "T", phone: "9999999999", address: "Street 1", city: "Indore", state: "MP", pincode: "452001", latitude: 22.7, longitude: 75.8 },
+        paymentMethod: "COD",
+      });
+      if (res.statusCode !== 201) throw new Error(`wholesale createOrder ${res.statusCode}: ${res.body?.message}`);
+      const order: any = await Order.findById(res.body.data._id).lean();
+      const items: any[] = await OrderItem.find({ order: order._id }).lean();
+      expectEq("wholesale subtotal (16 × 239)", order.subtotal, 3824);
+      expectEq("wholesale promotionDiscount (1 free × 239)", order.promotionDiscount, 239);
+      expectEq("OrderItem unitPrice", items[0].unitPrice, 239);
+      expectTrue("OrderItem isWholesale", items[0].isWholesale === true);
+      expectEq("OrderItem freeQuantity", items[0].promotion?.freeQuantity, 1);
+      expectEq("OrderItem promoDiscount", items[0].promotion?.promoDiscount, 239);
+    });
   } finally {
     await mongoose.disconnect();
     await replSet.stop();
