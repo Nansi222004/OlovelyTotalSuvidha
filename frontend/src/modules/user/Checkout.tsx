@@ -563,6 +563,53 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCoupon?.code, couponLinesKey]);
 
+  // Every hook must stay above the early returns below (React error #310).
+  const displayItems = (cart?.items || []).filter(
+    (item) => item && item.product,
+  );
+
+  const qcItems = displayItems.filter(
+    (item) => !item.product?.productType || item.product?.productType === "QUICK_COMMERCE"
+  );
+  const ecomItems = displayItems.filter(
+    (item) => item.product?.productType === "ECOMMERCE"
+  );
+
+  // COD availability & charge: server-computed per channel (QC + E-Commerce), added only when cash is collected
+  // (COD allowed & selected, and the wallet does not cover the whole order) — same rule as order placement.
+  const legacyCodAllowed = appSettings?.paymentMethods?.cod !== false;
+  const qcCodAllowed =
+    typeof cart?.qcCodAllowed === "boolean"
+      ? cart?.qcCodAllowed
+      : appSettings?.codAvailability?.quickCommerce !== undefined
+        ? appSettings.codAvailability.quickCommerce !== false
+        : legacyCodAllowed;
+  const ecomCodAllowed =
+    typeof cart?.ecomCodAllowed === "boolean"
+      ? cart?.ecomCodAllowed
+      : appSettings?.codAvailability?.ecommerce !== undefined
+        ? appSettings.codAvailability.ecommerce !== false
+        : legacyCodAllowed;
+  const codAllowed =
+    typeof cart?.codAllowed === "boolean"
+      ? cart?.codAllowed
+      : (qcItems.length === 0 || qcCodAllowed) && (ecomItems.length === 0 || ecomCodAllowed);
+  const codDisabledReason =
+    cart?.codDisabledReason ||
+    (!codAllowed
+      ? qcItems.length > 0 && !qcCodAllowed && ecomItems.length > 0 && !ecomCodAllowed
+        ? "Cash on Delivery is disabled for Quick Commerce and E-Commerce items."
+        : qcItems.length > 0 && !qcCodAllowed
+          ? "Cash on Delivery is not available for Quick Commerce items."
+          : "Cash on Delivery is not available for E-Commerce items."
+      : undefined);
+
+  useEffect(() => {
+    if (!codAllowed && paymentMethod === "COD") {
+      setPaymentMethod("Online");
+    }
+  }, [codAllowed, paymentMethod]);
+
   if (cartLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
@@ -617,9 +664,6 @@ export default function Checkout() {
     );
   }
 
-  const displayItems = (cart?.items || []).filter(
-    (item) => item && item.product,
-  );
   const displayCart = {
     ...cart,
     items: displayItems,
@@ -637,13 +681,6 @@ export default function Checkout() {
       return sum + displayPrice * (item.quantity || 0);
     }, 0),
   };
-
-  const qcItems = displayItems.filter(
-    (item) => !item.product?.productType || item.product?.productType === "QUICK_COMMERCE"
-  );
-  const ecomItems = displayItems.filter(
-    (item) => item.product?.productType === "ECOMMERCE"
-  );
 
   const freeDeliveryThreshold =
     cart.freeDeliveryThreshold ?? appConfig.freeDeliveryThreshold;
@@ -724,41 +761,6 @@ export default function Checkout() {
       smallCartFee +
       finalTipAmount,
   );
-  // COD availability & charge: server-computed per channel (QC + E-Commerce), added only when cash is collected
-  // (COD allowed & selected, and the wallet does not cover the whole order) — same rule as order placement.
-  const legacyCodAllowed = appSettings?.paymentMethods?.cod !== false;
-  const qcCodAllowed =
-    typeof cart.qcCodAllowed === "boolean"
-      ? cart.qcCodAllowed
-      : appSettings?.codAvailability?.quickCommerce !== undefined
-        ? appSettings.codAvailability.quickCommerce !== false
-        : legacyCodAllowed;
-  const ecomCodAllowed =
-    typeof cart.ecomCodAllowed === "boolean"
-      ? cart.ecomCodAllowed
-      : appSettings?.codAvailability?.ecommerce !== undefined
-        ? appSettings.codAvailability.ecommerce !== false
-        : legacyCodAllowed;
-  const codAllowed =
-    typeof cart.codAllowed === "boolean"
-      ? cart.codAllowed
-      : (qcItems.length === 0 || qcCodAllowed) && (ecomItems.length === 0 || ecomCodAllowed);
-  const codDisabledReason =
-    cart.codDisabledReason ||
-    (!codAllowed
-      ? qcItems.length > 0 && !qcCodAllowed && ecomItems.length > 0 && !ecomCodAllowed
-        ? "Cash on Delivery is disabled for Quick Commerce and E-Commerce items."
-        : qcItems.length > 0 && !qcCodAllowed
-          ? "Cash on Delivery is not available for Quick Commerce items."
-          : "Cash on Delivery is not available for E-Commerce items."
-      : undefined);
-
-  useEffect(() => {
-    if (!codAllowed && paymentMethod === "COD") {
-      setPaymentMethod("Online");
-    }
-  }, [codAllowed, paymentMethod]);
-
   const walletCoversWholeOrder = useWallet && totalBeforeCodCharge > 0 && walletBalance >= totalBeforeCodCharge;
   const configuredCodCharge = codAllowed ? Number(cart.codCharge) || 0 : 0;
   const codCharge = codAllowed && paymentMethod === "COD" && !walletCoversWholeOrder ? configuredCodCharge : 0;
