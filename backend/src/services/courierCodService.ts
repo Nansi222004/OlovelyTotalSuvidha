@@ -58,7 +58,8 @@ const riderCodShare = async (order: any): Promise<number> => {
     const qcTotal = Math.max(0, qcGroups.reduce((s, g) => s + Number(g.subtotal || 0) + Number(g.shippingFee || 0), 0) - qcPromo);
     const tip = Math.max(0, Number(order.tipAmount) || 0);
     const smallCartFee = Math.max(0, Number(order.smallCartFee) || 0); // QC charge, collected by the rider
-    return round2(Math.min(qcTotal + tip + smallCartFee, fullPending));
+    const qcCodCharge = Math.max(0, Number(order.qcCodCharge) || 0); // QC COD charge, collected by the rider (never Shiprocket)
+    return round2(Math.min(qcTotal + tip + smallCartFee + qcCodCharge, fullPending));
   }
   return 0;
 };

@@ -1511,9 +1511,16 @@ export async function buildShippingLabelsResponse(
         // Same rule as the rider app (deliveryOrderScopingHelper): the cash still owed
         // (codAmountPending = total − wallet portion), scoped to this group when split.
         const fullCodPending = Number((order as any).codAmountPending ?? order.total ?? group.subtotal ?? 0);
+        const firstQcGroup = effectiveGroups.find((g: any) => g.fulfillmentType === "LOCAL_DELIVERY" && g.status !== "Cancelled");
+        const isFirstQcGroup = firstQcGroup && String(firstQcGroup.groupId) === String(group.groupId);
+        const qcExtras = isFirstQcGroup
+          ? Math.max(0, Number((order as any).tipAmount) || 0) +
+            Math.max(0, Number((order as any).smallCartFee) || 0) +
+            Math.max(0, Number((order as any).qcCodCharge) || 0)
+          : 0;
         const codAmount = isCod && !isPaid
           ? (effectiveGroups.length > 1
-              ? Number(Math.min(group.subtotal + (group.shippingFee || 0), fullCodPending).toFixed(2))
+              ? Number(Math.min(group.subtotal + (group.shippingFee || 0) + qcExtras, fullCodPending).toFixed(2))
               : Number(fullCodPending.toFixed(2)))
           : 0;
 

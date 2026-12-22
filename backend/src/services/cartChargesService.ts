@@ -117,8 +117,10 @@ export interface CodChargeConfig {
   maxCharge: number;
 }
 
-export function getCodChargeConfig(settings: any): CodChargeConfig {
-  const c = settings?.codChargeConfig || {};
+export type CodChannel = "ECOMMERCE" | "QUICK_COMMERCE";
+
+export function getCodChargeConfig(settings: any, channel: CodChannel = "ECOMMERCE"): CodChargeConfig {
+  const c = (channel === "QUICK_COMMERCE" ? settings?.quickCommerceCodChargeConfig : settings?.codChargeConfig) || {};
   return {
     enabled: c.enabled === true,
     type: c.type === "PERCENTAGE" ? "PERCENTAGE" : "FIXED",
@@ -128,26 +130,137 @@ export function getCodChargeConfig(settings: any): CodChargeConfig {
   };
 }
 
+export interface CodAvailabilityEvaluation {
+  allowed: boolean;
+  qcAllowed: boolean;
+  ecomAllowed: boolean;
+  reason?: string;
+}
+
+/**
+ * Evaluates whether Cash on Delivery is allowed for the channels present in the cart/order.
+ * Mixed carts require EVERY present channel to allow COD.
+ */
+export function evaluateCodAvailability(
+  settings: any,
+  input: { hasQc: boolean; hasEcom: boolean },
+): CodAvailabilityEvaluation {
+  const legacyCod = settings?.paymentMethods?.cod !== false;
+  const qcAllowed =
+    settings?.codAvailability?.quickCommerce !== undefined
+      ? settings.codAvailability.quickCommerce !== false
+      : legacyCod;
+  const ecomAllowed =
+    settings?.codAvailability?.ecommerce !== undefined
+      ? settings.codAvailability.ecommerce !== false
+      : legacyCod;
+
+  const qcBlocked = input.hasQc && !qcAllowed;
+  const ecomBlocked = input.hasEcom && !ecomAllowed;
+
+  let reason: string | undefined;
+  if (qcBlocked && ecomBlocked) {
+    reason = "Cash on Delivery is currently disabled for both Quick Commerce and E-Commerce items.";
+  } else if (qcBlocked) {
+    reason = "Cash on Delivery is currently disabled for Quick Commerce items.";
+  } else if (ecomBlocked) {
+    reason = "Cash on Delivery is currently disabled for E-Commerce items.";
+  }
+
+  return {
+    allowed: !qcBlocked && !ecomBlocked,
+    qcAllowed,
+    ecomAllowed,
+    reason,
+  };
+}
+
 export interface CodChargeEvaluation {
   /** Charge for this order if paid by COD (0 when not applicable). */
   charge: number;
   config: CodChargeConfig;
 }
 
+const computeSingleChannelCodCharge = (config: CodChargeConfig, subtotalValue: number): number => {
+  const val = nonNeg(subtotalValue);
+  if (!config.enabled || val <= 0) return 0;
+  const raw = config.type === "PERCENTAGE" ? (val * config.value) / 100 : config.value;
+  const charge = round2(clampToBounds(raw, config.minCharge, config.maxCharge));
+  return charge > 0 ? charge : 0;
+};
+
 /**
- * COD charge for an order. `courierValue` = value of the courier (Shiprocket) items before coupons;
- * 0 → no courier part → no charge.
+ * COD charge for an order (E-Commerce / courier part).
+ * `courierValue` = value of the courier (Shiprocket) items before coupons; 0 → no courier part → no charge.
  */
 export function evaluateCodCharge(
   settings: any,
   input: { isCod: boolean; courierValue: number },
 ): CodChargeEvaluation {
-  const config = getCodChargeConfig(settings);
-  const courierValue = nonNeg(input.courierValue);
-  if (!input.isCod || !config.enabled || courierValue <= 0) return { charge: 0, config };
-  const raw = config.type === "PERCENTAGE" ? (courierValue * config.value) / 100 : config.value;
-  const charge = round2(clampToBounds(raw, config.minCharge, config.maxCharge));
-  return { charge: charge > 0 ? charge : 0, config };
+  const config = getCodChargeConfig(settings, "ECOMMERCE");
+  if (!input.isCod) return { charge: 0, config };
+  return { charge: computeSingleChannelCodCharge(config, input.courierValue), config };
+}
+
+export interface ChannelCodChargesEvaluation {
+  charge: number;
+  qcCharge: number;
+  ecomCharge: number;
+  qcConfig: CodChargeConfig;
+  ecomConfig: CodChargeConfig;
+}
+
+/**
+ * Computes Quick Commerce and E-Commerce COD charges independently from their respective
+ * subtotals (before coupons), and returns both components plus the combined total.
+ */
+export function evaluateChannelCodCharges(
+  settings: any,
+  input: { isCod: boolean; qcValue: number; courierValue: number },
+): ChannelCodChargesEvaluation {
+  const qcConfig = getCodChargeConfig(settings, "QUICK_COMMERCE");
+  const ecomConfig = getCodChargeConfig(settings, "ECOMMERCE");
+  if (!input.isCod) {
+    return { charge: 0, qcCharge: 0, ecomCharge: 0, qcConfig, ecomConfig };
+  }
+  const qcCharge = computeSingleChannelCodCharge(qcConfig, input.qcValue);
+  const ecomCharge = computeSingleChannelCodCharge(ecomConfig, input.courierValue);
+  return {
+    charge: round2(qcCharge + ecomCharge),
+    qcCharge,
+    ecomCharge,
+    qcConfig,
+    ecomConfig,
+  };
+}
+
+const isNumField = (v: unknown) =>
+  v === undefined ||
+  v === null ||
+  (typeof v === "number" ? Number.isFinite(v) : Number.isFinite(Number(v)) && String(v).trim() !== "");
+
+function validateCodChargeConfig(cod: any, labelPrefix: string): string | null {
+  if (cod === undefined || cod === null) return null;
+  if (typeof cod !== "object") return `${labelPrefix} charge settings are invalid.`;
+  if (cod.type !== undefined && cod.type !== "FIXED" && cod.type !== "PERCENTAGE") {
+    return `${labelPrefix} charge type must be Fixed amount or Percentage.`;
+  }
+  for (const [key, label] of [
+    ["value", `${labelPrefix} charge`],
+    ["minCharge", `Minimum ${labelPrefix} charge`],
+    ["maxCharge", `Maximum ${labelPrefix} charge`],
+  ] as const) {
+    const v = cod[key];
+    if (!isNumField(v) || Number(v) < 0) return `${label} must be a number of 0 or more.`;
+  }
+  if (cod.type === "PERCENTAGE" && Number(cod.value) > 100) return `${labelPrefix} charge percentage cannot exceed 100%.`;
+  const cMin = nonNeg(cod.minCharge);
+  const cMax = nonNeg(cod.maxCharge);
+  if (cMin > 0 && cMax > 0 && cMin > cMax) return `Minimum ${labelPrefix} charge cannot be more than the maximum.`;
+  if (cod.enabled === true && nonNeg(cod.value) <= 0 && cMin <= 0) {
+    return `Enter a ${labelPrefix} charge (amount or percentage) greater than 0, or turn ${labelPrefix} charges off.`;
+  }
+  return null;
 }
 
 /**
@@ -155,31 +268,14 @@ export function evaluateCodCharge(
  * with the update). Returns an error message, or null when valid.
  */
 export function validateCourierChargeSettings(effective: any): string | null {
-  const isNum = (v: unknown) => v === undefined || v === null || (typeof v === "number" ? Number.isFinite(v) : Number.isFinite(Number(v)) && String(v).trim() !== "");
   const fee = effective?.ecommerceShippingFee;
-  if (!isNum(fee) || Number(fee) < 0) return "Shipping charge must be a number of 0 or more.";
+  if (!isNumField(fee) || Number(fee) < 0) return "Shipping charge must be a number of 0 or more.";
 
-  const cod = effective?.codChargeConfig;
-  if (cod !== undefined && cod !== null) {
-    if (typeof cod !== "object") return "COD charge settings are invalid.";
-    if (cod.type !== undefined && cod.type !== "FIXED" && cod.type !== "PERCENTAGE") {
-      return "COD charge type must be Fixed amount or Percentage.";
-    }
-    for (const [key, label] of [
-      ["value", "COD charge"],
-      ["minCharge", "Minimum COD charge"],
-      ["maxCharge", "Maximum COD charge"],
-    ] as const) {
-      const v = cod[key];
-      if (!isNum(v) || Number(v) < 0) return `${label} must be a number of 0 or more.`;
-    }
-    if (cod.type === "PERCENTAGE" && Number(cod.value) > 100) return "COD charge percentage cannot exceed 100%.";
-    const cMin = nonNeg(cod.minCharge);
-    const cMax = nonNeg(cod.maxCharge);
-    if (cMin > 0 && cMax > 0 && cMin > cMax) return "Minimum COD charge cannot be more than the maximum.";
-    if (cod.enabled === true && nonNeg(cod.value) <= 0 && cMin <= 0) {
-      return "Enter a COD charge (amount or percentage) greater than 0, or turn COD charges off.";
-    }
-  }
+  const ecomCodErr = validateCodChargeConfig(effective?.codChargeConfig, "COD");
+  if (ecomCodErr) return ecomCodErr;
+
+  const qcCodErr = validateCodChargeConfig(effective?.quickCommerceCodChargeConfig, "Quick Commerce COD");
+  if (qcCodErr) return qcCodErr;
+
   return null;
 }

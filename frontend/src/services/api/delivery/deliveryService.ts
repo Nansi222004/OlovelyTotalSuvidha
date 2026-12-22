@@ -87,6 +87,7 @@ export interface DeliveryOrderDetails {
   handlingFee?: number;
   tipAmount?: number;
   smallCartFee?: number;
+  qcCodCharge?: number;
   giftPackagingFee?: number;
   promotionDiscount?: number;
   couponDiscount?: number;

@@ -50,7 +50,7 @@ import {
 import { getCommerceChannels } from "../../../services/commerceChannelService";
 import { resolveProductTaxRate } from "../../../services/productTaxService";
 import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from "../../../utils/inventoryHelper";
-import { evaluateSmallCart, evaluateCourierShipping, evaluateCodCharge } from "../../../services/cartChargesService";
+import { evaluateSmallCart, evaluateCourierShipping, evaluateChannelCodCharges, evaluateCodAvailability } from "../../../services/cartChargesService";
 import {
   evaluatePlatformQuickCommerce,
   evaluateSellerQuickCommerce,
@@ -1216,6 +1216,35 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
       newOrder.promotionUsageReserved = true;
     }
 
+    const plannedWalletAmount = useWallet ? Math.min(customer.walletAmount || 0, finalTotal) : 0;
+    const willPayByCodBeforeWallet =
+      !(plannedWalletAmount > 0 && Number((finalTotal - plannedWalletAmount).toFixed(2)) === 0) &&
+      paymentMethod !== "Online" &&
+      paymentMethod !== "razorpay";
+
+    if (willPayByCodBeforeWallet) {
+      const codAvail = evaluateCodAvailability(settings, {
+        hasQc: qcItemIds.length > 0,
+        hasEcom: ecomItemIds.length > 0,
+      });
+      if (!codAvail.allowed) {
+        if (session) await session.abortTransaction();
+        await compensateDeductedStock();
+        if (claimedFirstOrderPromo) {
+          await releaseFirstOrderFreeShippingClaim(userId);
+        }
+        if (reservedPromotions.length > 0) {
+          await releaseUnpersistedReservation(reservedPromotions);
+          reservedPromotions = [];
+        }
+        return res.status(400).json({
+          success: false,
+          code: "COD_NOT_ALLOWED",
+          message: codAvail.reason || "Cash on Delivery is not available for this order.",
+        });
+      }
+    }
+
     let walletAmountUsed = 0;
     if (useWallet) {
       const availWallet = customer.walletAmount || 0;
@@ -1253,16 +1282,19 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     let remainingPayable = Number((finalTotal - walletAmountUsed).toFixed(2));
     newOrder.walletAmountUsed = Number(walletAmountUsed.toFixed(2));
 
-    // COD charge: only when cash is actually collected (not fully wallet-paid, not online) and the
-    // order has courier items. Added once here; the courier collects it with the courier part.
+    // COD charge: only when cash is actually collected (not fully wallet-paid, not online).
+    // Quick Commerce and E-Commerce COD charges are computed independently from their respective
+    // subtotals, summed for the customer total, and stored separately so Shiprocket only uses ecomCodCharge.
     const willPayByCod =
       !(walletAmountUsed > 0 && remainingPayable === 0) &&
       paymentMethod !== "Online" &&
       paymentMethod !== "razorpay";
-    const codCharge = evaluateCodCharge(settings, {
+    const codChargeEval = evaluateChannelCodCharges(settings, {
       isCod: willPayByCod,
+      qcValue: qcItemIds.length > 0 ? qcSubtotal : 0,
       courierValue: ecomItemIds.length > 0 ? ecomSubtotal : 0,
-    }).charge;
+    });
+    const codCharge = codChargeEval.charge;
     if (codCharge > 0) remainingPayable = Number((remainingPayable + codCharge).toFixed(2));
     const orderTotal = Number((finalTotal + codCharge).toFixed(2));
 
@@ -1366,6 +1398,8 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     newOrder.platformFee = Number(platformFee.toFixed(2)); // Platform fee charged once
     newOrder.smallCartFee = Number(smallCartFee.toFixed(2)); // Small cart fee (QC below threshold), platform income
     newOrder.codCharge = codCharge; // COD charge snapshot (settings may change later)
+    newOrder.qcCodCharge = codChargeEval.qcCharge;
+    newOrder.ecomCodCharge = codChargeEval.ecomCharge;
     if (deliveryDistanceKm !== undefined && Number.isFinite(deliveryDistanceKm)) {
       newOrder.deliveryDistanceKm = deliveryDistanceKm;
     }
@@ -1920,15 +1954,34 @@ export const switchOrderToCod = async (req: Request, res: Response) => {
       });
     }
 
-    // COD charge (admin settings now) for the courier part; computed from the total WITHOUT any
-    // earlier COD charge and written with $set, so a retried / repeated switch never adds it twice.
+    // COD charge (admin settings now) for both QC and courier parts; computed from the total WITHOUT
+    // any earlier COD charge and written with $set, so a retried / repeated switch never adds it twice.
     const switchSettings = await AppSettings.getSettings();
-    const courierValue = (order.fulfillmentGroups || [])
-      .filter((g: any) => (g.fulfillmentType === "COURIER_SHIPPING" || g.fulfillmentType === "THIRD_PARTY_API") && g.status !== "Cancelled")
-      .reduce((s: number, g: any) => s + Math.max(0, Number(g.subtotal) || 0), 0);
+    const activeGroups = (order.fulfillmentGroups || []).filter((g: any) => g.status !== "Cancelled");
+    const switchQcGroups = activeGroups.filter((g: any) => g.fulfillmentType === "LOCAL_DELIVERY");
+    const switchEcomGroups = activeGroups.filter((g: any) => g.fulfillmentType === "COURIER_SHIPPING" || g.fulfillmentType === "THIRD_PARTY_API");
+    const hasQc = switchQcGroups.length > 0 || (activeGroups.length === 0 && order.orderType !== "ECOMMERCE");
+    const hasEcom = switchEcomGroups.length > 0 || (activeGroups.length === 0 && order.orderType === "ECOMMERCE");
+
+    const switchCodAvail = evaluateCodAvailability(switchSettings, { hasQc, hasEcom });
+    if (!switchCodAvail.allowed) {
+      return res.status(400).json({
+        success: false,
+        code: "COD_NOT_ALLOWED",
+        message: switchCodAvail.reason || "Cash on Delivery is not available for this order.",
+      });
+    }
+
+    const qcValue = switchQcGroups.length > 0
+      ? switchQcGroups.reduce((s: number, g: any) => s + Math.max(0, Number(g.subtotal) || 0), 0)
+      : (hasQc && !hasEcom ? Math.max(0, Number(order.subtotal) || 0) : 0);
+    const courierValue = switchEcomGroups.length > 0
+      ? switchEcomGroups.reduce((s: number, g: any) => s + Math.max(0, Number(g.subtotal) || 0), 0)
+      : (hasEcom && !hasQc ? Math.max(0, Number(order.subtotal) || 0) : 0);
     const previousCodCharge = Math.max(0, Number(order.codCharge) || 0);
     const totalWithoutCodCharge = Math.max(0, (Number(order.total) || 0) - previousCodCharge);
-    const switchCodCharge = evaluateCodCharge(switchSettings, { isCod: true, courierValue }).charge;
+    const switchCodEval = evaluateChannelCodCharges(switchSettings, { isCod: true, qcValue, courierValue });
+    const switchCodCharge = switchCodEval.charge;
     const switchedTotal = Number((totalWithoutCodCharge + switchCodCharge).toFixed(2));
     const codAmountPending = Number(Math.max(0, switchedTotal - (order.walletAmountUsed || 0)).toFixed(2));
     // Atomic: only one request can switch it, and never after a payment capture flipped it.
@@ -1939,6 +1992,8 @@ export const switchOrderToCod = async (req: Request, res: Response) => {
           paymentMethod: "COD",
           status: "Received",
           codCharge: switchCodCharge,
+          qcCodCharge: switchCodEval.qcCharge,
+          ecomCodCharge: switchCodEval.ecomCharge,
           total: switchedTotal,
           grandTotal: switchedTotal,
           codAmountPending,

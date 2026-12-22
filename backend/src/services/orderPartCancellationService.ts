@@ -190,13 +190,19 @@ export async function settleCancelledOrderItems(
       // Small cart fee is charged for the Quick Commerce part: returned when that part is gone.
       const smallCartFee = Math.max(0, Number((order as any).smallCartFee) || 0);
       const smallCartValue = smallCartFee > 0 && qcActiveBefore && !qcActiveAfter ? smallCartFee : 0;
-      // COD charge is charged for the courier part: returned when that part is gone.
-      const codChargeAmount = Math.max(0, Number((order as any).codCharge) || 0);
+      // COD charge: QC COD charge belongs to the QC part; E-Commerce COD charge belongs to the courier part.
+      // Historical orders without qcCodCharge/ecomCodCharge treat all codCharge as courier COD charge.
+      const totalCodCharge = Math.max(0, Number((order as any).codCharge) || 0);
+      const hasSplitCod = (order as any).qcCodCharge !== undefined || (order as any).ecomCodCharge !== undefined;
+      const qcCodAmount = hasSplitCod ? Math.max(0, Number((order as any).qcCodCharge) || 0) : 0;
+      const ecomCodAmount = hasSplitCod ? Math.max(0, Number((order as any).ecomCodCharge) || 0) : totalCodCharge;
       const courierActiveBefore = allItems.some(
         (i) => !isQcItem(i) && (targetIds.has(String(i._id)) || !FINAL_ITEM_STATUSES.includes(String(i.status))),
       );
       const courierActiveAfter = remainingActive.some((i) => !isQcItem(i));
-      const codChargeValue = codChargeAmount > 0 && courierActiveBefore && !courierActiveAfter ? codChargeAmount : 0;
+      const qcCodChargeValue = qcCodAmount > 0 && qcActiveBefore && !qcActiveAfter ? qcCodAmount : 0;
+      const ecomCodChargeValue = ecomCodAmount > 0 && courierActiveBefore && !courierActiveAfter ? ecomCodAmount : 0;
+      const codChargeValue = round2(qcCodChargeValue + ecomCodChargeValue);
       const partValue = round2(itemsValue + shippingValue + tipValue + smallCartValue + codChargeValue);
 
       // ── Money ────────────────────────────────────────────────────────────────────────

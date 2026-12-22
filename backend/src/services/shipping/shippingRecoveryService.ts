@@ -77,7 +77,11 @@ export function computeShippingRecovery(order: any): ShippingRecoverySummary {
 
   const courierShippingCollected = round2(shipments.reduce((s, l) => s + l.shippingCollected, 0));
   const hasActiveCourier = groups.some((g) => g.status !== "Cancelled");
-  const codChargeCollected = hasActiveCourier ? round2(Math.max(0, Number(order?.codCharge) || 0)) : 0;
+  const rawEcomCod =
+    order?.ecomCodCharge !== undefined && order?.ecomCodCharge !== null
+      ? Number(order.ecomCodCharge)
+      : Number(order?.codCharge);
+  const codChargeCollected = hasActiveCourier ? round2(Math.max(0, rawEcomCod || 0)) : 0;
   const totalCollected = round2(courierShippingCollected + codChargeCollected);
   const carrierFreight = round2(shipments.reduce((s, l) => s + l.carrierFreight, 0));
   const carrierCodFee = round2(shipments.reduce((s, l) => s + l.carrierCodFee, 0));

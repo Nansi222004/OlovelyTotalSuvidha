@@ -13,7 +13,7 @@ import Seller from '../../../models/Seller';
 import { checkWholesaleEligibility, validateWholesalePrice } from '../../../utils/categoryChannelHelper';
 import { resolveAvailableStock } from '../../../utils/stockHelper';
 import { evaluateFirstOrderFreeShipping } from '../../../services/shipping/shippingPromotionService';
-import { evaluateSmallCart, evaluateCourierShipping, evaluateCodCharge } from '../../../services/cartChargesService';
+import { evaluateSmallCart, evaluateCourierShipping, evaluateChannelCodCharges, evaluateCodAvailability } from '../../../services/cartChargesService';
 import { getCommerceChannels } from '../../../services/commerceChannelService';
 import { resolveInventoryOwner, isSellerShopClosed, shopClosedMessage } from '../../../utils/inventoryHelper';
 import {
@@ -326,9 +326,14 @@ const buildUnifiedCartResponse = async (
         ecomSubtotal: ecomItems.length > 0 ? ecomSubtotal : 0,
         cartSubtotal: totalProductSubtotal,
     });
-    // What checkout adds when the customer picks Cash on Delivery (0 for other methods).
-    const codChargeEval = evaluateCodCharge(settings, {
-        isCod: true,
+    // COD availability & charge per channel (Quick Commerce + E-Commerce).
+    const codAvailability = evaluateCodAvailability(settings, {
+        hasQc: qcItems.length > 0,
+        hasEcom: ecomItems.length > 0,
+    });
+    const codChargeEval = evaluateChannelCodCharges(settings, {
+        isCod: codAvailability.allowed,
+        qcValue: qcItems.length > 0 ? qcSubtotal : 0,
         courierValue: ecomItems.length > 0 ? ecomSubtotal : 0,
     });
     let ecomShippingFee = ecomItems.length > 0 ? courier.fee : 0;
@@ -452,10 +457,24 @@ const buildUnifiedCartResponse = async (
         configuredSmallCartFee: smallCart.feeModeEnabled ? Number(settings?.smallCartFee) || 0 : 0,
         ecomFreeShippingThreshold: courier.freeThreshold,
         amountToFreeCourierShipping: ecomShippingFee > 0 ? courier.amountToFree : 0,
-        // Added to the payable amount ONLY when Cash on Delivery is selected (server applies the same rule).
+        // COD availability and channel-specific COD charges (added ONLY when COD is selected).
+        codAllowed: codAvailability.allowed,
+        qcCodAllowed: codAvailability.qcAllowed,
+        ecomCodAllowed: codAvailability.ecomAllowed,
+        codDisabledReason: codAvailability.reason,
         codCharge: codChargeEval.charge,
-        codChargeType: codChargeEval.charge > 0 ? codChargeEval.config.type : undefined,
-        codChargeRate: codChargeEval.charge > 0 && codChargeEval.config.type === 'PERCENTAGE' ? codChargeEval.config.value : undefined,
+        qcCodCharge: codChargeEval.qcCharge,
+        ecomCodCharge: codChargeEval.ecomCharge,
+        codChargeType: codChargeEval.ecomCharge > 0 && codChargeEval.qcCharge === 0
+            ? codChargeEval.ecomConfig.type
+            : codChargeEval.qcCharge > 0 && codChargeEval.ecomCharge === 0
+                ? codChargeEval.qcConfig.type
+                : undefined,
+        codChargeRate: codChargeEval.ecomCharge > 0 && codChargeEval.qcCharge === 0 && codChargeEval.ecomConfig.type === 'PERCENTAGE'
+            ? codChargeEval.ecomConfig.value
+            : codChargeEval.qcCharge > 0 && codChargeEval.ecomCharge === 0 && codChargeEval.qcConfig.type === 'PERCENTAGE'
+                ? codChargeEval.qcConfig.value
+                : undefined,
     };
 };
 

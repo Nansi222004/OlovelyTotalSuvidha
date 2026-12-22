@@ -37,8 +37,16 @@ export interface Cart {
   /** Courier free-shipping threshold (0 = follows freeDeliveryThreshold). */
   ecomFreeShippingThreshold?: number;
   amountToFreeCourierShipping?: number;
-  /** COD charge added when Cash on Delivery is selected (courier items only). Server-computed. */
+  /** Combined COD charge added when Cash on Delivery is selected. Server-computed. */
   codCharge?: number;
+  /** Quick Commerce COD charge component. Server-computed. */
+  qcCodCharge?: number;
+  /** E-Commerce (courier) COD charge component. Server-computed. */
+  ecomCodCharge?: number;
+  codAllowed?: boolean;
+  qcCodAllowed?: boolean;
+  ecomCodAllowed?: boolean;
+  codDisabledReason?: string;
   codChargeType?: 'FIXED' | 'PERCENTAGE';
   /** Percent, when codChargeType is PERCENTAGE. */
   codChargeRate?: number;

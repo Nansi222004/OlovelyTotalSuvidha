@@ -724,11 +724,44 @@ export default function Checkout() {
       smallCartFee +
       finalTipAmount,
   );
-  // COD charge: server-computed for the courier items, added only when cash is collected
-  // (COD selected and the wallet does not cover the whole order) — same rule as order placement.
+  // COD availability & charge: server-computed per channel (QC + E-Commerce), added only when cash is collected
+  // (COD allowed & selected, and the wallet does not cover the whole order) — same rule as order placement.
+  const legacyCodAllowed = appSettings?.paymentMethods?.cod !== false;
+  const qcCodAllowed =
+    typeof cart.qcCodAllowed === "boolean"
+      ? cart.qcCodAllowed
+      : appSettings?.codAvailability?.quickCommerce !== undefined
+        ? appSettings.codAvailability.quickCommerce !== false
+        : legacyCodAllowed;
+  const ecomCodAllowed =
+    typeof cart.ecomCodAllowed === "boolean"
+      ? cart.ecomCodAllowed
+      : appSettings?.codAvailability?.ecommerce !== undefined
+        ? appSettings.codAvailability.ecommerce !== false
+        : legacyCodAllowed;
+  const codAllowed =
+    typeof cart.codAllowed === "boolean"
+      ? cart.codAllowed
+      : (qcItems.length === 0 || qcCodAllowed) && (ecomItems.length === 0 || ecomCodAllowed);
+  const codDisabledReason =
+    cart.codDisabledReason ||
+    (!codAllowed
+      ? qcItems.length > 0 && !qcCodAllowed && ecomItems.length > 0 && !ecomCodAllowed
+        ? "Cash on Delivery is disabled for Quick Commerce and E-Commerce items."
+        : qcItems.length > 0 && !qcCodAllowed
+          ? "Cash on Delivery is not available for Quick Commerce items."
+          : "Cash on Delivery is not available for E-Commerce items."
+      : undefined);
+
+  useEffect(() => {
+    if (!codAllowed && paymentMethod === "COD") {
+      setPaymentMethod("Online");
+    }
+  }, [codAllowed, paymentMethod]);
+
   const walletCoversWholeOrder = useWallet && totalBeforeCodCharge > 0 && walletBalance >= totalBeforeCodCharge;
-  const configuredCodCharge = ecomItems.length > 0 ? Number(cart.codCharge) || 0 : 0;
-  const codCharge = paymentMethod === "COD" && !walletCoversWholeOrder ? configuredCodCharge : 0;
+  const configuredCodCharge = codAllowed ? Number(cart.codCharge) || 0 : 0;
+  const codCharge = codAllowed && paymentMethod === "COD" && !walletCoversWholeOrder ? configuredCodCharge : 0;
   const grandTotal = Math.round((totalBeforeCodCharge + codCharge) * 100) / 100;
   const walletDeduction = useWallet ? Math.min(walletBalance, grandTotal) : 0;
   const finalPayable = Math.max(0, grandTotal - walletDeduction);
@@ -3358,37 +3391,61 @@ export default function Checkout() {
               </p>
             </button>
 
-            <button
-              onClick={() => setPaymentMethod("COD")}
-              className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
-                paymentMethod === "COD"
-                  ? "border-green-600 bg-green-50 text-green-700"
-                  : "border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300"
-              }`}>
-              <div
-                className={`w-8 h-8 rounded-full mb-2 flex items-center justify-center ${paymentMethod === "COD" ? "bg-green-600" : "bg-neutral-100"}`}>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={paymentMethod === "COD" ? "white" : "currentColor"}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round">
-                  <path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                </svg>
-              </div>
-              <span className="text-xs font-bold">Cash on Delivery</span>
-              <p className="text-[8px] mt-0.5 opacity-70">
-                (Pay when you receive)
-              </p>
-              {configuredCodCharge > 0 && !walletCoversWholeOrder && (
-                <p className="text-[9px] mt-0.5 font-semibold text-amber-700">
-                  +₹{configuredCodCharge.toLocaleString("en-IN")} COD charge
+            {codAllowed ? (
+              <button
+                onClick={() => setPaymentMethod("COD")}
+                className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                  paymentMethod === "COD"
+                    ? "border-green-600 bg-green-50 text-green-700"
+                    : "border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300"
+                }`}>
+                <div
+                  className={`w-8 h-8 rounded-full mb-2 flex items-center justify-center ${paymentMethod === "COD" ? "bg-green-600" : "bg-neutral-100"}`}>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={paymentMethod === "COD" ? "white" : "currentColor"}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round">
+                    <path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                  </svg>
+                </div>
+                <span className="text-xs font-bold">Cash on Delivery</span>
+                <p className="text-[8px] mt-0.5 opacity-70">
+                  (Pay when you receive)
                 </p>
-              )}
-            </button>
+                {configuredCodCharge > 0 && !walletCoversWholeOrder && (
+                  <p className="text-[9px] mt-0.5 font-semibold text-amber-700">
+                    +₹{configuredCodCharge.toLocaleString("en-IN")} COD charge
+                  </p>
+                )}
+              </button>
+            ) : (
+              <div
+                aria-disabled="true"
+                className="flex flex-col items-center justify-center p-3 rounded-xl border-2 border-neutral-200 bg-neutral-100 text-neutral-400 cursor-not-allowed">
+                <div className="w-8 h-8 rounded-full mb-2 flex items-center justify-center bg-neutral-200">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round">
+                    <path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                  </svg>
+                </div>
+                <span className="text-xs font-bold">Cash on Delivery</span>
+                <p className="text-[9px] mt-0.5 text-center text-neutral-500">
+                  {codDisabledReason || "Unavailable for items in cart"}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

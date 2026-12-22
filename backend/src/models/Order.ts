@@ -64,11 +64,14 @@ export interface IOrder extends Document {
   /** Small cart fee charged because the Quick Commerce items were below the admin threshold (platform income). */
   smallCartFee?: number;
   /**
-   * COD charge collected from the customer (COD orders with courier items only), fixed at
-   * placement / switch to COD from the admin's settings at that time. Platform income that
-   * offsets the carrier's COD fee; the courier collects it with the courier part.
+   * Combined COD charge collected from the customer (`qcCodCharge + ecomCodCharge`), fixed at
+   * placement / switch to COD from the admin's settings at that time.
    */
   codCharge?: number;
+  /** Quick Commerce component of `codCharge` (collected by local rider; never sent to Shiprocket). */
+  qcCodCharge?: number;
+  /** E-Commerce (courier) component of `codCharge` (collected by Shiprocket). */
+  ecomCodCharge?: number;
   /** Set when the customer abandoned online payment and switched this same order to COD. */
   paymentSwitchedToCodAt?: Date;
   /** Total order discount = couponDiscount + promotionDiscount (one field, as existing consumers expect). */
@@ -421,6 +424,14 @@ const OrderSchema = new Schema<IOrder>(
       type: Number,
       default: 0,
       min: [0, "COD charge cannot be negative"],
+    },
+    qcCodCharge: {
+      type: Number,
+      min: [0, "Quick Commerce COD charge cannot be negative"],
+    },
+    ecomCodCharge: {
+      type: Number,
+      min: [0, "E-Commerce COD charge cannot be negative"],
     },
     paymentSwitchedToCodAt: {
       type: Date,

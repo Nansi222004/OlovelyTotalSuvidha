@@ -741,8 +741,11 @@ export const calculateCODOrderBreakdown = async (
           const qcCtx = getDeliveryPartnerQcContext(order, qcBoyId);
           assignedCodAmount = qcCtx.assignedQcCodAmount;
         } else {
-          // If no rider assigned yet, the QC portion is strictly the QC group total
-          const qcGroupGross = Number(qcGroup.subtotal || 0) + Number(qcGroup.shippingFee || 0);
+          // If no rider assigned yet, the QC portion is the QC group total + tip + smallCartFee + qcCodCharge
+          const qcTip = Math.max(0, Number(order.tipAmount) || 0);
+          const qcSmallCart = Math.max(0, Number((order as any).smallCartFee) || 0);
+          const qcCod = Math.max(0, Number((order as any).qcCodCharge) || 0);
+          const qcGroupGross = Number(qcGroup.subtotal || 0) + Number(qcGroup.shippingFee || 0) + qcTip + qcSmallCart + qcCod;
           const fullCodPending = Number(order.codAmountPending ?? order.total ?? 0);
           assignedCodAmount = Math.min(qcGroupGross, fullCodPending);
           deliveryScopedSubtotal = Number(qcGroup.subtotal || 0);

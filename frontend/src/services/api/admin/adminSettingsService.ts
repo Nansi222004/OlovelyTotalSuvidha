@@ -81,6 +81,10 @@ export interface AppSettings {
     serviceRadiusKm: number | string;
   };
   paymentMethods: PaymentMethods;
+  codAvailability?: {
+    quickCommerce: boolean;
+    ecommerce: boolean;
+  };
   paymentGateways?: PaymentGateways;
   smsGateway?: SMSGatewaySettings;
   defaultCommission: number;
@@ -94,6 +98,13 @@ export interface AppSettings {
   ecommerceFreeShippingThreshold?: number;
   ecommerceShippingEnabled?: boolean;
   codChargeConfig?: {
+    enabled: boolean;
+    type: 'FIXED' | 'PERCENTAGE';
+    value: number;
+    minCharge: number;
+    maxCharge: number;
+  };
+  quickCommerceCodChargeConfig?: {
     enabled: boolean;
     type: 'FIXED' | 'PERCENTAGE';
     value: number;

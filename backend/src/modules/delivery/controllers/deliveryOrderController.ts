@@ -438,8 +438,9 @@ export const getOrderDetails = asyncHandler(
     const chargeBreakdown = {
       handlingFee: coversWholeOrder ? money(order.platformFee) : 0,
       tipAmount: money(orderAny.tipAmount),
-      // Quick Commerce charge: always part of what the rider collects (like the tip)
+      // Quick Commerce charges: always part of what the rider collects (like the tip)
       smallCartFee: money(orderAny.smallCartFee),
+      qcCodCharge: money(orderAny.qcCodCharge),
       giftPackagingFee: coversWholeOrder ? money(orderAny.giftPackagingFee) : 0,
       promotionDiscount: qcPromoDiscount,
       couponDiscount: coversWholeOrder ? nonPromoCouponDiscount : 0,

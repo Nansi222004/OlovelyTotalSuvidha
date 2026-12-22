@@ -67,6 +67,30 @@ export interface AppSettingsData {
     quickCommerceEnabled?: boolean;
     ecommerceEnabled?: boolean;
   };
+  paymentMethods?: {
+    cod?: boolean;
+    online?: boolean;
+    wallet?: boolean;
+    upi?: boolean;
+  };
+  codAvailability?: {
+    quickCommerce?: boolean;
+    ecommerce?: boolean;
+  };
+  codChargeConfig?: {
+    enabled?: boolean;
+    type?: 'FIXED' | 'PERCENTAGE';
+    value?: number;
+    minCharge?: number;
+    maxCharge?: number;
+  };
+  quickCommerceCodChargeConfig?: {
+    enabled?: boolean;
+    type?: 'FIXED' | 'PERCENTAGE';
+    value?: number;
+    minCharge?: number;
+    maxCharge?: number;
+  };
 }
 
 interface AppSettingsContextType {

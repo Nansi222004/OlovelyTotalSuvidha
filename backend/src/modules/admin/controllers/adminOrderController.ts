@@ -293,7 +293,7 @@ export const getOrderShippingRecovery = asyncHandler(
       return res.status(400).json({ success: false, message: "Invalid order id" });
     }
     const order = await Order.findById(id)
-      .select("paymentMethod subtotal codCharge fulfillmentGroups")
+      .select("paymentMethod subtotal codCharge ecomCodCharge fulfillmentGroups")
       .lean();
     if (!order) return res.status(404).json({ success: false, message: "Order not found" });
     return res.status(200).json({ success: true, data: computeShippingRecovery(order) });
@@ -319,7 +319,7 @@ export const refreshOrderShippingRecovery = asyncHandler(
       return res.status(502).json({ success: false, message: `Could not read carrier charges: ${e?.message || e}` });
     }
     const order = await Order.findById(id)
-      .select("paymentMethod subtotal codCharge fulfillmentGroups")
+      .select("paymentMethod subtotal codCharge ecomCodCharge fulfillmentGroups")
       .lean();
     return res.status(200).json({
       success: true,

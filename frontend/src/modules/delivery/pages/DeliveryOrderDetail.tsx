@@ -268,11 +268,12 @@ export default function DeliveryOrderDetail() {
     const handlingFee = Number(order?.handlingFee) || 0;
     const tipAmount = Number(order?.tipAmount) || 0;
     const smallCartFee = Number(order?.smallCartFee) || 0;
+    const qcCodCharge = Number(order?.qcCodCharge) || 0;
     const giftPackagingFee = Number(order?.giftPackagingFee) || 0;
     const promotionDiscount = Number(order?.promotionDiscount) || 0;
     const couponDiscount = Number(order?.couponDiscount) || 0;
     const walletUsed = Number(order?.walletUsed) || 0;
-    const customerTotal = Math.max(0, displayedTotal + handlingFee + smallCartFee + tipAmount + giftPackagingFee - couponDiscount);
+    const customerTotal = Math.max(0, displayedTotal + handlingFee + smallCartFee + qcCodCharge + tipAmount + giftPackagingFee - couponDiscount);
     const cashToCollect = order?.qcDoorstepOnlinePaid
         ? 0
         : order?.codAmountToCollect != null
@@ -1350,6 +1351,12 @@ export default function DeliveryOrderDetail() {
                             <div className="flex justify-between items-center text-sm">
                                 <span className="font-medium text-neutral-600">Small cart fee</span>
                                 <span className="font-semibold text-neutral-900">₹{smallCartFee.toFixed(2)}</span>
+                            </div>
+                        )}
+                        {qcCodCharge > 0 && (
+                            <div className="flex justify-between items-center text-sm">
+                                <span className="font-medium text-neutral-600">COD charge</span>
+                                <span className="font-semibold text-neutral-900">₹{qcCodCharge.toFixed(2)}</span>
                             </div>
                         )}
                         {giftPackagingFee > 0 && (

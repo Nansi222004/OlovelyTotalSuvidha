@@ -40,6 +40,11 @@ export interface IAppSettings extends Document {
     wallet: boolean;
     upi: boolean;
   };
+  /** Channel-specific COD availability toggles (falls back to paymentMethods.cod when unset). */
+  codAvailability?: {
+    quickCommerce: boolean;
+    ecommerce: boolean;
+  };
   paymentGateways?: {
     razorpay?: {
       enabled: boolean;
@@ -87,6 +92,16 @@ export interface IAppSettings extends Document {
     enabled: boolean;
     type: "FIXED" | "PERCENTAGE";
     /** Rupees (FIXED) or percent of the courier items' value (PERCENTAGE). */
+    value: number;
+    /** Bounds on the computed charge (0 = no bound). */
+    minCharge: number;
+    maxCharge: number;
+  };
+  /** Extra charge to the customer on Quick Commerce COD orders. */
+  quickCommerceCodChargeConfig?: {
+    enabled: boolean;
+    type: "FIXED" | "PERCENTAGE";
+    /** Rupees (FIXED) or percent of the Quick Commerce items' value (PERCENTAGE). */
     value: number;
     /** Bounds on the computed charge (0 = no bound). */
     minCharge: number;
@@ -330,6 +345,10 @@ const AppSettingsSchema = new Schema<IAppSettings>(
         default: true,
       },
     },
+    codAvailability: {
+      quickCommerce: { type: Boolean, default: true },
+      ecommerce: { type: Boolean, default: true },
+    },
     paymentGateways: {
       razorpay: {
         enabled: Boolean,
@@ -425,6 +444,13 @@ const AppSettingsSchema = new Schema<IAppSettings>(
       value: { type: Number, default: 0, min: [0, "COD charge cannot be negative"] },
       minCharge: { type: Number, default: 0, min: [0, "Minimum COD charge cannot be negative"] },
       maxCharge: { type: Number, default: 0, min: [0, "Maximum COD charge cannot be negative"] },
+    },
+    quickCommerceCodChargeConfig: {
+      enabled: { type: Boolean, default: false },
+      type: { type: String, enum: ["FIXED", "PERCENTAGE"], default: "FIXED" },
+      value: { type: Number, default: 0, min: [0, "Quick Commerce COD charge cannot be negative"] },
+      minCharge: { type: Number, default: 0, min: [0, "Minimum Quick Commerce COD charge cannot be negative"] },
+      maxCharge: { type: Number, default: 0, min: [0, "Maximum Quick Commerce COD charge cannot be negative"] },
     },
     firstOrderFreeShippingEnabled: {
       type: Boolean,

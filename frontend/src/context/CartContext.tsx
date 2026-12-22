@@ -19,7 +19,8 @@ const CART_STORAGE_KEY = 'saved_cart';
 type CartCharges = Pick<
   Cart,
   'smallCartFee' | 'amountToAvoidSmallCartFee' | 'configuredSmallCartFee' | 'ecomFreeShippingThreshold' | 'amountToFreeCourierShipping'
-  | 'promotionDiscount' | 'promotions' | 'codCharge' | 'codChargeType' | 'codChargeRate'
+  | 'promotionDiscount' | 'promotions' | 'codCharge' | 'qcCodCharge' | 'ecomCodCharge'
+  | 'codAllowed' | 'qcCodAllowed' | 'ecomCodAllowed' | 'codDisabledReason' | 'codChargeType' | 'codChargeRate'
 >;
 const pickCartCharges = (data: any): CartCharges => ({
   smallCartFee: Number(data?.smallCartFee) || 0,
@@ -29,6 +30,12 @@ const pickCartCharges = (data: any): CartCharges => ({
   amountToFreeCourierShipping: Number(data?.amountToFreeCourierShipping) || 0,
   promotionDiscount: Number(data?.promotionDiscount) || 0,
   codCharge: Number(data?.codCharge) || 0,
+  qcCodCharge: Number(data?.qcCodCharge) || 0,
+  ecomCodCharge: Number(data?.ecomCodCharge) || 0,
+  codAllowed: typeof data?.codAllowed === 'boolean' ? data.codAllowed : undefined,
+  qcCodAllowed: typeof data?.qcCodAllowed === 'boolean' ? data.qcCodAllowed : undefined,
+  ecomCodAllowed: typeof data?.ecomCodAllowed === 'boolean' ? data.ecomCodAllowed : undefined,
+  codDisabledReason: typeof data?.codDisabledReason === 'string' ? data.codDisabledReason : undefined,
   codChargeType: data?.codChargeType === 'PERCENTAGE' || data?.codChargeType === 'FIXED' ? data.codChargeType : undefined,
   codChargeRate: Number(data?.codChargeRate) || undefined,
   promotions: data?.promotions && typeof data.promotions === 'object' ? data.promotions : undefined,

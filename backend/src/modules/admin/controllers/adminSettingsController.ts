@@ -118,20 +118,36 @@ export const updateAppSettings = asyncHandler(
     }
 
     // ── COURIER SHIPPING & COD CHARGES ─────────────────────────────────────
+    const normalizeCodChargeConfig = (incoming: any, current: any) => ({
+      enabled: incoming.enabled !== undefined ? incoming.enabled === true : current.enabled === true,
+      type: incoming.type ?? current.type ?? "FIXED",
+      value: Number(incoming.value ?? current.value ?? 0),
+      minCharge: Number(incoming.minCharge ?? current.minCharge ?? 0),
+      maxCharge: Number(incoming.maxCharge ?? current.maxCharge ?? 0),
+    });
+
     const courierChargeKeys = [
-      "ecommerceShippingEnabled", "ecommerceShippingFee", "codChargeConfig",
+      "ecommerceShippingEnabled",
+      "ecommerceShippingFee",
+      "codChargeConfig",
+      "quickCommerceCodChargeConfig",
+      "codAvailability",
     ];
     if (courierChargeKeys.some((key) => Object.prototype.hasOwnProperty.call(updateData, key))) {
       if (updateData.codChargeConfig && typeof updateData.codChargeConfig === "object") {
         const current: any = (settings?.toObject() as any)?.codChargeConfig || {};
-        const incoming = updateData.codChargeConfig;
-        // Merge so a partial update keeps the other COD fields; store clean numbers.
-        updateData.codChargeConfig = {
-          enabled: incoming.enabled !== undefined ? incoming.enabled === true : current.enabled === true,
-          type: incoming.type ?? current.type ?? "FIXED",
-          value: Number(incoming.value ?? current.value ?? 0),
-          minCharge: Number(incoming.minCharge ?? current.minCharge ?? 0),
-          maxCharge: Number(incoming.maxCharge ?? current.maxCharge ?? 0),
+        updateData.codChargeConfig = normalizeCodChargeConfig(updateData.codChargeConfig, current);
+      }
+      if (updateData.quickCommerceCodChargeConfig && typeof updateData.quickCommerceCodChargeConfig === "object") {
+        const current: any = (settings?.toObject() as any)?.quickCommerceCodChargeConfig || {};
+        updateData.quickCommerceCodChargeConfig = normalizeCodChargeConfig(updateData.quickCommerceCodChargeConfig, current);
+      }
+      if (updateData.codAvailability && typeof updateData.codAvailability === "object") {
+        const current: any = (settings?.toObject() as any)?.codAvailability || {};
+        const incoming = updateData.codAvailability;
+        updateData.codAvailability = {
+          quickCommerce: incoming.quickCommerce !== undefined ? incoming.quickCommerce !== false : current.quickCommerce !== false,
+          ecommerce: incoming.ecommerce !== undefined ? incoming.ecommerce !== false : current.ecommerce !== false,
         };
       }
       const effective = { ...(settings?.toObject() || {}), ...updateData } as any;

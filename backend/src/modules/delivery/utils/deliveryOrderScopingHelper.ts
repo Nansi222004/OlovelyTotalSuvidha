@@ -232,10 +232,11 @@ export function getDeliveryPartnerQcContext(
         // Legacy orders without QC groups: this rider is the only collector. Otherwise only the
         // rider of the first non-cancelled QC group collects it (none if every QC part is cancelled).
         const collectsTip = qcGroups.length === 0 || (!!tipOwnerGroup && assignedQcGroups.includes(tipOwnerGroup));
-        // The small cart fee belongs to the Quick Commerce part too: collected with the tip.
+        // The small cart fee and QC COD charge belong to the Quick Commerce part too: collected with the tip.
         const smallCartFee = Math.max(0, Number(orderObj.smallCartFee) || 0);
+        const qcCodCharge = Math.max(0, Number(orderObj.qcCodCharge) || 0);
         assignedQcCodAmount = Math.min(
-          assignedQcTotal + (collectsTip ? tipAmount + smallCartFee : 0),
+          assignedQcTotal + (collectsTip ? tipAmount + smallCartFee + qcCodCharge : 0),
           fullCodPending,
         );
       }

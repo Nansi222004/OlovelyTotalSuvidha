@@ -30,7 +30,14 @@ import { createOrder, switchOrderToCod } from "../modules/customer/controllers/c
 import { addToCart, getCart } from "../modules/customer/controllers/customerCartController";
 import { updateAppSettings } from "../modules/admin/controllers/adminSettingsController";
 import * as cartCharges from "../services/cartChargesService";
-import { evaluateCodCharge, evaluateCourierShipping, validateCourierChargeSettings } from "../services/cartChargesService";
+import {
+  evaluateCodCharge,
+  evaluateChannelCodCharges,
+  evaluateCodAvailability,
+  evaluateCourierShipping,
+  validateCourierChargeSettings,
+} from "../services/cartChargesService";
+import { computeCourierCodAmount } from "../services/courierCodService";
 import * as shippingService from "../services/shipping/shippingService";
 import { computeShippingRecovery } from "../services/shipping/shippingRecoveryService";
 import { buildShiprocketForwardPayload, shiprocketProvider } from "../services/shipping/shiprocketProvider";
@@ -169,6 +176,46 @@ async function unitChecks() {
     });
     assert.equal(r.difference, null);
     assert.equal(r.chargesPending, true);
+  });
+
+  await check("channel COD availability: mixed cart requires every present channel to allow COD", () => {
+    assert.equal(evaluateCodAvailability({ codAvailability: { quickCommerce: true, ecommerce: true } }, { hasQc: true, hasEcom: true }).allowed, true);
+    assert.equal(evaluateCodAvailability({ codAvailability: { quickCommerce: false, ecommerce: true } }, { hasQc: true, hasEcom: false }).allowed, false);
+    assert.equal(evaluateCodAvailability({ codAvailability: { quickCommerce: false, ecommerce: true } }, { hasQc: false, hasEcom: true }).allowed, true);
+    assert.equal(evaluateCodAvailability({ codAvailability: { quickCommerce: false, ecommerce: true } }, { hasQc: true, hasEcom: true }).allowed, false);
+    assert.equal(evaluateCodAvailability({ codAvailability: { quickCommerce: true, ecommerce: false } }, { hasQc: true, hasEcom: true }).allowed, false);
+    assert.equal(evaluateCodAvailability({ paymentMethods: { cod: false } }, { hasQc: true, hasEcom: false }).allowed, false, "legacy fallback");
+  });
+
+  await check("channel COD charges: QC and E-Commerce compute independently and sum", () => {
+    const s = {
+      quickCommerceCodChargeConfig: { enabled: true, type: "PERCENTAGE", value: 5, minCharge: 10, maxCharge: 30 },
+      codChargeConfig: { enabled: true, type: "FIXED", value: 40, minCharge: 0, maxCharge: 0 },
+    };
+    const qcOnly = evaluateChannelCodCharges(s, { isCod: true, qcValue: 100, courierValue: 0 });
+    assert.deepEqual([qcOnly.qcCharge, qcOnly.ecomCharge, qcOnly.charge], [10, 0, 10]); // 5% of 100 = 5 → min 10
+    const mixed = evaluateChannelCodCharges(s, { isCod: true, qcValue: 1000, courierValue: 500 });
+    assert.deepEqual([mixed.qcCharge, mixed.ecomCharge, mixed.charge], [30, 40, 70]); // 5% of 1000 = 50 → max 30; +40 ecom
+    const prepaid = evaluateChannelCodCharges(s, { isCod: false, qcValue: 1000, courierValue: 500 });
+    assert.deepEqual([prepaid.qcCharge, prepaid.ecomCharge, prepaid.charge], [0, 0, 0]);
+  });
+
+  await check("settings validation rejects invalid Quick Commerce COD config", () => {
+    assert.match(String(validateCourierChargeSettings({ quickCommerceCodChargeConfig: { enabled: true, type: "PERCENTAGE", value: 120 } })), /100%/);
+    assert.match(String(validateCourierChargeSettings({ quickCommerceCodChargeConfig: { enabled: true, type: "FIXED", value: 10, minCharge: 50, maxCharge: 20 } })), /Minimum Quick Commerce COD/);
+    assert.match(String(validateCourierChargeSettings({ quickCommerceCodChargeConfig: { enabled: true, type: "FIXED", value: 0 } })), /greater than 0/);
+  });
+
+  await check("recovery: excludes Quick Commerce COD charge and uses only E-Commerce COD charge", () => {
+    const r = computeShippingRecovery({
+      paymentMethod: "COD", subtotal: 500, codCharge: 65, qcCodCharge: 25, ecomCodCharge: 40,
+      fulfillmentGroups: [
+        { groupId: "qc", fulfillmentType: "LOCAL_DELIVERY", status: "Delivered", shippingFee: 0 },
+        { groupId: "ecom", fulfillmentType: "COURIER_SHIPPING", status: "Delivered", shippingFee: 50, thirdPartyOrderDetails: { externalOrderId: "1", providerCharges: { totalCharge: 120, codCharge: 40, freightCharge: 80 } } },
+      ],
+    });
+    assert.equal(r.codChargeCollected, 40);
+    assert.equal(r.totalCollected, 90);
   });
 }
 
@@ -382,6 +429,204 @@ async function integrationChecks() {
   await check("existing order totals are never rewritten by later settings changes", async () => {
     const old: any = await Order.findById(fixedOrderId).lean();
     assert.deepEqual([old.total, old.shipping, old.codCharge, old.codAmountPending], [192, 40, 50, 192]);
+  });
+
+  // ── Quick Commerce + Mixed Cart COD availability & charges ──────────────────
+  const qcProduct = await Product.create({
+    productName: `Milk ${uniq()}`, price: 200, discPrice: 200, stock: 500,
+    seller: seller._id, category: category._id, headerCategoryId: new mongoose.Types.ObjectId(),
+    status: "Active", publish: true, productType: "QUICK_COMMERCE",
+  });
+
+  await check("QC COD independently: fixed ₹15 charge on QC-only COD order", async () => {
+    await setSettings({
+      codAvailability: { quickCommerce: true, ecommerce: true },
+      quickCommerceCodChargeConfig: { enabled: true, type: "FIXED", value: 15, minCharge: 0, maxCharge: 0 },
+      codChargeConfig: { enabled: true, type: "FIXED", value: 50, minCharge: 0, maxCharge: 0 },
+    });
+    const r = await call(createOrder, {
+      user: await mkCustomer(),
+      body: { items: [{ product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 }], address, paymentMethod: "COD" },
+    });
+    assert.equal(r.statusCode, 201, r.body?.message);
+    const o: any = await Order.findById(r.body.data._id).lean();
+    assert.deepEqual([o.qcCodCharge, o.ecomCodCharge, o.codCharge], [15, 0, 15]);
+    assert.equal(o.total, 200 + 2 + 15);
+  });
+
+  await check("Mixed cart with both enabled: independent charges sum and Shiprocket excludes QC COD charge", async () => {
+    await setSettings({
+      codAvailability: { quickCommerce: true, ecommerce: true },
+      quickCommerceCodChargeConfig: { enabled: true, type: "PERCENTAGE", value: 10, minCharge: 10, maxCharge: 25 }, // 10% of 200 = 20
+      codChargeConfig: { enabled: true, type: "FIXED", value: 50, minCharge: 0, maxCharge: 0 },
+    });
+    const user = await mkCustomer();
+    await call(addToCart, { user, body: { productId: String(qcProduct._id), quantity: 1 } });
+    await call(addToCart, { user, body: { productId: String(product._id), quantity: 1 } });
+    const cartRes = await call(getCart, { user, query: { latitude: String(INDORE.lat), longitude: String(INDORE.lng), pincode: "452001" } });
+    assert.equal(cartRes.statusCode, 200);
+    assert.equal(cartRes.body.data.codAllowed, true);
+    assert.deepEqual([cartRes.body.data.qcCodCharge, cartRes.body.data.ecomCodCharge, cartRes.body.data.codCharge], [20, 50, 70]);
+
+    const orderRes = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "COD",
+      },
+    });
+    assert.equal(orderRes.statusCode, 201, orderRes.body?.message);
+    const o: any = await Order.findById(orderRes.body.data._id).populate("items").lean();
+    assert.deepEqual([o.qcCodCharge, o.ecomCodCharge, o.codCharge], [20, 50, 70]);
+    const courierCod = await computeCourierCodAmount(o);
+    // Courier collects: 100 (ecom item) + 40 (ecom shipping) + 2 (platform fee) + 50 (ecomCodCharge) = 192 (never includes qcCodCharge=20)
+    assert.equal(courierCod, 192);
+  });
+
+  await check("Mixed cart with QC COD disabled: getCart blocks COD, createOrder & switchOrderToCod reject COD", async () => {
+    await setSettings({ codAvailability: { quickCommerce: false, ecommerce: true } });
+    const user = await mkCustomer();
+    await call(addToCart, { user, body: { productId: String(qcProduct._id), quantity: 1 } });
+    await call(addToCart, { user, body: { productId: String(product._id), quantity: 1 } });
+    const cartRes = await call(getCart, { user, query: { latitude: String(INDORE.lat), longitude: String(INDORE.lng), pincode: "452001" } });
+    assert.equal(cartRes.body.data.codAllowed, false);
+
+    const failCod = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "COD",
+      },
+    });
+    assert.equal(failCod.statusCode, 400);
+    assert.equal(failCod.body.code, "COD_NOT_ALLOWED");
+
+    const onlineRes = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "Online",
+      },
+    });
+    assert.equal(onlineRes.statusCode, 201, onlineRes.body?.message);
+    const switchFail = await call(switchOrderToCod, { user, params: { id: String(onlineRes.body.data._id) } });
+    assert.equal(switchFail.statusCode, 400);
+    assert.equal(switchFail.body.code, "COD_NOT_ALLOWED");
+  });
+
+  await check("Mixed cart with E-Commerce COD disabled: createOrder rejects COD, but 100% wallet-paid order succeeds with 0 COD charge", async () => {
+    await setSettings({ codAvailability: { quickCommerce: true, ecommerce: false } });
+    const user = await mkCustomer(500);
+    const failCod = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "COD",
+      },
+    });
+    assert.equal(failCod.statusCode, 400);
+    assert.equal(failCod.body.code, "COD_NOT_ALLOWED");
+
+    const walletRes = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "COD",
+        useWallet: true,
+      },
+    });
+    assert.equal(walletRes.statusCode, 201, walletRes.body?.message);
+    const o: any = await Order.findById(walletRes.body.data._id).lean();
+    assert.equal(o.paymentMethod, "Wallet");
+    assert.deepEqual([o.qcCodCharge, o.ecomCodCharge, o.codCharge], [0, 0, 0]);
+  });
+
+  await check("switchOrderToCod on mixed cart when both enabled adds combined charge once", async () => {
+    await setSettings({
+      codAvailability: { quickCommerce: true, ecommerce: true },
+      quickCommerceCodChargeConfig: { enabled: true, type: "FIXED", value: 15, minCharge: 0, maxCharge: 0 },
+      codChargeConfig: { enabled: true, type: "FIXED", value: 50, minCharge: 0, maxCharge: 0 },
+    });
+    const user = await mkCustomer();
+    const onlineRes = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(qcProduct._id), name: qcProduct.productName }, quantity: 1 },
+          { product: { id: String(product._id), name: product.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "Online",
+      },
+    });
+    assert.equal(onlineRes.statusCode, 201, onlineRes.body?.message);
+    const sw = await call(switchOrderToCod, { user, params: { id: String(onlineRes.body.data._id) } });
+    assert.equal(sw.statusCode, 200, sw.body?.message);
+    const switched: any = await Order.findById(onlineRes.body.data._id).lean();
+    assert.deepEqual([switched.qcCodCharge, switched.ecomCodCharge, switched.codCharge], [15, 50, 65]);
+  });
+
+  await check("partial cancellation on mixed COD order refunds/reduces qcCodCharge and ecomCodCharge separately", async () => {
+    await setSettings({
+      codAvailability: { quickCommerce: true, ecommerce: true },
+      quickCommerceCodChargeConfig: { enabled: true, type: "FIXED", value: 20, minCharge: 0, maxCharge: 0 },
+      codChargeConfig: { enabled: true, type: "PERCENTAGE", value: 2, minCharge: 0, maxCharge: 0 },
+    });
+    const highEcom = await Product.create({
+      productName: `Phone ${uniq()}`, price: 3000, discPrice: 3000, stock: 50,
+      seller: seller._id, category: category._id, headerCategoryId: new mongoose.Types.ObjectId(),
+      status: "Active", publish: true, productType: "ECOMMERCE",
+    });
+    const highQc = await Product.create({
+      productName: `Hamper ${uniq()}`, price: 500, discPrice: 500, stock: 50,
+      seller: seller._id, category: category._id, headerCategoryId: new mongoose.Types.ObjectId(),
+      status: "Active", publish: true, productType: "QUICK_COMMERCE",
+    });
+    const user = await mkCustomer();
+    const res = await call(createOrder, {
+      user,
+      body: {
+        items: [
+          { product: { id: String(highQc._id), name: highQc.productName }, quantity: 1 },
+          { product: { id: String(highEcom._id), name: highEcom.productName }, quantity: 1 },
+        ],
+        address,
+        paymentMethod: "COD",
+      },
+    });
+    assert.equal(res.statusCode, 201, res.body?.message);
+    const o: any = await Order.findById(res.body.data._id).populate("items").lean();
+    assert.deepEqual([o.qcCodCharge, o.ecomCodCharge, o.codCharge], [20, 60, 80]);
+    assert.equal(o.total, 500 + 3000 + 2 + 80); // 3000 >= 499 so ecom shipping is 0
+
+    const { settleCancelledOrderItems } = await import("../services/orderPartCancellationService");
+    const qcItem = o.items.find((i: any) => i.productType === "QUICK_COMMERCE");
+    await settleCancelledOrderItems(String(o._id), [String(qcItem._id)], {
+      reason: "Customer cancelled QC",
+    });
+    const afterQcCancel: any = await Order.findById(o._id).lean();
+    // QC item (500) + qcCodCharge (20) = 520 reduced from codAmountPending (3582 - 520 = 3062)
+    assert.equal(afterQcCancel.codAmountPending, 3062);
   });
 }
 
