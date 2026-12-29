@@ -113,7 +113,10 @@ export default function Addresses() {
                                     >
                                         Delete
                                     </button>
-                                    <button className="text-xs font-bold text-green-600 hover:text-green-700 uppercase tracking-wider">
+                                    <button
+                                        onClick={() => navigate('/checkout/address', { state: { editAddress: addr } })}
+                                        className="text-xs font-bold text-green-600 hover:text-green-700 uppercase tracking-wider"
+                                    >
                                         Edit
                                     </button>
                                 </div>

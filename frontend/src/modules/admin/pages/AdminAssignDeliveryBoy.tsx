@@ -29,8 +29,8 @@ export default function AdminAssignDeliveryBoy() {
 
             // Fetch "Received" and "Accepted" orders as they usually need assignment
             const [receivedRes, acceptedRes, deliveryBoysRes] = await Promise.all([
-                getOrdersByStatus("Received"),
-                getOrdersByStatus("Accepted"),
+                getOrdersByStatus("Received", { limit: 500 }),
+                getOrdersByStatus("Accepted", { limit: 500 }),
                 getDeliveryBoys({ status: "Active", available: "Available", isOnline: true }),
             ]);
 

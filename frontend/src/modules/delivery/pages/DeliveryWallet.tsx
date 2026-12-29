@@ -251,7 +251,7 @@ export default function DeliveryWallet() {
             </div>
           </div>
           <h1 className="text-5xl font-extrabold mb-6">
-            ₹{balance.toFixed(2)}
+            ₹{Number(balance || 0).toFixed(2)}
           </h1>
           <button
             onClick={() => setShowWithdrawModal(true)}
@@ -297,7 +297,7 @@ export default function DeliveryWallet() {
             </div>
           </div>
           <h1 className="text-4xl font-extrabold mb-6 text-gray-900">
-            ₹{pendingAdminPayout.toFixed(2)}
+            ₹{Number(pendingAdminPayout || 0).toFixed(2)}
           </h1>
           <button
             onClick={handlePayToAdmin}
@@ -403,7 +403,7 @@ export default function DeliveryWallet() {
                     <p
                       className={`font-bold text-lg ${txn.type === "Credit" ? "text-green-600" : "text-red-600"}`}>
                       {txn.type === "Credit" ? "+" : "-"}₹
-                      {txn.amount.toFixed(2)}
+                      {Number(txn.amount || 0).toFixed(2)}
                     </p>
                   </div>
                 ))
@@ -426,7 +426,7 @@ export default function DeliveryWallet() {
                     <div className="flex justify-between items-start mb-2">
                       <div>
                         <p className="font-bold text-gray-900">
-                          ₹{withdrawal.amount.toFixed(2)}
+                          ₹{Number(withdrawal.amount || 0).toFixed(2)}
                         </p>
                         <p className="text-xs text-gray-600">
                           {withdrawal.paymentMethod}
@@ -493,7 +493,7 @@ export default function DeliveryWallet() {
                         </p>
                       </div>
                       <p className="font-bold text-green-600">
-                        ₹{comm.amount.toFixed(2)}
+                        ₹{Number(comm.amount || 0).toFixed(2)}
                       </p>
                     </div>
                     <div className="flex justify-between text-xs text-gray-500">
@@ -540,7 +540,7 @@ export default function DeliveryWallet() {
                 />
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                {t("delivery.availableBalance", "Available")}: ₹{balance.toFixed(2)}
+                {t("delivery.availableBalance", "Available")}: ₹{Number(balance || 0).toFixed(2)}
               </p>
             </div>
             <div className="mb-6">
@@ -572,11 +572,12 @@ export default function DeliveryWallet() {
                   <p className="text-xs text-amber-800 mb-2">
                     Please add your UPI ID in Account Settings before requesting a UPI withdrawal.
                   </p>
-                  <a
-                    href="/delivery/profile"
+                  <button
+                    type="button"
+                    onClick={() => navigate("/delivery/profile")}
                     className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline">
                     Go to Account Settings &rarr;
-                  </a>
+                  </button>
                 </div>
               )
             )}

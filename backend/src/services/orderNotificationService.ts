@@ -529,6 +529,9 @@ export async function handleOrderAcceptance(
         // Check if this driver ALREADY has it. This requires a read, but it's safe.
         const existingOrder = await Order.findById(orderId).select('deliveryBoy status deliveryAssignmentStatus deliveryAssignmentResolvedAt');
         if (existingOrder && existingOrder.deliveryBoy && existingOrder.deliveryBoy.toString() === normalizedDeliveryBoyId) {
+            if (['Cancelled', 'Rejected', 'Returned', 'Delivered'].includes(String(existingOrder.status))) {
+                return { success: false, message: `Order is already ${existingOrder.status}` };
+            }
             console.log(`✅ [ACCEPT] Idempotent success. Order already assigned to this driver.`);
             await markDeliveryOfferAccepted(orderId, normalizedDeliveryBoyId).catch(() => undefined);
             // Re-accepting (e.g. a stale "New Order" popup) must never move the order backwards.
@@ -548,6 +551,7 @@ export async function handleOrderAcceptance(
         const updatedOrder = await Order.findOneAndUpdate(
             {
                 _id: orderId,
+                status: { $nin: ['Cancelled', 'Rejected', 'Returned', 'Delivered'] },
                 $or: [
                     { deliveryBoy: null },
                     { deliveryBoy: { $exists: false } }

@@ -298,11 +298,6 @@ export const useDeliveryOrderNotifications = () => {
             });
         });
 
-        socket.on('disconnect', (reason: any) => {
-            console.log('❌ Delivery notification socket disconnected:', reason);
-            setState(prev => ({ ...prev, isConnected: false }));
-        });
-
         socket.on('error', (error: any) => {
             console.error('Socket error:', error);
             setState(prev => ({
@@ -347,7 +342,10 @@ export const useDeliveryOrderNotifications = () => {
                 if (navigate) {
                     navigate(`/delivery/orders/${orderId}`);
                 }
-            } else if (result.message === 'Order notification not found') {
+            } else if (
+                result.message === 'Order notification not found' ||
+                String(result.message || '').toLowerCase().includes('already accepted')
+            ) {
                 console.warn('⚠️ clearing stale notification:', orderId);
                 setState(prev => {
                     const nextNotification = prev.notificationQueue[0] || null;

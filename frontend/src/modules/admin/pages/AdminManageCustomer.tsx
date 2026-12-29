@@ -19,6 +19,8 @@ type SortDirection = "asc" | "desc";
 export default function AdminManageCustomer() {
   const { isAuthenticated, token } = useAuth();
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [paginationTotal, setPaginationTotal] = useState<number | null>(null);
+  const [paginationPages, setPaginationPages] = useState<number | null>(null);
   const [dateRange, setDateRange] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Active" | "Inactive" | undefined>(
     undefined
@@ -64,6 +66,14 @@ export default function AdminManageCustomer() {
         const response = await getAllCustomers(params);
         if (response.success) {
           setCustomers(response.data);
+          const pag = (response as any).pagination;
+          if (pag) {
+            setPaginationTotal(pag.total ?? response.data.length);
+            setPaginationPages(Math.max(1, pag.pages ?? 1));
+          } else {
+            setPaginationTotal(null);
+            setPaginationPages(null);
+          }
         }
       } catch (err) {
         console.error("Error fetching customers:", err);
@@ -165,15 +175,17 @@ export default function AdminManageCustomer() {
     return filtered;
   }, [customers, sortField, sortDirection]);
 
-  const totalPages = Math.ceil(
-    filteredAndSortedCustomers.length / Number(entriesPerPage)
-  );
+  const useServerPagination = paginationPages !== null;
+  const totalPages = useServerPagination
+    ? paginationPages!
+    : Math.max(1, Math.ceil(filteredAndSortedCustomers.length / Number(entriesPerPage)));
   const startIndex = (currentPage - 1) * Number(entriesPerPage);
-  const endIndex = startIndex + Number(entriesPerPage);
-  const displayedCustomers = filteredAndSortedCustomers.slice(
-    startIndex,
-    endIndex
-  );
+  const endIndex = useServerPagination
+    ? Math.min(startIndex + filteredAndSortedCustomers.length, paginationTotal ?? filteredAndSortedCustomers.length)
+    : startIndex + Number(entriesPerPage);
+  const displayedCustomers = useServerPagination
+    ? filteredAndSortedCustomers
+    : filteredAndSortedCustomers.slice(startIndex, endIndex);
 
   const handleExport = () => {
     const headers = [
@@ -201,7 +213,7 @@ export default function AdminManageCustomer() {
           customer.status,
           (Number(customer.walletAmount) || 0).toFixed(2),
           customer.totalOrders,
-          customer.totalSpent.toFixed(2),
+          Number(customer.totalSpent || 0).toFixed(2),
         ].join(",")
       ),
     ].join("\n");
@@ -457,7 +469,7 @@ export default function AdminManageCustomer() {
                         {customer.totalOrders}
                       </td>
                       <td className="p-4 border border-neutral-200">
-                        ₹{customer.totalSpent.toFixed(2)}
+                        ₹{Number(customer.totalSpent || 0).toFixed(2)}
                       </td>
                       <td className="p-4 border border-neutral-200">
                         <div className="flex items-center gap-2">

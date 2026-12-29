@@ -18,6 +18,7 @@ export const getCashCollections = asyncHandler(
             fromDate,
             toDate,
             status,
+            search,
             sortBy = "createdAt",
             sortOrder = "desc",
         } = req.query;
@@ -38,14 +39,38 @@ export const getCashCollections = asyncHandler(
         if (fromDate || toDate) {
             query.collectedAt = {};
             if (fromDate) {
-                query.collectedAt.$gte = new Date(fromDate as string);
+                const from = new Date(fromDate as string);
+                if (!isNaN(from.getTime())) query.collectedAt.$gte = from;
             }
             if (toDate) {
-                query.collectedAt.$lte = new Date(toDate as string);
+                const to = new Date(toDate as string);
+                if (!isNaN(to.getTime())) {
+                    if (!/T\d{2}:/.test(String(toDate))) to.setHours(23, 59, 59, 999);
+                    query.collectedAt.$lte = to;
+                }
             }
         }
 
-        const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+        if (search) {
+            const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const [matchingOrders, matchingBoys] = await Promise.all([
+                Order.find({ orderNumber: { $regex: safeSearch, $options: "i" } }).select("_id"),
+                Delivery.find({
+                    $or: [
+                        { name: { $regex: safeSearch, $options: "i" } },
+                        { mobile: { $regex: safeSearch, $options: "i" } },
+                    ],
+                }).select("_id"),
+            ]);
+            query.$or = [
+                { order: { $in: matchingOrders.map((o) => o._id) } },
+                { deliveryBoy: { $in: matchingBoys.map((b) => b._id) } },
+            ];
+        }
+
+        const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+        const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+        const skip = (pageNum - 1) * limitNum;
         const sort: any = {};
         sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 

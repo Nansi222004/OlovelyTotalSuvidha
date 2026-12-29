@@ -34,6 +34,7 @@ export default function DeliveryOrders() {
       case 'Picked up':
         return 'bg-indigo-100 text-indigo-700';
       case 'Out for delivery':
+      case 'Out for Delivery':
         return 'bg-blue-100 text-blue-700';
       case 'Delivered':
         return 'bg-green-100 text-green-700';

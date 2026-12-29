@@ -23,6 +23,8 @@ export default function AdminReturnRequest() {
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [paginationTotal, setPaginationTotal] = useState(0);
+  const [paginationPages, setPaginationPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +69,9 @@ export default function AdminReturnRequest() {
 
         if (response.success) {
           setReturnRequests(response.data);
+          const pag = (response as any).pagination;
+          setPaginationTotal(pag?.total ?? response.data.length);
+          setPaginationPages(Math.max(1, pag?.pages ?? 1));
         } else {
           setError("Failed to load return requests");
         }
@@ -104,9 +109,9 @@ export default function AdminReturnRequest() {
   const displayedRequests = returnRequests;
 
   // For pagination display (simplified - in real app, this would come from API)
-  const totalPages = Math.ceil(displayedRequests.length / entriesPerPage);
-  const startIndex = (currentPage - 1) * entriesPerPage;
-  const endIndex = startIndex + entriesPerPage;
+  const totalPages = paginationPages;
+  const startIndex = paginationTotal === 0 ? 0 : (currentPage - 1) * entriesPerPage;
+  const endIndex = Math.min(startIndex + displayedRequests.length, paginationTotal);
 
   const handleApproveReturn = async (requestId: string) => {
     try {
@@ -753,16 +758,16 @@ export default function AdminReturnRequest() {
                       {request.variant || "-"}
                     </td>
                     <td className="px-4 sm:px-6 py-3 text-sm text-neutral-900">
-                      ₹{request.price.toFixed(2)}
+                      ₹{Number(request.price || 0).toFixed(2)}
                     </td>
                     <td className="px-4 sm:px-6 py-3 text-sm text-neutral-900">
-                      ₹{(request.discountedPrice || request.price).toFixed(2)}
+                      ₹{Number(request.discountedPrice || request.price || 0).toFixed(2)}
                     </td>
                     <td className="px-4 sm:px-6 py-3 text-sm text-neutral-600">
                       {request.quantity}
                     </td>
                     <td className="px-4 sm:px-6 py-3 text-sm text-neutral-900 font-medium">
-                      ₹{request.total.toFixed(2)}
+                      ₹{Number(request.total || 0).toFixed(2)}
                     </td>
                     <td className="px-4 sm:px-6 py-3">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusBadgeClass(request.status)}`}>
@@ -911,7 +916,7 @@ export default function AdminReturnRequest() {
                   <option value="">-- Choose a delivery partner --</option>
                   {dpList.map(dp => (
                     <option key={dp._id} value={dp._id}>
-                      {dp.name} — {dp.phone} {dp.isOnline ? '🟢' : '⚫'}
+                      {dp.name} — {(dp.phone || (dp as any).mobile || 'N/A')} {dp.isOnline ? '🟢' : '⚫'}
                     </option>
                   ))}
                 </select>

@@ -87,6 +87,10 @@ export default function AdminCashCollection() {
         if (searchTerm) {
           params.search = searchTerm;
         }
+        if (sortColumn) {
+          params.sortBy = sortColumn;
+          params.sortOrder = sortDirection;
+        }
 
         const cashResponse = await getCashCollections(params);
 
@@ -123,6 +127,8 @@ export default function AdminCashCollection() {
     fromDate,
     toDate,
     searchTerm,
+    sortColumn,
+    sortDirection,
   ]);
 
   const handleSort = (column: string) => {
@@ -132,6 +138,7 @@ export default function AdminCashCollection() {
       setSortColumn(column);
       setSortDirection("asc");
     }
+    setCurrentPage(1);
   };
 
   const totalPages = Math.ceil(totalEntries / entriesPerPage);
@@ -230,8 +237,8 @@ export default function AdminCashCollection() {
           collection._id.slice(-6),
           `"${collection.deliveryBoyName}"`,
           collection.orderId,
-          collection.total.toFixed(2),
-          collection.amount.toFixed(2),
+          Number(collection.total || 0).toFixed(2),
+          Number(collection.amount || 0).toFixed(2),
           `"${collection.remark || ""}"`,
           collection.status,
           collection.collectedAt ? new Date(collection.collectedAt).toLocaleDateString() : 'N/A',
@@ -255,6 +262,7 @@ export default function AdminCashCollection() {
   const handleClearDate = () => {
     setFromDate("");
     setToDate("");
+    setCurrentPage(1);
   };
 
   return (
@@ -299,14 +307,20 @@ export default function AdminCashCollection() {
                   <input
                     type="date"
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
+                    onChange={(e) => {
+                      setFromDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="px-3 py-2 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 min-w-[140px]"
                   />
                   <span className="text-neutral-500">-</span>
                   <input
                     type="date"
                     value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
+                    onChange={(e) => {
+                      setToDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="px-3 py-2 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 min-w-[140px]"
                   />
                   <button
@@ -433,7 +447,7 @@ export default function AdminCashCollection() {
                         {collection.orderId}
                       </td>
                       <td className="px-6 py-4 text-sm text-neutral-900 font-semibold">
-                        ₹{collection.amount.toFixed(2)}
+                        ₹{Number(collection.amount || 0).toFixed(2)}
                       </td>
                       <td className="px-6 py-4 text-sm text-neutral-600">
                         {collection.remark || '-'}

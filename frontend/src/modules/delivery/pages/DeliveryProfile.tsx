@@ -70,7 +70,25 @@ export default function DeliveryProfile() {
 
   const handleCancel = () => {
     setIsEditing(false);
-    // Re-fetch or reset to previous state
+    // Re-fetch saved profile to discard unsaved edits
+    getDeliveryProfile().then((data) => {
+      if (data) {
+        setProfileData((prev) => ({
+          ...prev,
+          name: data.name || "",
+          phone: data.mobile || "",
+          email: data.email || "",
+          address: data.address || "",
+          vehicleNumber: data.vehicleNumber || "",
+          vehicleType: data.vehicleType || "Bike",
+          accountName: data.accountName || "",
+          bankName: data.bankName || "",
+          accountNumber: data.accountNumber || "",
+          ifscCode: data.ifscCode || "",
+          upiId: data.upiId || "",
+        }));
+      }
+    }).catch(() => {});
   };
 
   const handleSave = async () => {

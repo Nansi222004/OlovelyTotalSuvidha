@@ -58,6 +58,20 @@ export const createCoupon = asyncHandler(
       });
     }
 
+    if (!Number.isFinite(Number(discountValue)) || Number(discountValue) <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Discount value must be greater than 0",
+      });
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Start date must be before or equal to end date",
+      });
+    }
+
     if (discountType === "Percentage" && discountValue > 100) {
       return res.status(400).json({
         success: false,
@@ -116,17 +130,20 @@ export const getCoupons = asyncHandler(async (req: Request, res: Response) => {
   if (ownerType === "Seller") query.ownerType = "Seller";
   else if (ownerType === "Admin") query.ownerType = { $ne: "Seller" };
   if (search) {
+    const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     query.$or = [
-      { code: { $regex: search as string, $options: "i" } },
-      { title: { $regex: search as string, $options: "i" } },
-      { description: { $regex: search as string, $options: "i" } },
+      { code: { $regex: safeSearch, $options: "i" } },
+      { title: { $regex: safeSearch, $options: "i" } },
+      { description: { $regex: safeSearch, $options: "i" } },
     ];
   }
 
   const sort: any = {};
   sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-  const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+  const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+  const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+  const skip = (pageNum - 1) * limitNum;
 
   const [coupons, total] = await Promise.all([
     Coupon.find(query)
@@ -136,7 +153,7 @@ export const getCoupons = asyncHandler(async (req: Request, res: Response) => {
       .populate("bogo.buyCategoryIds bogo.getCategoryIds", "name")
       .sort(sort)
       .skip(skip)
-      .limit(parseInt(limit as string)),
+      .limit(limitNum),
     Coupon.countDocuments(query),
   ]);
 

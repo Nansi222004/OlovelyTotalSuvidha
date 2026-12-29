@@ -32,7 +32,7 @@ export const getAllCustomers = asyncHandler(
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [customers, total] = await Promise.all([
       Customer.find(query)
@@ -127,7 +127,7 @@ export const getCustomerOrders = asyncHandler(
     const query: any = { customer: id };
     if (status) query.status = status;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [orders, total] = await Promise.all([
       Order.find(query)

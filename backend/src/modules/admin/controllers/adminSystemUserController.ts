@@ -37,7 +37,7 @@ export const getAllSystemUsers = asyncHandler(
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [admins, total] = await Promise.all([
       Admin.find(query)

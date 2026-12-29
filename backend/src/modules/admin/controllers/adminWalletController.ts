@@ -167,11 +167,22 @@ export const getAdminEarnings = asyncHandler(
     if (status) query.status = status;
     if (dateFrom || dateTo) {
       query.createdAt = {};
-      if (dateFrom) query.createdAt.$gte = new Date(dateFrom as string);
-      if (dateTo) query.createdAt.$lte = new Date(dateTo as string);
+      if (dateFrom) {
+        const from = new Date(dateFrom as string);
+        if (!isNaN(from.getTime())) query.createdAt.$gte = from;
+      }
+      if (dateTo) {
+        const to = new Date(dateTo as string);
+        if (!isNaN(to.getTime())) {
+          if (!/T\d{2}:/.test(String(dateTo))) to.setHours(23, 59, 59, 999);
+          query.createdAt.$lte = to;
+        }
+      }
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.max(1, Number(limit) || 20);
+    const skip = (pageNum - 1) * limitNum;
 
     const earnings = await Commission.find(query)
       .populate("order", "orderNumber")
@@ -179,7 +190,7 @@ export const getAdminEarnings = asyncHandler(
       .populate("deliveryBoy", "name mobile")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit));
+      .limit(limitNum);
 
     const total = await Commission.countDocuments(query);
 
@@ -235,7 +246,7 @@ export const getWalletTransactions = asyncHandler(
 
     // Search handling not fully implemented for cross-collection ref
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const skip = (Math.max(1, Number(page) || 1) - 1) * Math.max(1, Number(limit) || 20);
 
     const transactions = await WalletTransaction.find(query)
       .populate({

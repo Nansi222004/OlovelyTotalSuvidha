@@ -2131,7 +2131,7 @@ export default function OrderDetail() {
                       <p className="text-sm font-semibold text-gray-900 mt-1">
                         ₹
                         {item.total?.toFixed(0) ||
-                          (item.unitPrice * item.quantity).toFixed(0)}
+                          (Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(0)}
                       </p>
                     </div>
                   </div>

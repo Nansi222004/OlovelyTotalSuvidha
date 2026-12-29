@@ -96,7 +96,7 @@ export const getAllDeliveryBoys = asyncHandler(
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [deliveryBoys, total] = await Promise.all([
       Delivery.find(query)
@@ -330,7 +330,7 @@ export const getDeliveryAssignments = asyncHandler(
     const query: any = { deliveryBoy: id };
     if (status) query.status = status;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [assignments, total] = await Promise.all([
       DeliveryAssignment.find(query)
@@ -379,7 +379,7 @@ export const getDeliveryBoyCashCollections = asyncHandler(
     const { id } = req.params;
     const { page = 1, limit = 10 } = req.query;
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
     const [collections, total] = await Promise.all([
       CashCollection.find({ deliveryBoy: id })

@@ -61,14 +61,15 @@ export default function AdminFundTransfer() {
         page: currentPage,
         limit: entriesPerPage,
         userType: selectedUserType === 'all' ? undefined : selectedUserType,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+        search: searchTerm || undefined,
       };
 
       const transRes = await getWalletTransactions(params);
       if (transRes.success) {
         setTransactions(transRes.data);
-        if ((transRes as any).pagination?.total) {
-          setTotalEntries((transRes as any).pagination.total);
-        }
+        setTotalEntries((transRes as any).pagination?.total ?? 0);
       }
 
     } catch (err: any) {
@@ -108,7 +109,7 @@ export default function AdminFundTransfer() {
   };
 
   const startIndex = (currentPage - 1) * entriesPerPage;
-  const totalPages = Math.ceil(totalEntries / entriesPerPage);
+  const totalPages = Math.max(1, Math.ceil(totalEntries / entriesPerPage));
 
   return (
     <div className="space-y-6">
@@ -139,7 +140,7 @@ export default function AdminFundTransfer() {
                 <p className="text-xs text-neutral-500">{user.mobile}</p>
               </div>
               <div className="text-right">
-                <p className="text-lg font-bold text-teal-600">₹{user.balance.toFixed(2)}</p>
+                <p className="text-lg font-bold text-teal-600">₹{Number(user.balance || 0).toFixed(2)}</p>
                 <p className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">Admin Owes</p>
               </div>
             </div>
@@ -154,7 +155,10 @@ export default function AdminFundTransfer() {
           <div className="flex gap-3">
             <select
               value={selectedUserType}
-              onChange={(e) => setSelectedUserType(e.target.value)}
+              onChange={(e) => {
+                setSelectedUserType(e.target.value);
+                setCurrentPage(1);
+              }}
               className="border rounded px-3 py-1.5 text-sm outline-none"
             >
               <option value="DELIVERY_BOY">Delivery Boys</option>
@@ -164,7 +168,10 @@ export default function AdminFundTransfer() {
             <input
               type="date"
               value={fromDate}
-              onChange={e => setFromDate(e.target.value)}
+              onChange={e => {
+                setFromDate(e.target.value);
+                setCurrentPage(1);
+              }}
               className="border rounded px-3 py-1.5 text-sm"
             />
           </div>
@@ -200,7 +207,7 @@ export default function AdminFundTransfer() {
                         {t.type}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-bold">₹{t.amount.toFixed(2)}</td>
+                    <td className="px-6 py-4 font-bold">₹{Number(t.amount || 0).toFixed(2)}</td>
                     <td className="px-6 py-4 text-xs font-mono">{t.reference}</td>
                     <td className="px-6 py-4 text-neutral-600">{t.description}</td>
                     <td className="px-6 py-4 text-neutral-500">{new Date(t.createdAt).toLocaleString()}</td>
@@ -213,10 +220,10 @@ export default function AdminFundTransfer() {
 
         {/* Simple Pagination */}
         <div className="p-4 border-t flex items-center justify-between text-xs text-neutral-500">
-          <span>Showing {startIndex + 1} to {startIndex + transactions.length} of {totalEntries}</span>
+          <span>Showing {totalEntries === 0 ? 0 : startIndex + 1} to {startIndex + transactions.length} of {totalEntries}</span>
           <div className="flex gap-2">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-2 py-1 border rounded disabled:opacity-50">Prev</button>
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-2 py-1 border rounded disabled:opacity-50">Next</button>
+            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage <= 1} className="px-2 py-1 border rounded disabled:opacity-50">Prev</button>
+            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage >= totalPages} className="px-2 py-1 border rounded disabled:opacity-50">Next</button>
           </div>
         </div>
       </div>
@@ -255,7 +262,7 @@ export default function AdminFundTransfer() {
                   <option value="">-- Select --</option>
                   {summary.map(user => (
                     <option key={user._id} value={user._id}>
-                      {user.name} (Balance: ₹{user.balance.toFixed(2)})
+                      {user.name} (Balance: ₹{Number(user.balance || 0).toFixed(2)})
                     </option>
                   ))}
                 </select>

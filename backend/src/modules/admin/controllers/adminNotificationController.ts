@@ -169,20 +169,30 @@ export const getNotifications = asyncHandler(
 
     const query: any = {};
 
-    if (recipientType) query.recipientType = recipientType;
+    if (recipientType === "All") {
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [{ recipientType: "All" }, { broadcastRecipientType: "All" }],
+      });
+    } else if (recipientType) {
+      query.recipientType = recipientType;
+    }
     if (recipientId) query.recipientId = recipientId;
     if (isRead !== undefined) query.isRead = isRead === "true";
     if (type) query.type = type;
     if (priority) query.priority = priority;
 
     // Filter expired notifications
-    query.$or = [
-      { expiresAt: { $exists: false } },
-      { expiresAt: null },
-      { expiresAt: { $gte: new Date() } },
-    ];
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { expiresAt: { $exists: false } },
+        { expiresAt: null },
+        { expiresAt: { $gte: new Date() } },
+      ],
+    });
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
     const limitNum = parseInt(limit as string);
 
     // Collapse broadcast entries (same broadcastBatchId) into a single row for admin list.
@@ -415,6 +425,12 @@ export const deleteNotification = asyncHandler(
       return res.status(404).json({
         success: false,
         message: "Notification not found",
+      });
+    }
+
+    if (notification.broadcastBatchId) {
+      await Notification.deleteMany({
+        broadcastBatchId: notification.broadcastBatchId,
       });
     }
 

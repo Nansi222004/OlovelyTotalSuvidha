@@ -53,22 +53,18 @@ export default function OrderAgain() {
     order.items
       .filter((item: any) => item?.product) // Filter out items with null/undefined products
       .forEach((item: any) => {
+        const prodId = item.product.id || item.product._id;
         // Check if product is already in cart
-        const existingCartItem = cart.items.find(cartItem => cartItem?.product && cartItem.product.id === item.product.id);
+        const existingCartItem = cart.items.find(
+          (cartItem) => cartItem?.product && (cartItem.product.id === prodId || (cartItem.product as any)._id === prodId)
+        );
 
         if (existingCartItem) {
           // If already in cart, add the order quantity to existing quantity
-          updateQuantity(item.product.id, existingCartItem.quantity + item.quantity);
+          updateQuantity(prodId, existingCartItem.quantity + (item.quantity || 1));
         } else {
-          // If not in cart, add it first (adds 1)
-          addToCart(item.product);
-          // Then update to the correct quantity if needed
-          if (item.quantity > 1) {
-            // Use setTimeout to ensure the item is added first
-            setTimeout(() => {
-              updateQuantity(item.product.id, item.quantity);
-            }, 10);
-          }
+          // Add directly with the order item quantity
+          addToCart({ ...item.product, id: prodId }, undefined, item.quantity || 1);
         }
       });
   };
@@ -213,7 +209,7 @@ export default function OrderAgain() {
 
                     <div className="flex flex-col items-end gap-1 flex-shrink-0">
                       <div className="text-xs font-bold text-neutral-900">
-                        ₹{order.totalAmount.toFixed(0)}
+                        ₹{Number(order.totalAmount || 0).toFixed(0)}
                       </div>
                       <div className="text-[10px] text-neutral-500">
                         {order.totalItems} {order.totalItems === 1 ? t("common.item", "item") : t("common.items", "items")}

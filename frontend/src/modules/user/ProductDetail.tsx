@@ -135,7 +135,8 @@ export default function ProductDetail() {
           location?.latitude,
           location?.longitude,
           effectiveIsWholesale,
-          location?.pincode
+          location?.pincode,
+          !effectiveIsWholesale ? 'ALL' : undefined
         );
         if (response.success && response.data) {
           const productData = response.data as any;

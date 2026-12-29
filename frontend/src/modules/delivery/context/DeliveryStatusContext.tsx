@@ -257,8 +257,9 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
           console.error("Failed to save location after going online", error);
         }
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to update status", error);
+      setGoOnlineError(error?.response?.data?.message || error?.message || "Failed to update online status. Please try again.");
       await fetchStatus();
     } finally {
       statusUpdateInFlightRef.current = false;

@@ -181,7 +181,7 @@ export const getSettlementOrders = asyncHandler(
   async (req: Request, res: Response) => {
     const { page = 1, limit = 20 } = req.query;
     const match: any = { status: "Delivered", paymentMethod: "COD" };
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
     const limitNum = parseInt(limit as string);
 
     const [orders, total] = await Promise.all([
@@ -798,7 +798,9 @@ export const assignDeliveryBoy = asyncHandler(
 export const getOrdersByStatus = asyncHandler(
   async (req: Request, res: Response) => {
     const { status } = req.params;
-    const { page = 1, limit = 10 } = req.query;
+    const { page = 1, limit = 10, search, dateFrom, dateTo } = req.query;
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
 
     const validStatuses = [
       "Received",
@@ -826,22 +828,47 @@ export const getOrdersByStatus = asyncHandler(
       });
     }
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const skip = (pageNum - 1) * limitNum;
 
     // Support both 'Out for Delivery' and 'Out For Delivery' in query
     const statusQuery = matchedStatus === "Out for Delivery"
       ? { $in: ["Out for Delivery", "Out For Delivery"] }
       : matchedStatus;
 
+    const query: any = { status: statusQuery };
+    if (dateFrom || dateTo) {
+      query.orderDate = {};
+      if (dateFrom) {
+        const from = new Date(dateFrom as string);
+        if (!isNaN(from.getTime())) query.orderDate.$gte = from;
+      }
+      if (dateTo) {
+        const to = new Date(dateTo as string);
+        if (!isNaN(to.getTime())) {
+          if (!/T\d{2}:/.test(String(dateTo))) to.setHours(23, 59, 59, 999);
+          query.orderDate.$lte = to;
+        }
+      }
+    }
+    if (search) {
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.$or = [
+        { orderNumber: { $regex: safeSearch, $options: "i" } },
+        { customerName: { $regex: safeSearch, $options: "i" } },
+        { customerPhone: { $regex: safeSearch, $options: "i" } },
+        { customerEmail: { $regex: safeSearch, $options: "i" } },
+      ];
+    }
+
     const [orders, total] = await Promise.all([
-      Order.find({ status: statusQuery })
+      Order.find(query)
         .populate("customer", "name email phone")
         .populate("deliveryBoy", "name mobile")
         .populate("items")
         .sort({ orderDate: -1 })
         .skip(skip)
-        .limit(parseInt(limit as string)),
-      Order.countDocuments({ status: statusQuery }),
+        .limit(limitNum),
+      Order.countDocuments(query),
     ]);
 
     return res.status(200).json({
@@ -849,10 +876,10 @@ export const getOrdersByStatus = asyncHandler(
       message: `Orders with status ${status} fetched successfully`,
       data: orders,
       pagination: {
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / parseInt(limit as string)),
+        pages: Math.ceil(total / limitNum),
       },
     });
   },
@@ -886,26 +913,32 @@ export const getReturnRequests = asyncHandler(
     if (dateFrom || dateTo) {
       query.createdAt = {};
       if (dateFrom) {
-        query.createdAt.$gte = new Date(dateFrom as string);
+        const from = new Date(dateFrom as string);
+        if (!isNaN(from.getTime())) query.createdAt.$gte = from;
       }
       if (dateTo) {
-        query.createdAt.$lte = new Date(dateTo as string);
+        const to = new Date(dateTo as string);
+        if (!isNaN(to.getTime())) {
+          if (!/T\d{2}:/.test(String(dateTo))) to.setHours(23, 59, 59, 999);
+          query.createdAt.$lte = to;
+        }
       }
     }
 
     // Search filter (complex because we need to search populated fields)
     // For now, simpler implementation - search by order ID or return reason or customer
     if (search) {
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       // Find orders matching search first
       const orders = await Order.find({
-        orderNumber: { $regex: search as string, $options: "i" },
+        orderNumber: { $regex: safeSearch, $options: "i" },
       }).select("_id");
       const orderIds = orders.map((o) => o._id);
 
       query.$or = [
         { order: { $in: orderIds } },
-        { reason: { $regex: search as string, $options: "i" } },
-        { description: { $regex: search as string, $options: "i" } },
+        { reason: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
@@ -917,7 +950,9 @@ export const getReturnRequests = asyncHandler(
       query.orderItem = { $in: orderItemIds };
     }
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const retPage = Math.max(1, parseInt(page as string, 10) || 1);
+    const retLimit = Math.max(1, parseInt(limit as string, 10) || 10);
+    const skip = (retPage - 1) * retLimit;
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
@@ -1138,15 +1173,17 @@ export const exportOrders = asyncHandler(
     ];
 
     const csvRows = orders.map((order) => [
-      order.orderNumber,
-      order.customerName,
-      order.customerEmail,
-      order.customerPhone,
-      order.orderDate.toISOString(),
-      order.status,
-      order.paymentStatus,
-      order.total.toString(),
-      `${order.deliveryAddress.address}, ${order.deliveryAddress.city} - ${order.deliveryAddress.pincode}`,
+      order.orderNumber || "",
+      order.customerName || "",
+      order.customerEmail || "",
+      order.customerPhone || "",
+      order.orderDate ? new Date(order.orderDate).toISOString() : "",
+      order.status || "",
+      order.paymentStatus || "",
+      (order.total ?? 0).toString(),
+      order.deliveryAddress
+        ? `${order.deliveryAddress.address || ""}, ${order.deliveryAddress.city || ""} - ${order.deliveryAddress.pincode || ""}`
+        : "",
       order.deliveryPreference === 'Self' ? 'Self Assigned' : (order.deliveryBoy ? (order.deliveryBoy as any).name : "Not Assigned"),
     ]);
 

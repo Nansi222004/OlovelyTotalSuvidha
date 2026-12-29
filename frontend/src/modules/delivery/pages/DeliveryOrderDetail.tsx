@@ -598,10 +598,11 @@ export default function DeliveryOrderDetail() {
         const checkCustomerProx = async () => {
             if (!id) return;
             if (order?.status !== 'Out for Delivery') return;
+            if (deliveryBoyLocation?.lat == null || deliveryBoyLocation?.lng == null) return;
 
             try {
-                const lat = deliveryBoyLocation?.lat ?? 0;
-                const lng = deliveryBoyLocation?.lng ?? 0;
+                const lat = deliveryBoyLocation.lat;
+                const lng = deliveryBoyLocation.lng;
                 const response = await checkCustomerProximity(id, lat, lng);
                 if (response.success && response.data) {
                     if (response.data.testMode) {
@@ -855,6 +856,9 @@ export default function DeliveryOrderDetail() {
     const statusFlow: DeliveryOrderStatus[] = ['Pending', 'Ready for pickup', 'Picked up', 'Out for Delivery', 'Delivered'];
 
     let currentStatusIndex = statusFlow.indexOf(order.status as DeliveryOrderStatus);
+    if (currentStatusIndex === -1 && order.status === 'Processed') {
+        currentStatusIndex = 1; // Treat Processed (assigned/packed) as Ready for pickup
+    }
     // Handle cases where status might not be in the flow (e.g. Cancelled)
     if (currentStatusIndex === -1 && (order.status === 'Cancelled' || order.status === 'Returned')) {
         // Maybe show a different UI for cancelled/returned orders

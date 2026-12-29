@@ -238,7 +238,11 @@ export default function Cart() {
                         <Button
                           variant="outline"
                           size="icon"
-                          onClick={() => updateQuantity(item.product.id, item.quantity - 1, item.variant, undefined, item.id)}
+                          onClick={() =>
+                            item.quantity <= 1
+                              ? removeFromCart(item.product.id, item.id)
+                              : updateQuantity(item.product.id, item.quantity - 1, item.variant, undefined, item.id)
+                          }
                           className="w-7 h-7 md:w-8 md:h-8 p-0 border-neutral-300 text-neutral-600 hover:border-green-600 hover:text-green-600"
                         >
                           −
@@ -423,7 +427,11 @@ export default function Cart() {
                         <Button
                           variant="outline"
                           size="icon"
-                          onClick={() => updateQuantity(item.product.id, item.quantity - 1, item.variant, undefined, item.id)}
+                          onClick={() =>
+                            item.quantity <= 1
+                              ? removeFromCart(item.product.id, item.id)
+                              : updateQuantity(item.product.id, item.quantity - 1, item.variant, undefined, item.id)
+                          }
                           className="w-7 h-7 md:w-8 md:h-8 p-0 border-neutral-300 text-neutral-600 hover:border-green-600 hover:text-green-600"
                         >
                           −

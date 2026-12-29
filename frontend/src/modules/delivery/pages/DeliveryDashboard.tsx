@@ -426,6 +426,7 @@ export default function DeliveryDashboard() {
             title={t("delivery.totalReturnItemHave", "Total return item have")}
             value={stats?.returnItems || 0}
             accentColor="#3b82f6"
+            onClick={() => navigate("/delivery/orders/return")}
           />
         </div>
 

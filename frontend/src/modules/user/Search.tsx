@@ -245,7 +245,7 @@ export default function Search() {
         </form>
       </div>
 
-      {searchQuery.trim() && searchResults.length > 0 && (
+      {searchQuery.trim() && (
         <ChannelFilter
           value={channelFilter}
           onChange={setChannelFilter}

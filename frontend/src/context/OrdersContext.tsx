@@ -64,7 +64,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      const response = await getMyOrders() as OrdersApiResponse;
+      const response = await getMyOrders({ limit: 50 }) as OrdersApiResponse;
       if (response && response.data) {
         const orders: Order[] = response.data.map((o: ApiOrder) => ({
           ...o,

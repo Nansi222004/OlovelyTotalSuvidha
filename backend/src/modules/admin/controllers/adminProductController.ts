@@ -1197,7 +1197,7 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 
   if (publish !== undefined) query.publish = publish === "true";
 
-  const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+  const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
 
   const [products, total] = await Promise.all([
     Product.find(query)

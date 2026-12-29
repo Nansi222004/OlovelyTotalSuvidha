@@ -30,6 +30,7 @@ export default function DeliveryPendingOrders() {
       case 'Ready for pickup':
         return 'bg-yellow-100 text-yellow-700';
       case 'Out for delivery':
+      case 'Out for Delivery':
         return 'bg-blue-100 text-blue-700';
       case 'Pending':
         return 'bg-orange-100 text-orange-700';

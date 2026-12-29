@@ -459,7 +459,7 @@ export default function AdminWallet() {
                                 : "text-red-600"
                             }`}>
                             {trx.type === "Credit" ? "+" : "-"}₹
-                            {trx.amount.toFixed(2)}
+                            {Number(trx.amount || 0).toFixed(2)}
                           </td>
                         </tr>
                       ))}
@@ -523,7 +523,7 @@ export default function AdminWallet() {
                                   : "text-green-600"
                             }`}>
                             {/* Negative = rider delivery payout (platform expense) */}
-                            {earning.amount < 0 ? "−" : ""}₹{Math.abs(earning.amount).toFixed(2)}
+                            {earning.amount < 0 ? "−" : ""}₹{Math.abs(Number(earning.amount || 0)).toFixed(2)}
                           </td>
                         </tr>
                       ))}

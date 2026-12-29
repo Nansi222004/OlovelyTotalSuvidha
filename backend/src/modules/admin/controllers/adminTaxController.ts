@@ -19,7 +19,8 @@ export const getTaxes = asyncHandler(async (req: Request, res: Response) => {
 
     // Search filter
     if (search) {
-        query.name = { $regex: search, $options: "i" };
+        const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        query.name = { $regex: safeSearch, $options: "i" };
     }
 
     // Status filter
@@ -27,7 +28,9 @@ export const getTaxes = asyncHandler(async (req: Request, res: Response) => {
         query.status = status;
     }
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+    const skip = (pageNum - 1) * limitNum;
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
@@ -35,7 +38,7 @@ export const getTaxes = asyncHandler(async (req: Request, res: Response) => {
         Tax.find(query)
             .sort(sort)
             .skip(skip)
-            .limit(parseInt(limit as string)),
+            .limit(limitNum),
         Tax.countDocuments(query),
     ]);
 
@@ -44,10 +47,10 @@ export const getTaxes = asyncHandler(async (req: Request, res: Response) => {
         message: "Taxes fetched successfully",
         data: taxes,
         pagination: {
-            page: parseInt(page as string),
-            limit: parseInt(limit as string),
+            page: pageNum,
+            limit: limitNum,
             total,
-            pages: Math.ceil(total / parseInt(limit as string)),
+            pages: Math.ceil(total / limitNum),
         },
     });
 });
@@ -84,6 +87,14 @@ export const createTax = asyncHandler(async (req: Request, res: Response) => {
         return res.status(400).json({
             success: false,
             message: "Name and percentage are required",
+        });
+    }
+
+    const pct = Number(percentage);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        return res.status(400).json({
+            success: false,
+            message: "Percentage must be a valid number between 0 and 100",
         });
     }
 

@@ -352,7 +352,10 @@ export async function markDeliveryOfferRejected(
       recipientType: "Delivery",
       recipientId: deliveryObjectId,
       type: "Order",
-      link: { $regex: new RegExp(`/delivery/orders/${orderId}`) },
+      $or: [
+        { link: "/delivery" },
+        { link: { $regex: new RegExp(`/delivery/orders/${orderId}`) } },
+      ],
     },
     { $set: { isRead: true } },
   );
@@ -385,7 +388,10 @@ export async function markDeliveryOfferAccepted(
       recipientType: "Delivery",
       recipientId: deliveryObjectId,
       type: "Order",
-      link: { $regex: new RegExp(`/delivery/orders/${orderId}`) },
+      $or: [
+        { link: "/delivery" },
+        { link: { $regex: new RegExp(`/delivery/orders/${orderId}`) } },
+      ],
     },
     { $set: { isRead: true } },
   );

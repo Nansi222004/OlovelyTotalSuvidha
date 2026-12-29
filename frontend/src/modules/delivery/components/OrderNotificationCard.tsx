@@ -212,7 +212,7 @@ export default function OrderNotificationCard({
 
                     <div>
                         <p className="text-xs sm:text-sm text-neutral-600">{t("delivery.orderAmount", "Order Amount")}</p>
-                        <p className="text-lg sm:text-xl font-bold text-teal-600">₹{notification.total.toFixed(2)}</p>
+                        <p className="text-lg sm:text-xl font-bold text-teal-600">₹{Number(notification.total || 0).toFixed(2)}</p>
                     </div>
 
                     {/* Delivery Boy Earning - Highlighted Section (with the trip distance it is based on) */}

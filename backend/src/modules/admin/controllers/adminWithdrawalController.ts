@@ -15,14 +15,16 @@ export const getAllWithdrawals = async (req: Request, res: Response) => {
         if (status) query.status = status;
         if (userType) query.userType = userType;
 
-        const skip = (Number(page) - 1) * Number(limit);
+        const pageNum = Math.max(1, Number(page) || 1);
+        const limitNum = Math.max(1, Number(limit) || 20);
+        const skip = (pageNum - 1) * limitNum;
 
         const requests = await WithdrawRequest.find(query)
             .populate('userId', 'sellerName storeName name email mobile accountNumber bankName ifsc ifscCode upiId')
             .populate('processedBy', 'name email')
             .sort({ createdAt: -1 })
             .skip(skip)
-            .limit(Number(limit));
+            .limit(limitNum);
 
         const total = await WithdrawRequest.countDocuments(query);
 

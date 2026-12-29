@@ -44,9 +44,13 @@ export const getProducts = async (req: Request, res: Response) => {
       status: "Active",
       publish: true,
       // Exclude shop-by-store-only products from category pages
-      $or: [
-        { isShopByStoreOnly: { $ne: true } },
-        { isShopByStoreOnly: { $exists: false } },
+      $and: [
+        {
+          $or: [
+            { isShopByStoreOnly: { $ne: true } },
+            { isShopByStoreOnly: { $exists: false } },
+          ],
+        },
       ],
     };
 
@@ -467,16 +471,22 @@ export const getProducts = async (req: Request, res: Response) => {
 
     if (search) {
       // Use regex search for partial matching (much better user experience than text search for small catalogs)
-      const searchRegex = { $regex: search as string, $options: "i" };
-      query.$or = [
-        { productName: searchRegex },
-        { tags: searchRegex },
-        { smallDescription: searchRegex }
-      ];
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const searchRegex = { $regex: safeSearch, $options: "i" };
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { productName: searchRegex },
+          { tags: searchRegex },
+          { smallDescription: searchRegex }
+        ],
+      });
     }
 
     // Calculate skip for pagination
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.max(1, Number(limit) || 20);
+    const skip = (pageNum - 1) * limitNum;
 
     // Build sort object
     let sortOptions: any = { createdAt: -1 }; // Default new to old
@@ -492,7 +502,7 @@ export const getProducts = async (req: Request, res: Response) => {
       .populate("seller", "storeName sellerName viewCustomerDetails isPlatform")
       .sort(sortOptions)
       .skip(skip)
-      .limit(Number(limit));
+      .limit(limitNum);
 
     const total = await Product.countDocuments(query);
     const listSettings: any = await AppSettings.findOne().select("features.showSellerDetails").lean();

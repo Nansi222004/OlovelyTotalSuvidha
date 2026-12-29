@@ -292,7 +292,7 @@ export default function DeliveryReturnOrders() {
                       </div>
                     )}
                     {amount !== undefined && (
-                      <p className="text-neutral-900 font-bold text-sm">₹{amount.toFixed(2)}</p>
+                      <p className="text-neutral-900 font-bold text-sm">₹{Number(amount || 0).toFixed(2)}</p>
                     )}
                   </div>
 

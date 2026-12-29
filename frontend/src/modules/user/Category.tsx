@@ -197,9 +197,10 @@ export default function CategoryPage() {
         response = { ...response, data: allProducts };
         const safeProducts = (response.data || []).map((p: any) => ({
           ...p,
+          name: p.name || p.productName || "",
           tags: Array.isArray(p.tags) ? p.tags : [],
-          nameParts: p.name ? p.name.toLowerCase().split(" ") : [],
-          price: p.salePrice || p.price || 0,
+          nameParts: (p.name || p.productName) ? String(p.name || p.productName).toLowerCase().split(" ") : [],
+          price: p.salePrice || p.discPrice || p.price || 0,
         }));
         setProducts(safeProducts);
       } else {

@@ -38,21 +38,33 @@ export const getAdminReturns = asyncHandler(async (req: Request, res: Response) 
 
   if (dateFrom || dateTo) {
     query.createdAt = {};
-    if (dateFrom) query.createdAt.$gte = new Date(dateFrom as string);
-    if (dateTo) query.createdAt.$lte = new Date(dateTo as string);
+    if (dateFrom) {
+      const from = new Date(dateFrom as string);
+      if (!isNaN(from.getTime())) query.createdAt.$gte = from;
+    }
+    if (dateTo) {
+      const to = new Date(dateTo as string);
+      if (!isNaN(to.getTime())) {
+        if (!/T\d{2}:/.test(String(dateTo))) to.setHours(23, 59, 59, 999);
+        query.createdAt.$lte = to;
+      }
+    }
   }
 
   if (search) {
+    const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const matchingOrders = await (await import("../../../models/Order")).default
-      .find({ orderNumber: { $regex: search as string, $options: "i" } })
+      .find({ orderNumber: { $regex: safeSearch, $options: "i" } })
       .select("_id");
     query.$or = [
       { order: { $in: matchingOrders.map((o) => o._id) } },
-      { reason: { $regex: search as string, $options: "i" } },
+      { reason: { $regex: safeSearch, $options: "i" } },
     ];
   }
 
-  const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+  const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+  const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+  const skip = (pageNum - 1) * limitNum;
   const sort: any = {};
   sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 

@@ -138,7 +138,7 @@ export default function Orders() {
                   {order.totalItems} {order.totalItems === 1 ? t("common.item", "item") : t("common.items", "items")}
                 </div>
                 <div className="text-lg font-bold text-neutral-900">
-                  ₹{order.totalAmount.toFixed(0)}
+                  ₹{Number(order.totalAmount || 0).toFixed(0)}
                 </div>
               </div>
             </Link>

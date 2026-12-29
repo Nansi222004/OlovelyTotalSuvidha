@@ -78,7 +78,8 @@ export const getProductById = async (
     latitude?: number,
     longitude?: number,
     isWholesale?: boolean,
-    pincode?: string
+    pincode?: string,
+    mode?: string
 ): Promise<ProductDetailResponse> => {
     const params: any = {};
     if (latitude !== undefined && longitude !== undefined) {
@@ -87,6 +88,8 @@ export const getProductById = async (
     }
     if (isWholesale) {
         params.isWholesale = 'true';
+    } else if (mode) {
+        params.mode = mode;
     }
     if (pincode) {
         params.pincode = pincode;

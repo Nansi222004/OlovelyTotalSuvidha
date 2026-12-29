@@ -822,6 +822,7 @@ export const addToCart = async (req: Request, res: Response) => {
         let cartItem = await CartItem.findOne({
             cart: cart._id,
             product: productId,
+            isWholesale: serverIsWholesale ? true : { $ne: true },
             $or: variationMatchConditions,
         });
 
