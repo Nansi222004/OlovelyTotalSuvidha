@@ -841,9 +841,11 @@ export const createOrder = async (req: Request, res: Response) => {
       const returnsEnabled = settings?.returnConfig?.returnsEnabled !== false;
       const productIsReturnable = product.isReturnable !== false;
       const isReturnableSnapshot = returnsEnabled && productIsReturnable;
-      const returnDaysSnapshot = product.maxReturnDays && product.maxReturnDays > 0
-        ? product.maxReturnDays
-        : settings?.returnConfig?.defaultReturnWindowDays ?? 7;
+      const returnDaysSnapshot = !isReturnableSnapshot
+        ? 0
+        : product.maxReturnDays && product.maxReturnDays > 0
+          ? product.maxReturnDays
+          : settings?.returnConfig?.defaultReturnWindowDays ?? 7;
 
       // Create OrderItem with immutable verified snapshots
       const variationValue = item.variant || item.variation;

@@ -55,6 +55,7 @@ export const isQcItem = (item: any): boolean => {
 
 export const computeReturnDeadline = (item: any, deliveredAt: Date): Date => {
   if (item?.returnDeadline) return new Date(item.returnDeadline);
+  if (item?.isReturnable === false) return new Date(deliveredAt.getTime());
   const days = Number.isFinite(Number(item?.returnWindowDays))
     ? Math.max(0, Number(item.returnWindowDays))
     : DEFAULT_RETURN_WINDOW_DAYS;
