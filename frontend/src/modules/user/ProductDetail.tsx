@@ -182,7 +182,11 @@ export default function ProductDetail() {
       } catch (error: any) {
         console.error("Failed to fetch product", error);
         setProduct(null);
-        setError(error.message || "Something went wrong while fetching product details");
+        setError(
+          error?.response?.data?.message ||
+          error?.message ||
+          "Something went wrong while fetching product details"
+        );
       } finally {
         setLoading(false);
         stopLoading();

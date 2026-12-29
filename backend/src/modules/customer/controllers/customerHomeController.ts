@@ -13,6 +13,49 @@ import AppSettings from "../../../models/AppSettings";
 import mongoose from "mongoose";
 import { cache } from "../../../utils/cache";
 import { findSellersWithinRange } from "../../../utils/locationHelper";
+import { getCommerceChannels } from "../../../services/commerceChannelService";
+import { checkWholesaleEligibility } from "../../../utils/categoryChannelHelper";
+
+/**
+ * Keep home product cards aligned with getProductById visibility/channel/wholesale checks
+ * so customers are not shown products that 404 when opened.
+ */
+function isProductVisibleOnCustomerHome(
+  product: any,
+  channelAvailability: { quickCommerceEnabled: boolean; ecommerceEnabled: boolean },
+  globalWholesaleEnabled: boolean
+): boolean {
+  if (!product) return false;
+
+  const prodType = product.productType || "QUICK_COMMERCE";
+  if (prodType === "QUICK_COMMERCE" && !channelAvailability.quickCommerceEnabled) {
+    return false;
+  }
+  if (prodType === "ECOMMERCE" && !channelAvailability.ecommerceEnabled) {
+    return false;
+  }
+
+  const category = product.category && typeof product.category === "object" ? product.category : null;
+  const catChannels: string[] = Array.isArray(category?.commerceChannels) ? category.commerceChannels : [];
+  if (catChannels.length > 0 && !catChannels.includes(prodType)) {
+    return false;
+  }
+
+  if (product.wholesaleEnabled === true) {
+    const seller = product.seller && typeof product.seller === "object" ? product.seller : null;
+    const wholesaleEligibility = checkWholesaleEligibility({
+      globalWholesaleEnabled,
+      sellerWholesaleEnabled: !!seller?.wholesaleEnabled,
+      categoryWholesaleEnabled: !!category?.wholesaleEnabled,
+      productWholesaleEnabled: true,
+    });
+    if (!wholesaleEligibility.eligible) {
+      return false;
+    }
+  }
+
+  return true;
+}
 
 // Helper function to fetch data for a home section based on its configuration
 async function fetchSectionData(
@@ -233,15 +276,21 @@ async function fetchSectionData(
         }
       }
 
-      const products = await Product.find(query)
-        .sort({ createdAt: -1 }) // Show newest items first
-        .limit(limit || 8)
-        .select("productName mainImage price discPrice compareAtPrice mrp discount rating reviewsCount pack seller variations shopId translations productType packageDetails wholesaleEnabled wholesalePrice wholesaleMinimumQuantity foodType")
-        .populate("seller", "storeName sellerName viewCustomerDetails")
-        .populate("shopId", "name")
-        .lean();
+      const [products, channelAvailability] = await Promise.all([
+        Product.find(query)
+          .sort({ createdAt: -1 }) // Show newest items first
+          .limit(limit || 8)
+          .select("productName mainImage price discPrice compareAtPrice mrp discount rating reviewsCount pack seller category variations shopId translations productType packageDetails wholesaleEnabled wholesalePrice wholesaleMinimumQuantity foodType")
+          .populate("seller", "storeName sellerName viewCustomerDetails wholesaleEnabled")
+          .populate("category", "commerceChannels wholesaleEnabled")
+          .populate("shopId", "name")
+          .lean(),
+        getCommerceChannels(),
+      ]);
 
-      return products.map((p: any) => {
+      return products
+        .filter((p: any) => isProductVisibleOnCustomerHome(p, channelAvailability, globalWholesaleEnabled))
+        .map((p: any) => {
         const sellerIdStr = p.seller ? (typeof p.seller === 'object' && p.seller !== null ? p.seller._id?.toString() : p.seller.toString()) : null;
         const isAvailable = p.productType === 'ECOMMERCE'
           ? true
@@ -354,8 +403,12 @@ export const getHomeContent = async (req: Request, res: Response) => {
     }
 
     // 1. Featured / Bestsellers - Get bestseller cards from admin configuration
-    const homeAppSettings: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
+    const [homeAppSettings, channelAvailability]: [any, any] = await Promise.all([
+      AppSettings.findOne().select("features.showSellerDetails wholesaleSettings").lean(),
+      getCommerceChannels(),
+    ]);
     const showSellerDetails = homeAppSettings?.features?.showSellerDetails !== false;
+    const globalWholesaleEnabled = homeAppSettings?.wholesaleSettings?.wholesaleEnabled ?? false;
 
     const bestsellerCards = await BestsellerCard.find({
       isActive: true,
@@ -453,7 +506,8 @@ export const getHomeContent = async (req: Request, res: Response) => {
         select:
           "productName mainImage price discPrice compareAtPrice mrp discount status publish category subcategory seller variations shopId translations productType packageDetails wholesaleEnabled wholesalePrice wholesaleMinimumQuantity",
         populate: [
-          { path: "seller", select: "storeName sellerName" },
+          { path: "seller", select: "storeName sellerName wholesaleEnabled isPlatform" },
+          { path: "category", select: "commerceChannels wholesaleEnabled" },
           { path: "shopId", select: "name" },
         ],
         match: {
@@ -464,9 +518,13 @@ export const getHomeContent = async (req: Request, res: Response) => {
       .sort({ order: 1 })
       .lean();
 
-    // Filter out any products that were null (due to match condition or deletion)
+    // Filter out any products that were null (due to match condition or deletion) or fail channel/wholesale checks
     const validLowestPricesProducts = lowestPricesProducts
-      .filter((item: any) => item && item.product)
+      .filter((item: any) =>
+        item &&
+        item.product &&
+        isProductVisibleOnCustomerHome(item.product, channelAvailability, globalWholesaleEnabled)
+      )
       .map((item: any) => {
         const product = item.product;
         const sellerIdStr = product.seller ? (typeof product.seller === 'object' && product.seller !== null ? product.seller._id?.toString() : product.seller.toString()) : null;
