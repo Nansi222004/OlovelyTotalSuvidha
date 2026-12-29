@@ -225,17 +225,18 @@ function normalizeMobileTo10(mobile: string): string {
  */
 function normalizeMobileNumber(mobile: string): string {
   const digitsOnly = String(mobile).replace(/\D/g, "");
-  let msisdn: string;
-  if (digitsOnly.length === 10 && !digitsOnly.startsWith("0")) {
-    msisdn = "91" + digitsOnly;
-  } else if (digitsOnly.length === 12 && digitsOnly.startsWith("91")) {
-    msisdn = digitsOnly;
-  } else {
+  if (digitsOnly.length < 10) {
     throw new Error(
       `Invalid mobile number. Use 10-digit Indian number (e.g. 9755620716). Got: ${mobile}`,
     );
   }
-  return msisdn.trim();
+  const last10 = digitsOnly.slice(-10);
+  if (last10.startsWith("0")) {
+    throw new Error(
+      `Invalid mobile number. Use 10-digit Indian number (e.g. 9755620716). Got: ${mobile}`,
+    );
+  }
+  return `91${last10}`;
 }
 
 /**
@@ -282,13 +283,36 @@ function buildOtpMessage(otp: string, customTemplate?: string): string {
  */
 function handleSmsResponse(
   responseData: SmsIndiaHubResponse | string | null | undefined,
+  httpStatus: number = 200,
 ): void {
+  if (httpStatus < 200 || httpStatus >= 300) {
+    const parsed =
+      typeof responseData === "object" && responseData !== null
+        ? responseData
+        : null;
+    const code = parsed?.ErrorCode ? String(parsed.ErrorCode) : "none";
+    throw new Error(`SMS not accepted: HTTP ${httpStatus}, code ${code}`);
+  }
+
   if (responseData == null) {
     throw new Error("Invalid SMS gateway response: empty body");
   }
 
-  if (typeof responseData === "string") {
-    const s = responseData.trim();
+  let parsedData: SmsIndiaHubResponse | string = responseData;
+  if (typeof parsedData === "string") {
+    const trimmed = parsedData.trim();
+    try {
+      const json = JSON.parse(trimmed);
+      if (json && typeof json === "object") {
+        parsedData = json as SmsIndiaHubResponse;
+      }
+    } catch {
+      /* plain text means an error */
+    }
+  }
+
+  if (typeof parsedData === "string") {
+    const s = parsedData.trim();
     const failedMatch = s.match(/^Failed#\s*(.*)$/i);
     if (failedMatch) {
       const reason = (failedMatch[1] || s).trim();
@@ -315,42 +339,34 @@ function handleSmsResponse(
     );
   }
 
-  const errorCode = String(responseData.ErrorCode || "");
-  const errorMsg = responseData.ErrorMessage || "";
+  const errorCode = String(parsedData.ErrorCode || "");
+  const errorMsg = parsedData.ErrorMessage || "";
 
-  if (
-    errorCode === "000" ||
-    errorMsg === "Done" ||
-    (responseData.JobId && String(responseData.JobId).trim() !== "") ||
-    (Array.isArray(responseData.MessageData) &&
-      responseData.MessageData.length > 0)
-  ) {
+  if (errorCode === "000") {
     return;
   }
 
-  if (errorCode || errorMsg) {
-    switch (errorCode) {
-      case "001":
-        throw new Error("SMS India HUB: Account details cannot be blank.");
-      case "006":
-        throw new Error(
-          `SMS India HUB: Invalid DLT template (006): ${errorMsg || "template mismatch"}. Message must match approved template exactly.`,
-        );
-      case "007":
-        throw new Error("SMS India HUB: Invalid username or password/API key.");
-      case "015":
-        throw new Error("SMS India HUB: Invalid Sender ID.");
-      case "021":
-        throw new Error("SMS India HUB: Insufficient credits.");
-      case "024":
-        throw new Error(
-          `SMS India HUB: Invalid template or template mismatch (024): ${errorMsg}`,
-        );
-      default:
-        throw new Error(
-          `SMS India HUB API Error (Code: ${errorCode}): ${errorMsg}`,
-        );
-    }
+  switch (errorCode) {
+    case "001":
+      throw new Error("SMS India HUB: Account details cannot be blank.");
+    case "006":
+      throw new Error(
+        `SMS India HUB: Invalid DLT template (006): ${errorMsg || "template mismatch"}. Message must match approved template exactly.`,
+      );
+    case "007":
+      throw new Error("SMS India HUB: Invalid username or password/API key.");
+    case "015":
+      throw new Error("SMS India HUB: Invalid Sender ID.");
+    case "021":
+      throw new Error("SMS India HUB: Insufficient credits.");
+    case "024":
+      throw new Error(
+        `SMS India HUB: Invalid template or template mismatch (024): ${errorMsg}`,
+      );
+    default:
+      throw new Error(
+        `SMS not accepted: HTTP ${httpStatus}, code ${errorCode || "none"}${errorMsg ? ` (${errorMsg})` : ""}`,
+      );
   }
 }
 
@@ -363,14 +379,16 @@ async function sendSmsViaApi(mobile: string, message: string): Promise<void> {
   const password = getSmsAuthPassword();
   const senderId = getSmsSenderId();
   const apiKey = getSmsApiKey();
-  const apiUrl = getSmsApiUrl();
-  if (!apiUrl || !username || !password || !senderId) {
+  const baseUrl = getSmsApiUrl() || "https://cloud.smsindiahub.in";
+  if (!username || !password || !senderId) {
     throw new Error(
-      "SMS India HUB configuration missing. Set SMS_INDIA_HUB_URL, SMS_INDIA_HUB_USERNAME, SMS_INDIA_HUB_PASSWORD (or API_KEY), and SMS_INDIA_HUB_SENDER_ID.",
+      "SMS India HUB configuration missing. Set SMS_INDIA_HUB_USERNAME, SMS_INDIA_HUB_PASSWORD (or API_KEY), and SMS_INDIA_HUB_SENDER_ID.",
     );
   }
 
+  const apiUrl = new URL("/vendorsms/pushsms.aspx", baseUrl).toString();
   const msisdn = normalizeMobileNumber(mobile);
+  const last4 = msisdn.slice(-4);
 
   const buildParams = (auth: "password" | "APIKey"): Record<string, string> => {
     const params: Record<string, string> = {
@@ -429,13 +447,15 @@ async function sendSmsViaApi(mobile: string, message: string): Promise<void> {
   let response = await doRequest(params);
   let data = response.data;
 
+  const isHttpOk = response.status >= 200 && response.status < 300;
   const isInvalidLogin =
-    (typeof data === "string" &&
+    isHttpOk &&
+    ((typeof data === "string" &&
       (data.toLowerCase().includes("invalid login") ||
         data.startsWith("Failed#"))) ||
-    (typeof data === "object" &&
-      data &&
-      String((data as SmsIndiaHubResponse).ErrorCode) === "007");
+      (typeof data === "object" &&
+        data &&
+        String((data as SmsIndiaHubResponse).ErrorCode) === "007"));
 
   // Fallback to alternate auth method if invalid login
   if (isInvalidLogin) {
@@ -453,13 +473,30 @@ async function sendSmsViaApi(mobile: string, message: string): Promise<void> {
 
   // An HTML page (404 / 403 / maintenance) means the provider endpoint is down or has moved.
   if (typeof data === "string" && /^\s*<(!doctype|html)/i.test(data)) {
+    console.error("[OTP] SMS provider returned HTML", {
+      status: response.status,
+      errorCode: "html",
+      last4,
+    });
     throw new Error(
-      `SMS India HUB endpoint returned an HTML page (HTTP ${response.status}) instead of an API response — ` +
-        `the provider is down or SMS_INDIA_HUB_URL has changed (${apiUrl}).`,
+      `SMS India HUB endpoint returned an HTML page (HTTP ${response.status}) instead of an API response.`,
     );
   }
 
-  handleSmsResponse(data);
+  try {
+    handleSmsResponse(data, response.status);
+  } catch (err: any) {
+    const errorCode =
+      typeof data === "object" && data !== null && "ErrorCode" in data
+        ? String((data as SmsIndiaHubResponse).ErrorCode || "none")
+        : "none";
+    console.error("[OTP] SMS provider rejected request", {
+      status: response.status,
+      errorCode,
+      last4,
+    });
+    throw err;
+  }
 }
 
 /** Shown to customers / sellers / riders when the SMS provider fails. Never expose provider details. */
@@ -476,8 +513,8 @@ async function deliverOtp(mobile: string, otp: string): Promise<void> {
   try {
     await sendSmsViaApi(mobile, primaryMessage);
   } catch (err: any) {
-    // Full provider detail (HTML pages, config hints, env var names) goes to the server log only.
-    console.error("[OTP] SMS provider failed:", err?.message || err);
+    // Log only safe summary (status/code/last4 already logged in sendSmsViaApi; avoid dumping AxiosError config/URL).
+    console.error("[OTP] SMS provider failed:", err?.message || "Unknown error");
     const friendly: any = new Error(OTP_SMS_UNAVAILABLE_MESSAGE);
     friendly.code = "OTP_SMS_UNAVAILABLE";
     friendly.cause = err;
