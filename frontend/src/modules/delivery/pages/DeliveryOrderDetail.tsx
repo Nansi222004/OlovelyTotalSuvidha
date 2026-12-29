@@ -141,7 +141,7 @@ export default function DeliveryOrderDetail() {
             const data = await getOrderDetails(id);
             setOrder(data);
         } catch (err: any) {
-            setError(err.message || 'Failed to load order details');
+            setError(err?.response?.data?.message || err.message || 'Failed to load order details');
         } finally {
             setLoading(false);
         }

@@ -16,7 +16,7 @@ export default function DeliveryOrders() {
         const data = await getTodayOrders();
         setOrders(data);
       } catch (err: any) {
-        setError(err.message || 'Failed to load orders');
+        setError(err?.response?.data?.message || err.message || 'Failed to load orders');
       } finally {
         setLoading(false);
       }

@@ -34,6 +34,15 @@ export default function ChannelFilter({
   const ecommerceEnabled = appSettings.commerceChannels?.ecommerceEnabled === true;
   const showWholesale = appSettings.wholesaleSettings?.wholesaleDisplayEnabled !== false;
 
+  // Consume dynamic theme from ThemeContext unconditionally at top of component
+  let contextTheme: Theme | undefined;
+  try {
+    const themeContext = useThemeContext();
+    contextTheme = themeContext?.currentTheme;
+  } catch {
+    // Graceful fallback if rendered outside ThemeProvider
+  }
+
   // Auto-switch customer away from a globally disabled channel
   React.useEffect(() => {
     if (value === 'ECOMMERCE' && !ecommerceEnabled) {
@@ -165,15 +174,6 @@ export default function ChannelFilter({
         </div>
       </div>
     );
-  }
-
-  // Consume dynamic theme from ThemeContext as the source of truth, with prop overrides
-  let contextTheme: Theme | undefined;
-  try {
-    const themeContext = useThemeContext();
-    contextTheme = themeContext?.currentTheme;
-  } catch {
-    // Graceful fallback if rendered outside ThemeProvider
   }
 
   const theme: Theme =

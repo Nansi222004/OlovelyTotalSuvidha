@@ -239,7 +239,7 @@ export default function DeliverySignUp() {
         navigate("/delivery");
       }
     } catch (err: any) {
-      setError(err.message || "Invalid OTP. Please try again.");
+      setError(err?.response?.data?.message || err.message || "Invalid OTP. Please try again.");
     } finally {
       setLoading(false);
     }

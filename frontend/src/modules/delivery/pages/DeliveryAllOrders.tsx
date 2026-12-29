@@ -19,7 +19,7 @@ export default function DeliveryAllOrders() {
         const data = await getAllOrdersHistory(); // Fetching page 1 by default
         setOrders(data);
       } catch (err: any) {
-        setError(err.message || 'Failed to load orders');
+        setError(err?.response?.data?.message || err.message || 'Failed to load orders');
       } finally {
         setLoading(false);
       }

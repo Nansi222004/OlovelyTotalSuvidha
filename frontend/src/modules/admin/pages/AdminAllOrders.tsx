@@ -8,6 +8,7 @@ import {
 } from "../../../services/api/admin/adminOrderService";
 import { getSellers, type Seller } from "../../../services/api/admin/adminProductService";
 import { useAuth } from "../../../context/AuthContext";
+import { useToast } from "../../../context/ToastContext";
 
 type SortField =
   | "orderId"
@@ -22,6 +23,7 @@ type SortDirection = "asc" | "desc";
 
 export default function AdminAllOrders() {
   const { isAuthenticated, token } = useAuth();
+  const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [dateFrom, setDateFrom] = useState(""); // YYYY-MM-DD
   const [dateTo, setDateTo] = useState(""); // YYYY-MM-DD
@@ -207,7 +209,7 @@ export default function AdminAllOrders() {
       const exportRows: Order[] = response.success && Array.isArray(response.data) ? response.data : [];
 
       if (exportRows.length === 0) {
-        alert("No orders found for the selected filters.");
+        showToast("No orders found for the selected filters.", "info");
         return;
       }
 
@@ -277,7 +279,7 @@ export default function AdminAllOrders() {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       console.error("Export failed:", err);
-      alert(err.response?.data?.message || "Failed to export orders. Please try again.");
+      showToast(err.response?.data?.message || "Failed to export orders. Please try again.", "error");
     } finally {
       setExporting(false);
     }

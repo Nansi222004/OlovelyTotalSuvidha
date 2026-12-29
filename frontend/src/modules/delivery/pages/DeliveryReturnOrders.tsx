@@ -82,7 +82,7 @@ export default function DeliveryReturnOrders() {
       const data = await getAssignedReturns();
       setReturns(Array.isArray(data) ? data : []);
     } catch (err: any) {
-      setError(err.message || 'Failed to load return pickups');
+      setError(err?.response?.data?.message || err.message || 'Failed to load return pickups');
     } finally {
       setLoading(false);
     }

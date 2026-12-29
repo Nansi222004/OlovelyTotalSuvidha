@@ -16,7 +16,7 @@ export default function DeliveryPendingOrders() {
         const data = await getPendingOrders();
         setPendingOrders(data);
       } catch (err: any) {
-        setError(err.message || 'Failed to load pending orders');
+        setError(err?.response?.data?.message || err.message || 'Failed to load pending orders');
       } finally {
         setLoading(false);
       }

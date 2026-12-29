@@ -34,7 +34,7 @@ export default function DeliveryEarnings() {
         setStats(statsData);
         setEarningsHistory(historyData);
       } catch (err: any) {
-        setError(err.message || "Failed to load earnings data");
+        setError(err?.response?.data?.message || err.message || "Failed to load earnings data");
       } finally {
         setLoading(false);
       }

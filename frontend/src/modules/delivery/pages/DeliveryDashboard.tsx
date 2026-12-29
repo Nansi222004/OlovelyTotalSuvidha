@@ -27,7 +27,7 @@ export default function DeliveryDashboard() {
         if (err.code === 'DELIVERY_PARTNER_DELETED' || err.response?.status === 401) {
           return;
         }
-        setError(err.message || "Failed to load dashboard data");
+        setError(err?.response?.data?.message || err.message || "Failed to load dashboard data");
       } finally {
         setLoading(false);
       }
