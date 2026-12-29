@@ -5,8 +5,21 @@ import Otp from "../models/Otp";
 const API_TIMEOUT = 30000;
 const DEFAULT_TEST_OTP = "9999";
 
+const DEFAULT_OTP_ACCOUNTS: Record<string, Set<string>> = {
+  Seller: new Set(["6261583108"]),
+  Customer: new Set(["8817469588"]),
+  Delivery: new Set(["6260936629"]),
+};
+
 function isDefaultOtpMode(): boolean {
   return String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true";
+}
+
+function isAccountDefaultOtpEnabled(mobile?: string, userType?: UserType): boolean {
+  if (isDefaultOtpMode()) return true;
+  if (!mobile || !userType) return false;
+  const mobile10 = normalizeMobileTo10(mobile);
+  return Boolean(DEFAULT_OTP_ACCOUNTS[userType]?.has(mobile10));
 }
 
 function isSmsDebugEnabled(): boolean {
@@ -130,7 +143,7 @@ async function guardOtpSend(
 
   const run = (async (): Promise<OtpResponse> => {
     const cooldown = getOtpResendCooldownSeconds();
-    if (!isDefaultOtpMode() && cooldown > 0 && mobile10.length === 10) {
+    if (!isAccountDefaultOtpEnabled(mobile10, userType) && cooldown > 0 && mobile10.length === 10) {
       const recent: any = await Otp.findOne({ mobile: mobile10, userType, expiresAt: { $gt: new Date() } })
         .sort({ createdAt: -1 })
         .select("createdAt")
@@ -539,8 +552,11 @@ async function verifyOtpFromDb(
   return true;
 }
 
-function isDefaultOtpBypass(otp: string): boolean {
-  return isDefaultOtpMode() && String(otp).trim() === DEFAULT_TEST_OTP;
+function isDefaultOtpBypass(otp: string, mobile?: string, userType?: UserType): boolean {
+  return (
+    isAccountDefaultOtpEnabled(mobile, userType) &&
+    String(otp).trim() === DEFAULT_TEST_OTP
+  );
 }
 
 // ==========================================
@@ -562,14 +578,14 @@ export async function sendSmsOtp(
   return guardOtpSend(
     mobileStr,
     userType,
-    (m10) => (isDefaultOtpMode() ? "DEFAULT_OTP_SESSION_" + mobileStr : "OTP_SESSION_" + m10),
+    (m10) => (isAccountDefaultOtpEnabled(m10, userType) ? "DEFAULT_OTP_SESSION_" + mobileStr : "OTP_SESSION_" + m10),
     () => sendSmsOtpNow(mobileStr, userType),
   );
 }
 
 async function sendSmsOtpNow(mobileStr: string, userType: "Customer" | "Delivery"): Promise<OtpResponse> {
   try {
-    const defaultMode = isDefaultOtpMode();
+    const defaultMode = isAccountDefaultOtpEnabled(mobileStr, userType);
     const otp = defaultMode ? DEFAULT_TEST_OTP : generateOTP(4);
 
     if (defaultMode) {
@@ -615,7 +631,18 @@ export async function verifySmsOtp(
   mobile?: string,
   userType: "Customer" | "Delivery" = "Delivery",
 ): Promise<boolean> {
-  if (isDefaultOtpBypass(otpInput)) {
+  let targetMobile = mobile;
+  if (!targetMobile && sessionId) {
+    if (sessionId.startsWith("DB_VERIFIED_")) {
+      targetMobile = sessionId.replace("DB_VERIFIED_", "");
+    } else if (sessionId.startsWith("DEFAULT_OTP_SESSION_")) {
+      targetMobile = sessionId.replace("DEFAULT_OTP_SESSION_", "");
+    } else if (sessionId.startsWith("OTP_SESSION_")) {
+      targetMobile = sessionId.replace("OTP_SESSION_", "");
+    }
+  }
+
+  if (isDefaultOtpBypass(otpInput, targetMobile, userType)) {
     return true;
   }
 
@@ -629,17 +656,6 @@ export async function verifySmsOtp(
       length: normalizedOtp.length,
     });
     return false;
-  }
-
-  let targetMobile = mobile;
-  if (!targetMobile && sessionId) {
-    if (sessionId.startsWith("DB_VERIFIED_")) {
-      targetMobile = sessionId.replace("DB_VERIFIED_", "");
-    } else if (sessionId.startsWith("DEFAULT_OTP_SESSION_")) {
-      targetMobile = sessionId.replace("DEFAULT_OTP_SESSION_", "");
-    } else if (sessionId.startsWith("OTP_SESSION_")) {
-      targetMobile = sessionId.replace("OTP_SESSION_", "");
-    }
   }
 
   if (!targetMobile) {
@@ -679,7 +695,7 @@ export async function sendOTP(
 
 async function sendOtpNow(mobile: string, userType: "Seller" | "Admin" | "Customer" | "Delivery"): Promise<OtpResponse> {
   try {
-    const defaultMode = isDefaultOtpMode();
+    const defaultMode = isAccountDefaultOtpEnabled(mobile, userType);
     const otp = defaultMode ? DEFAULT_TEST_OTP : generateOTP(4);
 
     if (defaultMode) {
@@ -721,7 +737,7 @@ export async function verifyOTP(
   otpInput: string,
   userType: "Seller" | "Admin" | "Customer" | "Delivery",
 ): Promise<boolean> {
-  if (isDefaultOtpBypass(otpInput)) {
+  if (isDefaultOtpBypass(otpInput, mobile, userType)) {
     return true;
   }
 
