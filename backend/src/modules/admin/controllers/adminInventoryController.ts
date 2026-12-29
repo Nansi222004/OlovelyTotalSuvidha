@@ -22,6 +22,8 @@ import Order from '../../../models/Order';
 import OrderItem from '../../../models/OrderItem';
 import Customer from '../../../models/Customer';
 import Seller from '../../../models/Seller';
+import Category from '../../../models/Category';
+import { checkWholesaleEligibility, validateWholesalePrice } from '../../../utils/categoryChannelHelper';
 import { resolveProductTaxRate } from '../../../services/productTaxService';
 import mongoose from 'mongoose';
 import {
@@ -385,9 +387,26 @@ export const lookupProductByBarcode = asyncHandler(
           result.selectedVariation.barcode = result.selectedVariation.barcode || (productDoc as any).barcode;
         }
 
-        // Authoritative product tax rate resolution
+        // Authoritative product tax rate & wholesale eligibility resolution
         const settings = await AppSettings.getSettings();
         (result.product as any).taxRate = await resolveProductTaxRate((productDoc as any).tax, settings);
+        const categoryDoc = (productDoc as any).category
+          ? await Category.findById((productDoc as any).category).select('wholesaleEnabled').lean()
+          : null;
+        const wholesaleEligibility = checkWholesaleEligibility({
+          globalWholesaleEnabled: settings?.wholesaleSettings?.wholesaleEnabled ?? false,
+          sellerWholesaleEnabled: Boolean((productDoc as any).seller?.wholesaleEnabled ?? true),
+          categoryWholesaleEnabled: Boolean(categoryDoc?.wholesaleEnabled),
+          productWholesaleEnabled: Boolean((productDoc as any).wholesaleEnabled),
+        });
+        const rawWp = Number((productDoc as any).wholesalePrice);
+        const rawRp = Number((productDoc as any).price || 0);
+        const hasValidWp = wholesaleEligibility.eligible && rawWp > 0 && validateWholesalePrice(rawWp, rawRp).valid;
+        (result.product as any).wholesaleEnabled = hasValidWp;
+        (result.product as any).wholesalePrice = hasValidWp ? rawWp : undefined;
+        (result.product as any).wholesaleMinimumQuantity = hasValidWp
+          ? Math.max(1, Number((productDoc as any).wholesaleMinimumQuantity) || 1)
+          : undefined;
       }
     }
 
@@ -434,14 +453,37 @@ export const searchPosProducts = asyncHandler(async (req: Request, res: Response
       },
     ],
   })
-    .select('productName mainImage price discPrice stock sku barcode variations tax hsnCode ownerType seller variationType')
+    .select('productName mainImage price discPrice stock sku barcode variations tax hsnCode ownerType seller variationType category wholesaleEnabled wholesalePrice wholesaleMinimumQuantity')
     .limit(limit)
     .lean();
 
   const settings = await AppSettings.getSettings();
+  const globalWholesaleEnabled = settings?.wholesaleSettings?.wholesaleEnabled ?? false;
+  const categoryIds = Array.from(
+    new Set(products.map((p: any) => p.category?.toString()).filter(Boolean))
+  );
+  const categoryDocs = categoryIds.length > 0
+    ? await Category.find({ _id: { $in: categoryIds } }).select('wholesaleEnabled').lean()
+    : [];
+  const categoryWholesaleMap = new Map(
+    categoryDocs.map((c: any) => [c._id.toString(), Boolean(c.wholesaleEnabled)])
+  );
+
   const results: any[] = [];
   for (const product of products as any[]) {
     const taxRate = await resolveProductTaxRate(product?.tax, settings);
+    const categoryWholesaleEnabled = product.category
+      ? Boolean(categoryWholesaleMap.get(product.category.toString()))
+      : false;
+    const rawWp = Number(product.wholesalePrice);
+    const rawRp = Number(product.price || 0);
+    const wholesaleEligible = Boolean(
+      globalWholesaleEnabled &&
+      categoryWholesaleEnabled &&
+      product.wholesaleEnabled &&
+      rawWp > 0 &&
+      validateWholesalePrice(rawWp, rawRp).valid
+    );
     const base = {
       _id: product._id.toString(),
       productId: product._id.toString(),
@@ -451,6 +493,11 @@ export const searchPosProducts = asyncHandler(async (req: Request, res: Response
       ownerType: 'PLATFORM',
       isPlatform: true,
       taxRate,
+      wholesaleEnabled: wholesaleEligible,
+      wholesalePrice: wholesaleEligible ? rawWp : undefined,
+      wholesaleMinimumQuantity: wholesaleEligible
+        ? Math.max(1, Number(product.wholesaleMinimumQuantity) || 1)
+        : undefined,
     };
     const variations = Array.isArray(product.variations) ? product.variations : [];
     if (variations.length === 0) {
@@ -978,6 +1025,9 @@ export const posCheckout = asyncHandler(async (req: Request, res: Response) => {
         taxRate: number;
         taxAmount: number;
         taxableAmount: number;
+        isWholesale: boolean;
+        wholesalePrice?: number;
+        wholesaleMinimumQuantity?: number;
       }
 
       const validatedItems: ValidatedPosItem[] = [];
@@ -1044,6 +1094,44 @@ export const posCheckout = asyncHandler(async (req: Request, res: Response) => {
           );
         }
 
+        let itemIsWholesale = false;
+        let itemWholesalePrice: number | undefined;
+        let itemWholesaleMoq: number | undefined;
+        if (Boolean(inputItem.isWholesale)) {
+          const categoryDoc = (product as any).category
+            ? await Category.findById((product as any).category).select('wholesaleEnabled').session(session).lean()
+            : null;
+          const wholesaleEligibility = checkWholesaleEligibility({
+            globalWholesaleEnabled: settings?.wholesaleSettings?.wholesaleEnabled ?? false,
+            sellerWholesaleEnabled: Boolean((product.seller as any)?.wholesaleEnabled ?? true),
+            categoryWholesaleEnabled: Boolean(categoryDoc?.wholesaleEnabled),
+            productWholesaleEnabled: Boolean((product as any).wholesaleEnabled),
+          });
+          if (!wholesaleEligibility.eligible) {
+            throw new PosCheckoutError(
+              400,
+              `Wholesale not available for "${product.productName}": ${wholesaleEligibility.reason}`
+            );
+          }
+          const wp = Number((product as any).wholesalePrice);
+          const rp = Number((product as any).price || unitPrice);
+          const priceCheck = validateWholesalePrice(wp, rp);
+          if (!priceCheck.valid) {
+            throw new PosCheckoutError(400, priceCheck.error || `Invalid wholesale price for "${product.productName}".`);
+          }
+          const moq = Math.max(1, Number((product as any).wholesaleMinimumQuantity) || 1);
+          if (quantity < moq) {
+            throw new PosCheckoutError(
+              400,
+              `Wholesale minimum quantity for "${product.productName}" is ${moq} (requested: ${quantity}).`
+            );
+          }
+          unitPrice = wp;
+          itemIsWholesale = true;
+          itemWholesalePrice = wp;
+          itemWholesaleMoq = moq;
+        }
+
         // POS bills GST only when the business is GST-registered (settings.gstEnabled).
         const taxRate = settings.gstEnabled
           ? await resolveProductTaxRate((product as any).tax, settings, session)
@@ -1066,6 +1154,9 @@ export const posCheckout = asyncHandler(async (req: Request, res: Response) => {
           taxRate,
           taxAmount,
           taxableAmount: Number((lineTotal - taxAmount).toFixed(2)),
+          isWholesale: itemIsWholesale,
+          wholesalePrice: itemWholesalePrice,
+          wholesaleMinimumQuantity: itemWholesaleMoq,
         });
       }
 
@@ -1238,7 +1329,9 @@ export const posCheckout = asyncHandler(async (req: Request, res: Response) => {
           variation: item.variationTitle,
           variantTitle: item.variationTitle,
           variationId: item.variationId ? new mongoose.Types.ObjectId(item.variationId) : undefined,
-          isWholesale: false,
+          isWholesale: item.isWholesale,
+          wholesalePrice: item.wholesalePrice,
+          wholesaleMinimumQuantity: item.wholesaleMinimumQuantity,
           status: 'Delivered',
           sellerStatus: 'Accepted',
           isReturnable: false,

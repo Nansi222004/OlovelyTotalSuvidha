@@ -92,5 +92,6 @@ export function toPosInvoiceItem(orderItem: any) {
     total: orderItem.total,
     taxRate: orderItem.taxRate,
     taxAmount: orderItem.taxAmount,
+    ...(orderItem.isWholesale ? { isWholesale: true } : {}),
   };
 }

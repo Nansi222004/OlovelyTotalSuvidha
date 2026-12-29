@@ -112,6 +112,11 @@ export interface CartItem {
   variationName?: string;
   variationTitle?: string;
   unitPrice: number;
+  retailUnitPrice: number;
+  wholesaleEnabled?: boolean;
+  wholesalePrice?: number;
+  wholesaleMinimumQuantity?: number;
+  isWholesale?: boolean;
   stock: number;
   quantity: number;
   taxRate: number; // percentage, e.g. 5, 12, 18
@@ -143,6 +148,7 @@ export default function AdminPosTerminal() {
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<PosSearchResult[]>([]);
   const [scannerReady, setScannerReady] = useState(true);
+  const [isWholesaleMode, setIsWholesaleMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const checkoutAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -381,7 +387,17 @@ export default function AdminPosTerminal() {
 
     const productId = product.productId || product._id;
     const cartItemId = targetVariationId ? `${productId}_${targetVariationId}` : productId;
-    const unitPrice = resolvedVariation?.price ?? product.price ?? 0;
+    const retailUnitPrice = resolvedVariation?.price ?? product.price ?? 0;
+    const wholesaleEnabled = Boolean(
+      product.wholesaleEnabled &&
+      Number(product.wholesalePrice) > 0
+    );
+    const wholesalePrice = wholesaleEnabled ? Number(product.wholesalePrice) : undefined;
+    const wholesaleMinimumQuantity = wholesaleEnabled
+      ? Math.max(1, Number(product.wholesaleMinimumQuantity) || 1)
+      : undefined;
+    const applyWholesale = Boolean(isWholesaleMode && wholesaleEnabled && wholesalePrice);
+    const unitPrice = applyWholesale && wholesalePrice ? wholesalePrice : retailUnitPrice;
     const rawTax = product.taxRate ?? product.tax;
     const parsedTaxRate = typeof rawTax === "number"
       ? rawTax
@@ -412,8 +428,16 @@ export default function AdminPosTerminal() {
         sounds.beep();
         return updated;
       } else {
-        if (qty > availableStock) {
-          showAlert(`Requested ${qty} exceeds available stock of ${availableStock}`, "error");
+        const initialQty = applyWholesale && wholesaleMinimumQuantity
+          ? Math.max(qty, wholesaleMinimumQuantity)
+          : qty;
+        if (initialQty > availableStock) {
+          showAlert(
+            applyWholesale && wholesaleMinimumQuantity && availableStock < wholesaleMinimumQuantity
+              ? `Wholesale MOQ for "${product.productName}" is ${wholesaleMinimumQuantity}, but only ${availableStock} in stock.`
+              : `Requested ${initialQty} exceeds available stock of ${availableStock}`,
+            "error"
+          );
           return prev;
         }
         sounds.beep();
@@ -430,8 +454,13 @@ export default function AdminPosTerminal() {
             variationName: variationTitle,
             variationTitle,
             unitPrice,
+            retailUnitPrice,
+            wholesaleEnabled,
+            wholesalePrice,
+            wholesaleMinimumQuantity,
+            isWholesale: applyWholesale,
             stock: availableStock,
-            quantity: qty,
+            quantity: initialQty,
             taxRate,
             hsnCode: product.hsnCode,
             ownerType: "PLATFORM",
@@ -513,6 +542,11 @@ export default function AdminPosTerminal() {
     setCart(prev =>
       prev.map(item => {
         if (item.cartItemId === cartItemId) {
+          const moq = item.wholesaleMinimumQuantity || 1;
+          if (item.isWholesale && newQty < moq) {
+            showAlert(`Minimum wholesale quantity for "${item.productName}" is ${moq}.`, "error");
+            return item;
+          }
           if (newQty > item.stock) {
             showAlert(`Only ${item.stock} units available in stock`, "error");
             return item;
@@ -520,6 +554,34 @@ export default function AdminPosTerminal() {
           return { ...item, quantity: newQty };
         }
         return item;
+      })
+    );
+  };
+
+  const toggleWholesaleMode = (nextWholesale: boolean) => {
+    if (nextWholesale === isWholesaleMode) return;
+    if (blockIfCartLocked()) return;
+    setIsWholesaleMode(nextWholesale);
+    setCart(prev =>
+      prev.map(item => {
+        if (nextWholesale && item.wholesaleEnabled && item.wholesalePrice && item.wholesalePrice > 0) {
+          const moq = item.wholesaleMinimumQuantity || 1;
+          if (item.stock < moq) {
+            showAlert(`"${item.productName}" needs min ${moq} units for wholesale (${item.stock} in stock) — kept at retail.`, "error");
+            return item;
+          }
+          return {
+            ...item,
+            unitPrice: item.wholesalePrice,
+            isWholesale: true,
+            quantity: Math.max(item.quantity, moq),
+          };
+        }
+        return {
+          ...item,
+          unitPrice: item.retailUnitPrice,
+          isWholesale: false,
+        };
       })
     );
   };
@@ -822,7 +884,12 @@ export default function AdminPosTerminal() {
     setIsCheckingOut(true);
     try {
       const checkoutFingerprint = JSON.stringify({
-        cart: cart.map(({ productId, variationId, quantity }) => ({ productId, variationId, quantity })),
+        cart: cart.map(({ productId, variationId, quantity, isWholesale }) => ({
+          productId,
+          variationId,
+          quantity,
+          isWholesale: Boolean(isWholesale),
+        })),
         customer,
         paymentMethod,
         tenderAmount,
@@ -841,6 +908,7 @@ export default function AdminPosTerminal() {
           productId: item.productId,
           variationId: item.variationId,
           quantity: item.quantity,
+          isWholesale: Boolean(item.isWholesale),
         })),
         customer: {
           customerId: customer.customerId,
@@ -876,6 +944,7 @@ export default function AdminPosTerminal() {
         setOrderNotes("");
         setTenderAmount("");
         setCustomer(DEFAULT_CUSTOMER);
+        setIsWholesaleMode(false);
         resetUpi();
         checkoutAttemptRef.current = null;
         showAlert(`Sale Completed! Order #${res.data.order?.orderNumber}`, "success");
@@ -1108,14 +1177,39 @@ export default function AdminPosTerminal() {
                 </span>
               </div>
 
-              {cart.length > 0 && (
-                <button
-                  onClick={clearCart}
-                  className="text-xs text-rose-600 hover:text-rose-700 font-semibold hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
-                >
-                  <span>🗑️ Clear Cart</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
+                  <button
+                    type="button"
+                    disabled={isCartLocked}
+                    onClick={() => toggleWholesaleMode(false)}
+                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                      !isWholesaleMode ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Retail
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isCartLocked}
+                    onClick={() => toggleWholesaleMode(true)}
+                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                      isWholesaleMode ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Wholesale
+                  </button>
+                </div>
+
+                {cart.length > 0 && (
+                  <button
+                    onClick={clearCart}
+                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
+                  >
+                    <span>🗑️ Clear Cart</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Cart Item Rows */}
@@ -1172,8 +1266,17 @@ export default function AdminPosTerminal() {
 
                       {/* Middle: Unit Price & Tax */}
                       <div className="text-right min-w-[100px]">
-                        <div className="text-xs text-slate-400 font-medium">Rate</div>
+                        <div className="text-xs text-slate-400 font-medium">
+                          {item.isWholesale ? (
+                            <span className="text-indigo-600 font-semibold">Wholesale Rate</span>
+                          ) : (
+                            "Rate"
+                          )}
+                        </div>
                         <div className="font-bold text-slate-800 text-sm">₹{item.unitPrice}</div>
+                        {item.isWholesale && item.wholesaleMinimumQuantity && (
+                          <div className="text-[10px] text-indigo-600">MOQ: {item.wholesaleMinimumQuantity}</div>
+                        )}
                         {item.taxRate > 0 && (
                           <div className="text-[10px] text-slate-400">incl. {item.taxRate}% GST</div>
                         )}

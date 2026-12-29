@@ -91,6 +91,9 @@ export interface PosSearchResult {
   barcode?: string;
   hsnCode?: string;
   taxRate: number;
+  wholesaleEnabled?: boolean;
+  wholesalePrice?: number;
+  wholesaleMinimumQuantity?: number;
   ownerType: "PLATFORM";
   isPlatform: true;
   hasVariations?: boolean;
@@ -157,6 +160,7 @@ export interface PosCheckoutItemInput {
   productId: string;
   variationId?: string;
   quantity: number;
+  isWholesale?: boolean;
 }
 
 export interface PosCheckoutPayload {
@@ -198,6 +202,7 @@ export interface PosCheckoutResponse {
       total: number;
       taxRate: number;
       taxAmount: number;
+      isWholesale?: boolean;
     }>;
     business: {
       businessName: string;
