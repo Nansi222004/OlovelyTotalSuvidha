@@ -418,18 +418,33 @@ export default function SellerOrderDetail() {
                     </button>
                   )}
 
-                  {/* Mark COD Paid to Admin (for Delivered COD orders) */}
-                  {orderDetail.paymentMethod === 'COD' && orderStatus === 'Delivered' && !orderDetail.codPaidToAdminAt && (
-                    <button
-                      type="button"
-                      onClick={handleMarkCodPaid}
-                      disabled={markingCodPaid}
-                      className="inline-flex items-center gap-1.5 h-10 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 rounded-lg text-sm font-semibold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
-                    >
-                      <span>💵</span>
-                      {markingCodPaid ? 'Marking...' : 'Mark COD Paid to Admin'}
-                    </button>
-                  )}
+                  {/* Mark COD Paid to Admin (only for legacy rider-less Delivered COD QC orders) */}
+                  {orderDetail.paymentMethod === 'COD' && orderStatus === 'Delivered' && !orderDetail.codPaidToAdminAt && (() => {
+                    const hasAssignedRider = Boolean(
+                      orderDetail?.deliveryBoyName && orderDetail.deliveryBoyName !== 'Self Assign'
+                    );
+                    if (hasAssignedRider) {
+                      return (
+                        <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-300 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">
+                          🛵 COD with Delivery Partner (Pending Admin Collection)
+                        </span>
+                      );
+                    }
+                    if (!hasQcGroup) {
+                      return null;
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleMarkCodPaid}
+                        disabled={markingCodPaid}
+                        className="inline-flex items-center gap-1.5 h-10 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 rounded-lg text-sm font-semibold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
+                      >
+                        <span>💵</span>
+                        {markingCodPaid ? 'Marking...' : 'Mark COD Paid to Admin'}
+                      </button>
+                    );
+                  })()}
                   {orderDetail.paymentMethod === 'COD' && orderDetail.codPaidToAdminAt && (
                     <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">
                       ✓ COD Paid to Admin ({formatDate(orderDetail.codPaidToAdminAt)})
