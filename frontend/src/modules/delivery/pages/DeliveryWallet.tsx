@@ -74,7 +74,7 @@ export default function DeliveryWallet() {
       if (transactionsRes.success)
         setTransactions(transactionsRes.data.transactions || []);
       if (withdrawalsRes.success) setWithdrawals(withdrawalsRes.data || []);
-      if (commissionsRes.success) setCommissions(commissionsRes.data);
+      if (commissionsRes.success && commissionsRes.data) setCommissions(commissionsRes.data);
       if (profileRes) setDeliveryProfile(profileRes);
     } catch (error: any) {
       showToast(
@@ -321,22 +321,22 @@ export default function DeliveryWallet() {
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <p className="text-xs text-gray-600 mb-1">{t("delivery.totalEarning", "Total Earned")}</p>
           <p className="text-lg font-bold text-gray-900">
-            ₹{commissions.total?.toFixed(2) || "0.00"}
+            ₹{Number(commissions?.total ?? 0).toFixed(2)}
           </p>
-          {Number(commissions.tips) > 0 && (
-            <p className="text-[10px] text-gray-500 mt-0.5">Incl. tips ₹{Number(commissions.tips).toFixed(2)}</p>
+          {Number(commissions?.tips) > 0 && (
+            <p className="text-[10px] text-gray-500 mt-0.5">Incl. tips ₹{Number(commissions?.tips ?? 0).toFixed(2)}</p>
           )}
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <p className="text-xs text-gray-600 mb-1">{t("status.delivered", "Paid")}</p>
           <p className="text-lg font-bold text-green-600">
-            ₹{commissions.paid?.toFixed(2) || "0.00"}
+            ₹{Number(commissions?.paid ?? 0).toFixed(2)}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <p className="text-xs text-gray-600 mb-1">{t("delivery.pendingEarnings", "Pending")}</p>
           <p className="text-lg font-bold text-orange-600">
-            ₹{commissions.pending?.toFixed(2) || "0.00"}
+            ₹{Number(commissions?.pending ?? 0).toFixed(2)}
           </p>
         </div>
       </div>
@@ -474,12 +474,12 @@ export default function DeliveryWallet() {
           {/* Commissions Tab */}
           {activeTab === "commissions" && (
             <div className="space-y-3">
-              {commissions.commissions?.length === 0 ? (
+              {!commissions?.commissions?.length ? (
                 <p className="text-center text-gray-500 py-8">
                   {t("delivery.noTransactionsFound", "No commissions yet")}
                 </p>
               ) : (
-                commissions.commissions?.map((comm: any) => (
+                commissions.commissions.map((comm: any) => (
                   <div key={comm.id} className="p-3 bg-gray-50 rounded-lg">
                     <div className="flex justify-between items-start mb-2">
                       <div>

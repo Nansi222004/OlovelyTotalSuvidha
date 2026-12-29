@@ -517,12 +517,23 @@ export const markOrderCODPaidSeller = asyncHandler(
     if (order.codPaidToAdminAt) {
       return res.status(400).json({ success: false, message: "COD for this order is already marked as paid" });
     }
+    const fullOrder = await Order.findById(order._id).select("deliveryBoy fulfillmentGroups").lean();
+    const hasRider = !!fullOrder?.deliveryBoy ||
+      (fullOrder?.fulfillmentGroups || []).some((g: any) => g.fulfillmentType === "LOCAL_DELIVERY" && g.deliveryBoy);
+    if (hasRider) {
+      return res.status(400).json({
+        success: false,
+        message: "This order was delivered by an Olovely rider. Rider cash is settled via Cash Collection.",
+      });
+    }
     order.codPaidToAdminAt = new Date();
     await order.save();
+    const { settleUnassignedCod } = await import("../../../services/commissionService");
+    const settlement = await settleUnassignedCod(order._id.toString());
     return res.status(200).json({
       success: true,
       message: "Marked as paid to admin. This order will no longer appear in your pending settlement list.",
-      data: { orderId: order._id, codPaidToAdminAt: order.codPaidToAdminAt },
+      data: { orderId: order._id, codPaidToAdminAt: order.codPaidToAdminAt, settlement },
     });
   },
 );

@@ -8,15 +8,18 @@ import {
 import { removeAuthToken } from "../../../services/api/config";
 import { uploadDocument } from "../../../services/api/uploadService";
 import { validateDocumentFile, compressImage } from "../../../utils/imageUpload";
-import OTPInput from "../../../components/OTPInput";
+import OTPInput from "../../../components/OTPInput";
+
 import { useOtpSendGuard } from '../../../hooks/useOtpSendGuard';
 import DateOfBirthSelect from "../../../components/DateOfBirthSelect";
 import GoogleMapsAutocomplete from "../../../components/GoogleMapsAutocomplete";
 import { getCurrentLocationAddress } from "../../../utils/currentLocationAddress";
 import deliveryLogo from "@assets/delivery_logo.jpg";
+import { useAuth } from "../../../context/AuthContext";
 
 export default function DeliverySignUp() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [formData, setFormData] = useState({
     name: "",
     mobile: "",
@@ -165,8 +168,8 @@ export default function DeliverySignUp() {
         setUploadingDocs(true);
 
         if (drivingLicenseFile) {
-          const fileToUpload = drivingLicenseFile.type.startsWith('image/') 
-            ? await compressImage(drivingLicenseFile) 
+          const fileToUpload = drivingLicenseFile.type.startsWith('image/')
+            ? await compressImage(drivingLicenseFile)
             : drivingLicenseFile;
           const drivingLicenseResult = await uploadDocument(
             fileToUpload,
@@ -176,8 +179,8 @@ export default function DeliverySignUp() {
         }
 
         if (nationalIdentityCardFile) {
-          const fileToUpload = nationalIdentityCardFile.type.startsWith('image/') 
-            ? await compressImage(nationalIdentityCardFile) 
+          const fileToUpload = nationalIdentityCardFile.type.startsWith('image/')
+            ? await compressImage(nationalIdentityCardFile)
             : nationalIdentityCardFile;
           const nationalIdResult = await uploadDocument(
             fileToUpload,
@@ -236,6 +239,12 @@ export default function DeliverySignUp() {
     try {
       const response = await verifyOTP(formData.mobile, otp, sessionId);
       if (response.success) {
+        if (response.data?.token && response.data?.user) {
+          login(response.data.token, {
+            ...response.data.user,
+            userType: "Delivery",
+          });
+        }
         navigate("/delivery");
       }
     } catch (err: any) {

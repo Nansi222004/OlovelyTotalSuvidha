@@ -83,7 +83,7 @@ export default function BestsellerSection({
       } else if (tile.slug) {
         navigate(`/category/${tile.slug}`);
       } else {
-        navigate(`/category/subcategory/${tile.subcategoryId || tile.id}`);
+        navigate(`/category/${tile.subcategoryId || tile.id}`);
       }
       return;
     }
@@ -99,7 +99,7 @@ export default function BestsellerSection({
     }
 
     if (tile.sellerId) {
-      navigate(`/seller/${tile.sellerId}`);
+      navigate(`/store/${tile.sellerId}`);
       return;
     }
 
@@ -114,11 +114,11 @@ export default function BestsellerSection({
         ? `/category/${tile.categoryId}?subcategory=${tile.subcategoryId || tile.id}`
         : tile.slug
           ? `/category/${tile.slug}`
-          : `/category/subcategory/${tile.subcategoryId || tile.id}`;
+          : `/category/${tile.subcategoryId || tile.id}`;
     }
     if (tile.productId) return `/product/${tile.productId}`;
     if (tile.categoryId) return `/category/${tile.categoryId}`;
-    if (tile.sellerId) return `/seller/${tile.sellerId}`;
+    if (tile.sellerId) return `/store/${tile.sellerId}`;
     if (tile.slug) return `/category/${tile.slug}`;
     return "#";
   };

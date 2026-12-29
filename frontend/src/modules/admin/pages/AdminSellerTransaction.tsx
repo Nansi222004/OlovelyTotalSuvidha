@@ -146,6 +146,9 @@ export default function AdminSellerTransaction() {
 
     if (selectedSeller !== "all" || sellers.length > 0) {
       fetchTransactions();
+    } else {
+      setTransactions([]);
+      setLoading(false);
     }
   }, [
     selectedSeller,

@@ -32,7 +32,7 @@ export default function DeliveryEarnings() {
           getEarningsHistory(),
         ]);
         setStats(statsData);
-        setEarningsHistory(historyData);
+        setEarningsHistory(Array.isArray(historyData) ? historyData : []);
       } catch (err: any) {
         setError(err?.response?.data?.message || err.message || "Failed to load earnings data");
       } finally {

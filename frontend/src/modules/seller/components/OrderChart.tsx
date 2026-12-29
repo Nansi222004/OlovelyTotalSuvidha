@@ -46,16 +46,18 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
   const padding = { top: 30, right: 15, bottom: 80, left: 30 };
   const graphWidth = chartWidth - padding.left - padding.right;
   const graphHeight = chartHeight - padding.top - padding.bottom;
+  const safeData = Array.isArray(data) ? data : [];
+  const safeMax = maxValue > 0 ? maxValue : 1;
   // Gaps between points on the x axis (at least 1, so a single point does not divide by zero)
-  const xSteps = Math.max(1, data.length - 1);
+  const xSteps = Math.max(1, safeData.length - 1);
   // SVG ids must not contain spaces; the line below refers to this same id
   const glowId = `glow-${title.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
   // Calculate points for the line with smooth curves (always show all data, transform handles zoom/pan)
-  const points = data.map((item, index) => {
+  const points = safeData.map((item, index) => {
     const x = padding.left + (index / xSteps) * graphWidth;
-    const y = padding.top + graphHeight - (item.value / maxValue) * graphHeight;
-    return { x, y, value: item.value, date: item.date, index };
+    const y = padding.top + graphHeight - ((Number(item.value) || 0) / safeMax) * graphHeight;
+    return { x, y, value: Number(item.value) || 0, date: item.date, index };
   });
 
   // Create smooth curvy path using cubic Bezier curves that stay above x-axis

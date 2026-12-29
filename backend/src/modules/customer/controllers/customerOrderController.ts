@@ -21,7 +21,7 @@ import DeliveryAssignment from "../../../models/DeliveryAssignment";
 import { hasActiveLocalDeliveryFulfillment } from "../../../utils/fulfillmentStatus";
 import Coupon from "../../../models/Coupon";
 import Return from "../../../models/Return";
-import { debitWallet } from "../../../services/walletManagementService";
+import { creditWallet, debitWallet } from "../../../services/walletManagementService";
 import {
   commitCouponUsage,
   computeCouponDiscount,
@@ -70,6 +70,8 @@ export const createOrder = async (req: Request, res: Response) => {
   // rejected/aborted, that stock must be put back or it is silently lost.
   const deductedStock: { productId: string; variationId: string | null; quantity: number; orderItemId: string }[] = [];
   let orderRefForCompensation = "";
+  let debitedWalletAmount = 0;
+  let debitedOrderId = "";
   const compensateDeductedStock = async () => {
     while (deductedStock.length > 0) {
       const d = deductedStock.pop()!;
@@ -103,7 +105,7 @@ export const createOrder = async (req: Request, res: Response) => {
       session = null;
     }
 
-    const { items, address, paymentMethod, fees, deliveryOption, deliveryOptions, deliverySelections, couponCode, tipAmount, useWallet, fulfillmentType } = req.body;
+    const { items, address, paymentMethod, fees, deliveryOption, deliveryOptions, deliverySelections, couponCode, tipAmount, useWallet, fulfillmentType } = req.body || {};
 
 
     // Log incoming request for debugging (development mode only)
@@ -1278,6 +1280,8 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
             message: debitRes.message || "Failed to debit customer wallet for order payment",
           });
         }
+        debitedWalletAmount = walletAmountUsed;
+        debitedOrderId = newOrder._id.toString();
       }
     }
 
@@ -1420,6 +1424,7 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     }
     // Order is persisted: the stock deductions now belong to it and must not be compensated.
     deductedStock.length = 0;
+    debitedWalletAmount = 0;
     // Same for Buy X Get Y uses: from now on they are released only by cancellation/payment failure.
     reservedPromotions = [];
 
@@ -1496,6 +1501,24 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     }
 
     await compensateDeductedStock();
+
+    if (!session && debitedWalletAmount > 0 && userId && debitedOrderId) {
+      try {
+        await creditWallet(
+          userId,
+          "CUSTOMER",
+          debitedWalletAmount,
+          `Refund for failed order creation #${debitedOrderId}`,
+          debitedOrderId,
+          undefined,
+          undefined,
+          `CUSTOMER_WALLET_REFUND_FAILED_ORDER_${debitedOrderId}`,
+          "ORDER_CANCELLATION_REFUND"
+        );
+      } catch (refundErr) {
+        console.error("Error refunding debited wallet on order creation failure:", refundErr);
+      }
+    }
 
     if (claimedFirstOrderPromo && userId) {
       try {
@@ -1885,14 +1908,15 @@ export const refreshDeliveryOtp = async (req: Request, res: Response) => {
 
     // Generate and send new OTP
     const result = await generateDeliveryOtp(id);
+    const updatedOrder = await Order.findById(id).select("deliveryOtp deliveryOtpExpiresAt").lean();
 
     // Emit socket event if needed (customer room)
     const io = (req.app as any).get("io");
     if (io) {
       io.to(`order-${id}`).emit("delivery-otp-refreshed", {
         orderId: id,
-        deliveryOtp: order.deliveryOtp, // The service saves it to the order
-        expiresAt: order.deliveryOtpExpiresAt,
+        deliveryOtp: updatedOrder?.deliveryOtp ?? order.deliveryOtp,
+        expiresAt: updatedOrder?.deliveryOtpExpiresAt ?? order.deliveryOtpExpiresAt,
       });
     }
 
@@ -2060,7 +2084,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
   let session: mongoose.ClientSession | null = null;
   try {
     const { id } = req.params;
-    const { reason } = req.body;
+    const { reason } = req.body || {};
     const userId = req.user!.userId;
 
     if (!reason) {
@@ -2340,7 +2364,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
 export const updateOrderNotes = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { deliveryInstructions, specialRequests } = req.body;
+    const { deliveryInstructions, specialRequests } = req.body || {};
     const userId = req.user!.userId;
 
     const order = await Order.findOne({ _id: id, customer: userId });

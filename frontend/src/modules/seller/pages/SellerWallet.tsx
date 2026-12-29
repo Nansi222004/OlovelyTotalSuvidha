@@ -64,7 +64,7 @@ export default function SellerWallet() {
         setTxTotal(transactionsRes.data.pagination?.total || 0);
       }
       if (withdrawalsRes.success) setWithdrawals(withdrawalsRes.data || []);
-      if (commissionsRes.success) setCommissions(commissionsRes.data);
+      if (commissionsRes.success && commissionsRes.data) setCommissions(commissionsRes.data);
       if (profileRes?.success) setSellerProfile(profileRes.data);
     } catch (error: any) {
       showToast(error.response?.data?.message || 'Failed to load wallet data', 'error');
@@ -194,7 +194,7 @@ export default function SellerWallet() {
               {(() => {
                 // Combine ledger transactions with pending/held commissions on page 1
                 const pendingHeldCommissions = txPage === 1
-                  ? (commissions.commissions || [])
+                  ? (commissions?.commissions || [])
                       .filter((c: any) => c.status === 'Pending' || c.status === 'OnHold')
                       .map((c: any) => ({
                         _id: c.id || c._id,
@@ -248,7 +248,7 @@ export default function SellerWallet() {
                           </p>
                         </div>
                         <p className={`font-bold text-lg ${item.type === 'Credit' ? 'text-green-600' : 'text-red-600'} ${item.status === 'Pending' ? 'opacity-60' : ''}`}>
-                          {item.type === 'Credit' ? '+' : '-'}₹{item.amount.toFixed(2)}
+                          {item.type === 'Credit' ? '+' : '-'}₹{Number(item.amount ?? 0).toFixed(2)}
                         </p>
                       </div>
                     ))}
@@ -291,7 +291,7 @@ export default function SellerWallet() {
                   <div key={withdrawal._id} className="p-3 bg-gray-50 rounded-lg">
                     <div className="flex justify-between items-start mb-2">
                       <div>
-                        <p className="font-bold text-gray-900">₹{withdrawal.amount.toFixed(2)}</p>
+                        <p className="font-bold text-gray-900">₹{Number(withdrawal.amount ?? 0).toFixed(2)}</p>
                         <p className="text-xs text-gray-600">{withdrawal.paymentMethod}</p>
                         {withdrawal.paymentMethod === 'UPI' && (
                           <p className="text-xs font-mono text-blue-600 font-medium mt-0.5">
@@ -331,10 +331,10 @@ export default function SellerWallet() {
           {/* Commissions Tab */}
           {activeTab === 'commissions' && (
             <div className="space-y-3">
-              {commissions.commissions?.length === 0 ? (
+              {!commissions?.commissions?.length ? (
                 <p className="text-center text-gray-500 py-8">No commissions yet</p>
               ) : (
-                commissions.commissions?.map((comm: any) => (
+                commissions.commissions.map((comm: any) => (
                   <div key={comm.id} className="p-3 bg-gray-50 rounded-lg">
                     <div className="flex justify-between items-start mb-2">
                       <div>

@@ -122,11 +122,11 @@ router.get(
 // ==================== Category Routes ====================
 router.post("/categories", productController.createCategory);
 router.get("/categories", productController.getCategories);
+router.post("/categories/bulk-delete", productController.bulkDeleteCategories);
+router.put("/categories/reorder", productController.updateCategoryOrder);
 router.put("/categories/:id", productController.updateCategory);
 router.delete("/categories/:id", productController.deleteCategory);
 router.patch("/categories/:id/status", productController.toggleCategoryStatus);
-router.post("/categories/bulk-delete", productController.bulkDeleteCategories);
-router.put("/categories/reorder", productController.updateCategoryOrder);
 
 // ==================== SubCategory Routes ====================
 router.post("/subcategories", productController.createSubCategory);
@@ -147,14 +147,14 @@ router.get("/products/barcode/generate", productController.generateCandidateBarc
 router.post("/products/barcode/generate", productController.generateCandidateBarcode);
 // Product order functionality removed
 // router.put("/products/order", productController.updateProductOrder);
+router.post("/products/bulk-import", productController.bulkImportProducts);
+router.put("/products/bulk-update", productController.bulkUpdateProducts);
 router.get("/products/:id", productController.getProductById);
 router.post("/products/:id/barcode/generate", productController.generateProductBarcode);
 router.put("/products/:id", productController.updateProduct);
 router.delete("/products/:id", productController.deleteProduct);
 // Product approval no longer needed - products show directly in list
 // router.patch("/products/:id/approve", productController.approveProductRequest);
-router.post("/products/bulk-import", productController.bulkImportProducts);
-router.put("/products/bulk-update", productController.bulkUpdateProducts);
 
 // ==================== Order Routes ====================
 router.get("/orders", orderController.getAllOrders);
@@ -253,6 +253,7 @@ router.patch(
 // ==================== Wallet & Withdrawal Routes ====================
 router.get("/financial/dashboard", walletController.getFinancialDashboard);
 router.get("/wallet/earnings", walletController.getAdminEarnings);
+router.get("/wallet/commissions", walletController.getAdminCommissions);
 router.get("/wallet/transactions", walletController.getWalletTransactions);
 router.get("/wallet/summary", walletController.getWalletSummary);
 router.post("/wallet/transfer", walletController.createManualTransfer);

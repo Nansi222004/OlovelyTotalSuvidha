@@ -298,7 +298,7 @@ export default function TicketDetail() {
 
             {ticket.order && typeof ticket.order === "object" && ticket.order._id && (
               <Link
-                to={`/order/${ticket.order._id}`}
+                to={`/orders/${ticket.order._id}`}
                 className="px-3 py-1 text-xs font-semibold text-blue-700 bg-white hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex-shrink-0"
               >
                 View Order

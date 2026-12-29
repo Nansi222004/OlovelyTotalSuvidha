@@ -13,7 +13,7 @@ export default function DeliveryNotifications() {
   const fetchNotifications = async () => {
     try {
       const data = await getNotifications();
-      setNotifications(data);
+      setNotifications(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Failed to fetch notifications", error);
     } finally {

@@ -14,7 +14,7 @@ export default function DeliveryPendingOrders() {
     const fetchOrders = async () => {
       try {
         const data = await getPendingOrders();
-        setPendingOrders(data);
+        setPendingOrders(Array.isArray(data) ? data : []);
       } catch (err: any) {
         setError(err?.response?.data?.message || err.message || 'Failed to load pending orders');
       } finally {
@@ -107,7 +107,7 @@ export default function DeliveryPendingOrders() {
                   <p className="text-neutral-600 text-xs mb-2 line-clamp-2">{order.address}</p>
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-neutral-500 text-xs">
-                      {order.items.length} item{order.items.length > 1 ? 's' : ''}
+                      {order.items?.length || 0} item{(order.items?.length || 0) > 1 ? 's' : ''}
                     </p>
                     <p className="text-neutral-900 font-bold">{String((order as any).paymentMethod || "").toUpperCase() === "COD" ? `Collect ₹ ${(order as any).codAmountToCollect ?? order.totalAmount}` : (order as any).paymentMethod ? "Prepaid" : `₹ ${order.totalAmount}`}</p>
                   </div>

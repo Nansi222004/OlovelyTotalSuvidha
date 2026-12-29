@@ -997,8 +997,8 @@ export default function AdminManageSellerList() {
                                                     }}
                                                 />
                                             </td>
-                                            <td className="p-4 align-middle">{seller.balance.toFixed(2)}</td>
-                                            <td className="p-4 align-middle">{seller.commission.toFixed(2)}%</td>
+                                            <td className="p-4 align-middle">{Number(seller.balance ?? 0).toFixed(2)}</td>
+                                            <td className="p-4 align-middle">{Number(seller.commission ?? 0).toFixed(2)}%</td>
                                             <td className="p-4 align-middle">
                                                 <button
                                                     onClick={() => handleViewCategories(seller)}
@@ -1008,7 +1008,7 @@ export default function AdminManageSellerList() {
                                                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                                         <circle cx="12" cy="12" r="3"></circle>
                                                     </svg>
-                                                    View ({seller.categories.length})
+                                                    View ({seller.categories?.length ?? 0})
                                                 </button>
                                             </td>
                                             <td className="p-4 align-middle">

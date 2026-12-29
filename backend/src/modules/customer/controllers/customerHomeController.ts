@@ -1194,10 +1194,11 @@ export const getStoreProducts = async (req: Request, res: Response) => {
     if (mongoose.Types.ObjectId.isValid(storeId)) {
       sellerOrConditions.push({ _id: new mongoose.Types.ObjectId(storeId) });
     }
+    const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const cleanSlug = storeId.replace(/-/g, " ").trim();
     sellerOrConditions.push(
-      { storeName: new RegExp(`^${cleanSlug}$`, "i") },
-      { storeName: new RegExp(`^${storeId.trim()}$`, "i") }
+      { storeName: new RegExp(`^${escapeRegex(cleanSlug)}$`, "i") },
+      { storeName: new RegExp(`^${escapeRegex(storeId.trim())}$`, "i") }
     );
 
     const directSeller = await Seller.findOne({
@@ -1269,11 +1270,12 @@ export const getStoreProducts = async (req: Request, res: Response) => {
 
         const shopId = (shop as any)._id;
 
+        const escapedShopName = escapeRegex((shop.name || "").trim());
         const matchingSeller = await Seller.findOne({
           $or: [
-            { storeName: new RegExp(`^${(shop.name || "").trim()}$`, "i") },
-            { storeName: new RegExp(`^${storeId.replace(/-/g, " ").trim()}$`, "i") },
-            { storeName: new RegExp((shop.name || "").trim().replace(/\s+/g, ".*"), "i") },
+            { storeName: new RegExp(`^${escapedShopName}$`, "i") },
+            { storeName: new RegExp(`^${escapeRegex(cleanSlug)}$`, "i") },
+            { storeName: new RegExp(escapedShopName.replace(/\s+/g, ".*"), "i") },
           ]
         }).select("_id");
 
@@ -1343,8 +1345,8 @@ export const getStoreProducts = async (req: Request, res: Response) => {
       nearbySellerIds = await findSellersWithinRange(userLat, userLng);
       console.log(`[getStoreProducts] Found ${nearbySellerIds.length} sellers within range`);
 
-      if (nearbySellerIds.length > 0) {
-        // Filter products by sellers within range
+      if (nearbySellerIds.length > 0 && !query.seller && !query.$or) {
+        // Filter products by sellers within range only when store is not already scoped to a specific seller
         query.seller = { $in: nearbySellerIds };
         console.log(`[getStoreProducts] Added seller filter to query`);
       }

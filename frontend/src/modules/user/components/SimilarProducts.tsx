@@ -44,7 +44,7 @@ export default function SimilarProducts({ products, currentProductId }: SimilarP
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-neutral-100 text-neutral-400 text-3xl font-bold">
-                      {product.name.charAt(0).toUpperCase()}
+                      {(product.name || 'P').charAt(0).toUpperCase()}
                     </div>
                   )}
                 </div>

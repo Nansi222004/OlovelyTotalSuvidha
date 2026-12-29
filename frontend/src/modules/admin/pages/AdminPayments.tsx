@@ -87,7 +87,7 @@ export default function AdminPayments() {
                                 </p>
                             </div>
                             <div className="text-right">
-                                <p className="font-bold text-green-600">₹{payment.commissionAmount.toFixed(2)}</p>
+                                <p className="font-bold text-green-600">₹{Number(payment.commissionAmount ?? 0).toFixed(2)}</p>
                                 <span className="inline-block px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full mt-1">
                                     {payment.status || 'Paid'}
                                 </span>

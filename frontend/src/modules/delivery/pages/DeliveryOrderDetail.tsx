@@ -97,6 +97,8 @@ type DeliveryOrderStatus = 'Pending' | 'Ready for pickup' | 'Picked up' | 'Out f
 
 export default function DeliveryOrderDetail() {
     const { id } = useParams();
+    const idRef = useRef(id);
+    idRef.current = id;
     const navigate = useNavigate();
     const { showToast } = useToast();
     const { t } = useLanguage();
@@ -736,7 +738,7 @@ export default function DeliveryOrderDetail() {
 
                 // Listen for order cancellation — delivery boy should know and become available for next order
                 socket.on('order-cancelled', (data: any) => {
-                    if (isMounted && data.orderId === id) {
+                    if (isMounted && data.orderId === idRef.current) {
                         console.log('Order cancelled event received:', data);
                         setOrder((prev: any) => prev ? { ...prev, status: 'Cancelled' } : null);
                         setSellerLocations([]);
@@ -1001,14 +1003,21 @@ export default function DeliveryOrderDetail() {
             )}
 
             {/* Google Maps View - Shared Component for Parity */}
-            {isMapVisible && (
+            {isMapVisible && (() => {
+                const validSellerLocations = sellerLocations.filter(
+                    (s) => Number.isFinite(Number(s?.latitude)) && Number.isFinite(Number(s?.longitude))
+                );
+                const addressDisplay = typeof order.address === 'string'
+                    ? order.address.split(',')[0]
+                    : (order.address as any)?.address || (order.deliveryAddress as any)?.address || undefined;
+                return (
                 <GoogleMapsTracking
                     sellerLocations={
                         (order.status === 'Out for Delivery' || order.status === 'Picked up')
                             ? []  // Hide seller markers when delivering to customer
-                            : sellerLocations.map(s => ({
-                                lat: s.latitude,
-                                lng: s.longitude,
+                            : validSellerLocations.map(s => ({
+                                lat: Number(s.latitude),
+                                lng: Number(s.longitude),
                                 name: s.storeName
                             }))
                     }
@@ -1020,7 +1029,7 @@ export default function DeliveryOrderDetail() {
                     isTracking={!!deliveryBoyLocation}
                     showRoute={!!deliveryBoyLocation && (
                         ((order.status === 'Picked up' || order.status === 'Out for Delivery') && hasValidCustomerLocation) ||
-                        (sellerLocations.length > 0 && order.status !== 'Delivered' && order.status !== 'Picked up' && order.status !== 'Out for Delivery')
+                        (validSellerLocations.length > 0 && order.status !== 'Delivered' && order.status !== 'Picked up' && order.status !== 'Out for Delivery')
                     )}
                     routeOrigin={deliveryBoyLocation || undefined}
                     routeDestination={
@@ -1029,28 +1038,29 @@ export default function DeliveryOrderDetail() {
                                 lat: customerLat!,
                                 lng: customerLng!
                             } : undefined)
-                            : sellerLocations.length > 0
-                                ? { lat: sellerLocations[sellerLocations.length - 1].latitude, lng: sellerLocations[sellerLocations.length - 1].longitude }
+                            : validSellerLocations.length > 0
+                                ? { lat: Number(validSellerLocations[validSellerLocations.length - 1].latitude), lng: Number(validSellerLocations[validSellerLocations.length - 1].longitude) }
                                 : undefined
                     }
                     routeWaypoints={
                         order.status === 'Picked up' || order.status === 'Out for Delivery'
                             ? []
-                            : sellerLocations.length > 1
-                                ? sellerLocations.slice(0, -1).map(s => ({ lat: s.latitude, lng: s.longitude }))
+                            : validSellerLocations.length > 1
+                                ? validSellerLocations.slice(0, -1).map(s => ({ lat: Number(s.latitude), lng: Number(s.longitude) }))
                                 : []
                     }
                     destinationName={
                         order.status === 'Picked up' || order.status === 'Out for Delivery'
-                            ? order.address?.split(',')[0]
-                            : sellerLocations.length > 0
-                                ? sellerLocations[0].storeName
+                            ? addressDisplay
+                            : validSellerLocations.length > 0
+                                ? validSellerLocations[0].storeName
                                 : undefined
                     }
                     onRouteInfoUpdate={setRouteInfo}
                     lastUpdate={lastUpdate}
                 />
-            )}
+                );
+            })()}
 
             {/* Seller Locations Card with Pickup Buttons (before all sellers picked up) */}
             {showSellerLocations && sellerLocations.length > 0 && (
@@ -1220,7 +1230,10 @@ export default function DeliveryOrderDetail() {
                                             if (pincode && !lc.includes(pincode)) extras.push(pincode);
                                             return [raw, ...extras].filter(Boolean).join(', ') || 'N/A';
                                         }
-                                        return (order.address || 'N/A').replace(/^Current Location,?\s*/i, '');
+                                        const rawAddr = typeof order.address === 'string'
+                                            ? order.address
+                                            : ((order.address as any)?.address || (order.address as any)?.street || '');
+                                        return (rawAddr || 'N/A').replace(/^Current Location,?\s*/i, '');
                                     })()}
                                 </p>
                                 {/* Trip distance by road (store → customer): the distance the delivery charge and
@@ -1528,7 +1541,7 @@ export default function DeliveryOrderDetail() {
                                                 ) : (
                                                     <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-xl text-center">
                                                         <p className="text-xs font-bold text-teal-900">
-                                                            Customer scans to pay Admin ₹{upiQr.amount.toFixed(2)}
+                                                            Customer scans to pay Admin ₹{Number(upiQr.amount ?? 0).toFixed(2)}
                                                         </p>
                                                         {upiQr.imageUrl ? (
                                                             <div className="my-2.5 flex justify-center">

@@ -41,10 +41,10 @@ export default function DeliveryProfile() {
       try {
         const data = await getDeliveryProfile();
         setProfileData({
-          name: data.name,
-          phone: data.mobile,
-          email: data.email,
-          address: data.address,
+          name: data.name || '',
+          phone: data.mobile || '',
+          email: data.email || '',
+          address: data.address || '',
           vehicleNumber: data.vehicleNumber || '',
           vehicleType: data.vehicleType || 'Bike',
           joinDate: new Date(data.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -177,7 +177,7 @@ export default function DeliveryProfile() {
           <div className="flex flex-col items-center mb-6">
             <div className="w-24 h-24 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center mb-4">
               <span className="text-white text-3xl font-bold">
-                {profileData.name.split(' ').map(n => n[0]).join('')}
+                {(profileData.name || 'D').split(' ').filter(Boolean).map(n => n[0]).join('')}
               </span>
             </div>
             {isEditing ? (

@@ -66,7 +66,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
           colors: '#6b7280',
           fontSize: '12px',
         },
-        formatter: (value) => value.toFixed(0),
+        formatter: (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(0),
       },
       max: maxValue, // Maintain consistent scale with prop
     },
@@ -85,7 +85,7 @@ export default function OrderChart({ title, data, maxValue, height = 400 }: Orde
       theme: 'light',
       y: {
         formatter: function (val) {
-          return val.toString();
+          return (val ?? 0).toString();
         },
       },
       marker: {

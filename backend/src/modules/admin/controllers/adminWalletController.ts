@@ -159,6 +159,44 @@ export const getFinancialDashboard = asyncHandler(
 /**
  * Get Admin Earnings (Commissions List)
  */
+export const getAdminCommissions = asyncHandler(
+  async (_req: Request, res: Response) => {
+    const commissions = await Commission.find({ status: { $ne: "Cancelled" } })
+      .populate("order", "orderNumber")
+      .populate("seller", "storeName sellerName")
+      .populate("deliveryBoy", "name mobile")
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    const [totals] = await Commission.aggregate([
+      { $match: { status: { $ne: "Cancelled" } } },
+      {
+        $group: {
+          _id: null,
+          totalCommissions: { $sum: "$commissionAmount" },
+          pendingCommissions: {
+            $sum: {
+              $cond: [{ $in: ["$status", ["Pending", "OnHold"]] }, "$commissionAmount", 0],
+            },
+          },
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        commissions,
+        summary: {
+          totalCommissions: Number((totals?.totalCommissions || 0).toFixed(2)),
+          pendingCommissions: Number((totals?.pendingCommissions || 0).toFixed(2)),
+        },
+      },
+    });
+  },
+);
+
 export const getAdminEarnings = asyncHandler(
   async (req: Request, res: Response) => {
     const { page = 1, limit = 20, status, dateFrom, dateTo } = req.query;

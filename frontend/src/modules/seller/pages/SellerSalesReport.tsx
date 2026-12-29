@@ -36,10 +36,10 @@ export default function SellerSalesReport() {
             });
 
             if (response.success) {
-                setReports(response.data);
+                setReports(Array.isArray(response.data) ? response.data : []);
                 setPagination({
-                    total: response.pagination.total,
-                    pages: response.pagination.pages
+                    total: response.pagination?.total ?? 0,
+                    pages: response.pagination?.pages ?? 1
                 });
             } else {
                 setError(response.message || 'Failed to fetch sales reports');
@@ -326,7 +326,7 @@ export default function SellerSalesReport() {
                                                 <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{report.orderItemId}</td>
                                                 <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{report.product}</td>
                                                 <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{report.variant}</td>
-                                                <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{report.total.toFixed(2)}</td>
+                                                <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{Number(report.total ?? 0).toFixed(2)}</td>
                                                 <td className="p-4 border border-neutral-200 text-sm text-neutral-900">{report.date}</td>
                                             </tr>
                                         ))

@@ -101,12 +101,14 @@ export default function DeliveryHelp() {
               </div>
               <div className="divide-y divide-neutral-200">
                 {contacts.map((option, index) => {
-                  const isPhone = option.icon === 'phone' || option.label.toLowerCase().includes('call');
-                  const isEmail = option.icon === 'email' || option.label.toLowerCase().includes('email');
+                  const label = option.label || '';
+                  const value = option.value || '';
+                  const isPhone = option.icon === 'phone' || label.toLowerCase().includes('call');
+                  const isEmail = option.icon === 'email' || label.toLowerCase().includes('email');
                   const href = isPhone
-                    ? `tel:${option.value.replace(/\s+/g, '')}`
+                    ? `tel:${value.replace(/\s+/g, '')}`
                     : isEmail
-                      ? `mailto:${option.value}`
+                      ? `mailto:${value}`
                       : undefined;
 
                   const content = (

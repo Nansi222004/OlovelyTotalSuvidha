@@ -50,7 +50,7 @@ export default function ProductCard({
 }: ProductCardProps) {
   const navigate = useNavigate();
   const { t, getTranslatedField } = useTranslation();
-  const { cart, addToCart, updateQuantity } = useCart();
+  const { cart, addToCart, updateQuantity, removeFromCart } = useCart();
   const { settings } = useAppSettings();
   const { isWholesale, isAll } = useCustomerChannel();
   const imageRef = useRef<HTMLImageElement>(null);
@@ -175,14 +175,14 @@ export default function ProductCard({
 
     try {
       if (isWholesaleActive && inCartQty <= wholesaleMoq) {
-        await updateQuantity(productId, 0);
+        await removeFromCart(productId, cartItem?.id);
       } else {
         await updateQuantity(productId, inCartQty - 1);
       }
     } finally {
       isOperationPendingRef.current = false;
     }
-  }, [productId, inCartQty, updateQuantity, isWholesaleActive, wholesaleMoq]);
+  }, [productId, cartItem?.id, inCartQty, updateQuantity, removeFromCart, isWholesaleActive, wholesaleMoq]);
 
   const handleIncrease = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();

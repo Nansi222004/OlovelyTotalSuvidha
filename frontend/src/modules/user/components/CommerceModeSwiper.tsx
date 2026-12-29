@@ -225,10 +225,11 @@ function FallbackShopYourWaySwiper({
         }}
         onTouchEnd={() => {
           const delta = dragDistanceRef.current;
+          const total = availableConfigs.length || 1;
           if (delta > 35) {
-            setCurrentIndex((prev) => (prev + 1) % FALLBACK_MODE_CONFIGS.length);
+            setCurrentIndex((prev) => (prev + 1) % total);
           } else if (delta < -35) {
-            setCurrentIndex((prev) => (prev === 0 ? FALLBACK_MODE_CONFIGS.length - 1 : prev - 1));
+            setCurrentIndex((prev) => (prev === 0 ? total - 1 : prev - 1));
           }
           dragStartXRef.current = null;
           dragDistanceRef.current = 0;
@@ -301,14 +302,14 @@ function FallbackShopYourWaySwiper({
             key={config.mode}
             type="button"
             role="tab"
-            aria-selected={i === currentIndex}
+            aria-selected={i === safeIndex}
             onClick={() => goToSlide(i)}
             aria-label={`Go to ${config.defaultTitle} slide`}
             className="p-1 focus:outline-none rounded-full"
           >
             <div
               className={`rounded-full transition-all duration-300 ${
-                i === currentIndex
+                i === safeIndex
                   ? "w-6 sm:w-7 h-1.5 sm:h-2 shadow-xs"
                   : "w-1.5 sm:w-2 h-1.5 sm:h-2 bg-neutral-300 hover:bg-neutral-400"
               }`}

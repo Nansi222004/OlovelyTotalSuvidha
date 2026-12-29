@@ -686,7 +686,7 @@ export default function SellerProductList() {
                     (p) => p._id === variation.productId
                   );
                   const hasMultipleVariations =
-                    product && product.variations.length > 1;
+                    product && (product.variations?.length ?? 0) > 1;
                   const isExpanded = expandedProducts.has(variation.productId);
                   if (!isFirstVariation && hasMultipleVariations && !isExpanded) {
                     return null;
@@ -788,7 +788,7 @@ export default function SellerProductList() {
                         {variation.subCategory}
                       </td>
                       <td className="p-4 align-middle border border-neutral-200">
-                        ₹{variation.price.toFixed(2)}
+                        ₹{Number(variation.price ?? 0).toFixed(2)}
                       </td>
                       <td className="p-4 align-middle border border-neutral-200">
                         {variation.discPrice > 0

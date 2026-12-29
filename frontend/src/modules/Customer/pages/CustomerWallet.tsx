@@ -151,10 +151,10 @@ export default function CustomerWallet() {
 
                   <div className="text-right">
                     <p className={`font-bold text-base ${isCredit ? 'text-green-600' : 'text-gray-900'}`}>
-                      {isCredit ? '+' : '-'}₹{tx.amount.toFixed(2)}
+                      {isCredit ? '+' : '-'}₹{Number(tx.amount ?? 0).toFixed(2)}
                     </p>
-                    {tx.balanceAfter !== undefined && (
-                      <p className="text-[11px] text-gray-400 mt-0.5">Bal: ₹{tx.balanceAfter.toFixed(2)}</p>
+                    {tx.balanceAfter != null && (
+                      <p className="text-[11px] text-gray-400 mt-0.5">Bal: ₹{Number(tx.balanceAfter).toFixed(2)}</p>
                     )}
                   </div>
                 </div>

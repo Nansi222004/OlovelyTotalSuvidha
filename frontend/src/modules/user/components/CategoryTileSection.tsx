@@ -56,7 +56,7 @@ export default function CategoryTileSection({
       } else if (tile.slug) {
         navigate(`/category/${tile.slug}`);
       } else {
-        navigate(`/category/subcategory/${tile.subcategoryId || tile.id}`);
+        navigate(`/category/${tile.subcategoryId || tile.id}`);
       }
       return;
     }
@@ -69,8 +69,8 @@ export default function CategoryTileSection({
       return;
     }
     if ((tile as any).sellerId) {
-      // Navigate to seller's products page or category
-      navigate(`/seller/${(tile as any).sellerId}`);
+      // Navigate to seller's store page
+      navigate(`/store/${(tile as any).sellerId}`);
       return;
     }
     // Otherwise just log for now
@@ -128,7 +128,7 @@ export default function CategoryTileSection({
                         }`
                         : tile.slug
                           ? `/category/${tile.slug}`
-                          : `/category/subcategory/${tile.subcategoryId || tile.id
+                          : `/category/${tile.subcategoryId || tile.id
                           }`
                       : tile.productId
                         ? `/product/${tile.productId}`
@@ -141,7 +141,7 @@ export default function CategoryTileSection({
                           : tile.categoryId
                             ? `/category/${tile.categoryId}`
                             : (tile as any).sellerId
-                              ? `/seller/${(tile as any).sellerId}`
+                              ? `/store/${(tile as any).sellerId}`
                               : "#"
                   }
                   onClick={(e) => {

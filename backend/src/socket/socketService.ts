@@ -362,6 +362,7 @@ export const initializeSocket = (httpServer: HttpServer) => {
 
         // Handle delivery location update (optimized)
         socket.on('update-location', async (data: { orderId: string; latitude: number; longitude: number }) => {
+            if (!data || typeof data !== 'object') return;
             const { orderId, latitude, longitude } = data;
             const deliveryBoyId = (socket as any).user?.userId;
 

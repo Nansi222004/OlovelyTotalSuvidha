@@ -142,7 +142,7 @@ export default function SpiritualStore() {
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-neutral-100 text-neutral-400 text-2xl">
-                          {product.name.charAt(0).toUpperCase()}
+                          {(product.name || 'P').charAt(0).toUpperCase()}
                         </div>
                       )}
 

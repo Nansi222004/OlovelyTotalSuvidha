@@ -81,7 +81,7 @@ export default function SellerReviews() {
             </p>
             <div className="flex items-center gap-2">
               <span className="text-2xl font-bold text-neutral-900">
-                {stats.avgRating.toFixed(1)}
+                {Number(stats.avgRating ?? 0).toFixed(1)}
               </span>
               <StarRating
                 rating={stats.avgRating}

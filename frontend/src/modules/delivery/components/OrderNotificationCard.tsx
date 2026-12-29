@@ -156,8 +156,9 @@ export default function OrderNotificationCard({
     };
 
     const formatAddress = () => {
-        const { address, city, state, pincode, landmark } = notification.deliveryAddress;
-        return `${address}${landmark ? `, Near ${landmark}` : ''}, ${city}${state ? `, ${state}` : ''} - ${pincode}`;
+        if (!notification.deliveryAddress) return 'Address not available';
+        const { address = '', city = '', state = '', pincode = '', landmark = '' } = notification.deliveryAddress;
+        return `${address}${landmark ? `, Near ${landmark}` : ''}${city ? `, ${city}` : ''}${state ? `, ${state}` : ''}${pincode ? ` - ${pincode}` : ''}`.trim() || 'Address not available';
     };
 
     return (

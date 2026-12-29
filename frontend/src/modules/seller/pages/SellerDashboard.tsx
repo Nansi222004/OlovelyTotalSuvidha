@@ -42,7 +42,7 @@ export default function SellerDashboard() {
 
       if (statsResponse.success) {
         setStats(statsResponse.data.stats);
-        setNewOrders(statsResponse.data.newOrders);
+        setNewOrders(Array.isArray(statsResponse.data?.newOrders) ? statsResponse.data.newOrders : []);
       } else {
         setError(statsResponse.message || 'Failed to fetch dashboard data');
       }
@@ -421,8 +421,8 @@ export default function SellerDashboard() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <OrderChart title={`Order - ${new Date().toLocaleString('default', { month: 'short' })} ${new Date().getFullYear()}`} data={stats.dailyOrderData} maxValue={Math.max(...stats.dailyOrderData.map(d => d.value), 5)} height={400} />
-        <OrderChart title={`Order - ${new Date().getFullYear()}`} data={stats.yearlyOrderData} maxValue={Math.max(...stats.yearlyOrderData.map(d => d.value), 20)} height={400} />
+        <OrderChart title={`Order - ${new Date().toLocaleString('default', { month: 'short' })} ${new Date().getFullYear()}`} data={stats.dailyOrderData || []} maxValue={Math.max(...(stats.dailyOrderData || []).map(d => d.value), 5)} height={400} />
+        <OrderChart title={`Order - ${new Date().getFullYear()}`} data={stats.yearlyOrderData || []} maxValue={Math.max(...(stats.yearlyOrderData || []).map(d => d.value), 20)} height={400} />
       </div>
 
       {/* Alerts and Button Row */}

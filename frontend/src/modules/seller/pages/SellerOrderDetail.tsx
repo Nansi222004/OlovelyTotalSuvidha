@@ -1033,7 +1033,7 @@ export default function SellerOrderDetail() {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-neutral-200">
-                  {orderDetail.items.map((item) => (
+                  {(orderDetail.items || []).map((item) => (
                     <tr key={item.srNo}>
                       <td className="px-4 py-3 text-sm text-neutral-900">{item.srNo}</td>
                       <td className="px-4 py-3 text-sm text-neutral-900 font-medium">
@@ -1068,19 +1068,19 @@ export default function SellerOrderDetail() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-900">{formatUnit(item.unit, item.qty)}</td>
-                      <td className="px-4 py-3 text-sm text-neutral-900">₹{item.price.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-neutral-900">₹{Number(item.price ?? 0).toFixed(2)}</td>
                       <td className="px-4 py-3 text-sm text-neutral-600">
-                        {item.tax.toFixed(2)} ({item.taxPercent.toFixed(2)}%)
+                        {Number(item.tax ?? 0).toFixed(2)} ({Number(item.taxPercent ?? 0).toFixed(2)}%)
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-900">{item.qty}</td>
                       <td className="px-4 py-3 text-sm text-neutral-900 font-bold">
                         {(item.promotion?.sellerFundedDiscount || 0) > 0 ? (
                           <div>
-                            <div className="text-xs text-neutral-400 line-through font-normal">₹{item.subtotal.toFixed(2)}</div>
-                            <div>₹{Math.max(0, item.subtotal - (item.promotion?.sellerFundedDiscount || 0)).toFixed(2)}</div>
+                            <div className="text-xs text-neutral-400 line-through font-normal">₹{Number(item.subtotal ?? 0).toFixed(2)}</div>
+                            <div>₹{Math.max(0, Number(item.subtotal ?? 0) - (item.promotion?.sellerFundedDiscount || 0)).toFixed(2)}</div>
                           </div>
                         ) : (
-                          `₹${item.subtotal.toFixed(2)}`
+                          `₹${Number(item.subtotal ?? 0).toFixed(2)}`
                         )}
                       </td>
                     </tr>
@@ -1107,15 +1107,16 @@ export default function SellerOrderDetail() {
             </div>
             <div className="px-4 sm:px-6 py-4 space-y-3 text-sm">
               {(() => {
-                const sellerPromo = orderDetail.items.reduce(
+                const items = orderDetail.items || [];
+                const sellerPromo = items.reduce(
                   (s, it) => s + Math.max(0, Number(it.promotion?.sellerFundedDiscount) || 0),
                   0
                 );
-                const platformPromo = orderDetail.items.reduce(
+                const platformPromo = items.reduce(
                   (s, it) => s + Math.max(0, Number(it.promotion?.platformFundedDiscount) || 0),
                   0
                 );
-                const grossItems = orderDetail.items.reduce((s, it) => s + (Number(it.subtotal) || 0), 0);
+                const grossItems = items.reduce((s, it) => s + (Number(it.subtotal) || 0), 0);
                 return (
                   <>
                     {sellerPromo > 0 && (

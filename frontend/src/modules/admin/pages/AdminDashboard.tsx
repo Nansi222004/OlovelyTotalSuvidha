@@ -827,7 +827,7 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td className="px-4 sm:px-6 py-3 text-sm text-neutral-900">
-                        ₹ {order.amount.toFixed(2)}
+                        ₹ {Number(order.amount ?? 0).toFixed(2)}
                       </td>
                       <td className="px-4 sm:px-6 py-3">
                         <button
@@ -1030,7 +1030,7 @@ export default function AdminDashboard() {
                         {seller.storeName}
                       </td>
                       <td className="px-4 sm:px-6 py-3 text-sm text-neutral-900">
-                        ₹ {seller.totalRevenue.toFixed(2)}
+                        ₹ {Number(seller.totalRevenue ?? 0).toFixed(2)}
                       </td>
                       <td className="px-4 sm:px-6 py-3">
                         <button

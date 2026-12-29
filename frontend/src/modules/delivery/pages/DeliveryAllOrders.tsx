@@ -17,7 +17,7 @@ export default function DeliveryAllOrders() {
     const fetchOrders = async () => {
       try {
         const data = await getAllOrdersHistory(); // Fetching page 1 by default
-        setOrders(data);
+        setOrders(Array.isArray(data) ? data : []);
       } catch (err: any) {
         setError(err?.response?.data?.message || err.message || 'Failed to load orders');
       } finally {

@@ -189,7 +189,7 @@ export default function HomeHero({ activeTab = 'all', onTabChange, channelFilter
   const searchSuggestions = useMemo(() => {
     if (activeTab === 'all' && categories.length > 0) {
       // Use real category names for 'all' tab suggestions
-      return categories.slice(0, 8).map(c => c.name.toLowerCase());
+      return categories.slice(0, 8).map(c => (c.name || '').toLowerCase()).filter(Boolean);
     }
 
     switch (activeTab) {

@@ -243,17 +243,17 @@ const AdminNotificationAlert: React.FC<AdminNotificationAlertProps> = ({
                       )}
                     </div>
                     <p className="text-sm text-neutral-500 mt-0.5">
-                      Qty: {item.quantity} × ₹{item.price.toFixed(2)}
+                      Qty: {item.quantity} × ₹{Number(item.price ?? 0).toFixed(2)}
                       {item.variation && <span className="ml-2 px-1.5 py-0.5 bg-neutral-100 rounded text-[10px]">{item.variation}</span>}
                     </p>
                   </div>
-                  <p className="font-bold text-neutral-800">₹{item.total.toFixed(2)}</p>
+                  <p className="font-bold text-neutral-800">₹{Number(item.total ?? 0).toFixed(2)}</p>
                 </div>
               ))}
 
               <div className="flex justify-between items-center pt-4 mt-2 border-t-2 border-neutral-100">
                 <span className="text-lg font-bold text-neutral-800">Total (Platform Items)</span>
-                <span className="text-2xl font-black text-emerald-700">₹{notification.totalAmount.toFixed(2)}</span>
+                <span className="text-2xl font-black text-emerald-700">₹{Number(notification.totalAmount ?? 0).toFixed(2)}</span>
               </div>
             </div>
           </section>

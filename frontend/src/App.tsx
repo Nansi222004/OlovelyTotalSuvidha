@@ -793,6 +793,10 @@ function App() {
                                         path="profile"
                                         element={<SellerProfile />}
                                       />
+                                      <Route
+                                        path="*"
+                                        element={<Navigate to="/seller" replace />}
+                                      />
                                     </Routes>
                                   </SellerLayout>
                                 </Suspense>

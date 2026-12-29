@@ -5,7 +5,9 @@ interface GaugeChartProps {
 }
 
 export default function GaugeChart({ value, maxValue, label }: GaugeChartProps) {
-  const percentage = Math.min((value / maxValue) * 100, 100);
+  const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const safeMax = Number.isFinite(Number(maxValue)) && Number(maxValue) > 0 ? Number(maxValue) : 1;
+  const percentage = Math.min(Math.max((safeValue / safeMax) * 100, 0), 100);
   const angle = (percentage / 100) * 180 - 90; // -90 to 90 degrees
   
   const radius = 80;
@@ -57,7 +59,7 @@ export default function GaugeChart({ value, maxValue, label }: GaugeChartProps) 
       </svg>
       
       <div className="mt-2 text-center">
-        <div className="text-2xl font-bold text-neutral-900">₹{value.toFixed(2)}</div>
+        <div className="text-2xl font-bold text-neutral-900">₹{safeValue.toFixed(2)}</div>
         <div className="text-sm text-neutral-600 mt-1">{label}</div>
       </div>
     </div>

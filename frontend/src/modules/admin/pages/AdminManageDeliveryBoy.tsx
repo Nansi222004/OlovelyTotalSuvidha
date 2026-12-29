@@ -579,8 +579,8 @@ export default function AdminManageDeliveryBoy() {
                                                     );
                                                 })()}
                                             </td>
-                                            <td className="p-4 align-middle">₹{deliveryBoy.balance.toFixed(2)}</td>
-                                            <td className="p-4 align-middle">₹{deliveryBoy.cashCollected.toFixed(2)}</td>
+                                            <td className="p-4 align-middle">₹{Number(deliveryBoy.balance ?? 0).toFixed(2)}</td>
+                                            <td className="p-4 align-middle">₹{Number(deliveryBoy.cashCollected ?? 0).toFixed(2)}</td>
                                             <td className="p-4 align-middle">
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${deliveryBoy.status === 'Active'
                                                     ? 'bg-green-100 text-green-800'

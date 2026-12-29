@@ -865,7 +865,7 @@ export default function SellerOrders() {
                             )}
                           </td>
                           <td className="px-3 sm:px-4 md:px-6 py-3 text-xs sm:text-sm text-neutral-900 font-medium">
-                            ₹{order.amount.toFixed(2)}
+                            ₹{Number(order.amount ?? 0).toFixed(2)}
                           </td>
                           <td className="px-3 sm:px-4 md:px-6 py-3 text-xs sm:text-sm text-neutral-600 capitalize">
                             <div className="font-medium text-neutral-800">{order.paymentMethod || 'COD'}</div>
