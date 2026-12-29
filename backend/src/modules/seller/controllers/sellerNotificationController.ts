@@ -37,11 +37,20 @@ export const getNotifications = asyncHandler(async (req: Request, res: Response)
     ],
   })
     .sort({ createdAt: -1 })
-    .limit(50);
+    .limit(50)
+    .lean();
+
+  const mapped = notifications.map((n: any) => ({
+    ...n,
+    isRead: Boolean(
+      n.isRead ||
+      (Array.isArray(n.readBy) && n.readBy.some((id: any) => String(id) === String(sellerId)))
+    ),
+  }));
 
   return res.status(200).json({
     success: true,
-    data: notifications,
+    data: mapped,
   });
 });
 
@@ -69,12 +78,16 @@ export const markNotificationRead = asyncHandler(async (req: Request, res: Respo
     });
   }
 
-  // Only persist global isRead when this doc belongs specifically to this seller;
-  // legacy shared broadcast docs (recipientId null) should not be marked read for all sellers.
+  // Persist per-seller read state for both targeted and broadcast notifications
   if (notification.recipientId && notification.recipientId.toString() === String(sellerId)) {
     notification.isRead = true;
     notification.readAt = new Date();
     await notification.save();
+  } else {
+    await Notification.updateOne(
+      { _id: notification._id },
+      { $addToSet: { readBy: sellerId } }
+    );
   }
 
   return res.status(200).json({

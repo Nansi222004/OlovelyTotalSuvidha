@@ -163,10 +163,15 @@ export default function SellerProductList() {
         setDeleteModalOpen(false);
         setProductToDelete(null);
       } else {
-        console.error("Failed to delete product");
+        showToast(response.message || "Failed to delete product", "error");
+        setDeleteModalOpen(false);
+        setProductToDelete(null);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error deleting product:", error);
+      showToast(error?.response?.data?.message || error?.message || "Failed to delete product", "error");
+      setDeleteModalOpen(false);
+      setProductToDelete(null);
     }
   };
 
@@ -296,6 +301,7 @@ export default function SellerProductList() {
       setSortColumn(column);
       setSortDirection("asc");
     }
+    setCurrentPage(1);
   };
 
   const toggleProduct = (productId: string) => {
@@ -682,6 +688,9 @@ export default function SellerProductList() {
                   const hasMultipleVariations =
                     product && product.variations.length > 1;
                   const isExpanded = expandedProducts.has(variation.productId);
+                  if (!isFirstVariation && hasMultipleVariations && !isExpanded) {
+                    return null;
+                  }
 
                   return (
                     <tr
@@ -845,7 +854,7 @@ export default function SellerProductList() {
                 {displayedVariations.length === 0 && (
                   <tr>
                     <td
-                      colSpan={12}
+                      colSpan={14}
                       className="p-8 text-center text-neutral-400 border border-neutral-200">
                       No products found.
                     </td>

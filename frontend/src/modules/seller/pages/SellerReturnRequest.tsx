@@ -99,6 +99,10 @@ export default function SellerReturnRequest() {
   };
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [activeChannel]);
+
+  useEffect(() => {
     fetchReturnRequests();
   }, [fromDate, toDate, statusFilter, typeFilter, searchTerm, currentPage, rowsPerPage, sortColumn, sortDirection, activeChannel]);
 
@@ -608,8 +612,8 @@ export default function SellerReturnRequest() {
                               </>
                             )}
 
-                            {/* Handed to Seller Action: product verification/QC */}
-                            {reqItem.status === 'Handed To Seller' && (
+                            {/* Handed to Seller / QC Pending Action: product verification/QC */}
+                            {['Handed To Seller', 'QC Pending'].includes(reqItem.status) && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -842,7 +846,7 @@ export default function SellerReturnRequest() {
                   </button>
                 </>
               )}
-              {selectedReturn.status === 'Handed To Seller' && (
+              {['Handed To Seller', 'QC Pending'].includes(selectedReturn.status) && (
                 <>
                   <button
                     type="button"
@@ -907,10 +911,12 @@ export default function SellerReturnRequest() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-neutral-200">
             <h3 className="text-lg font-bold text-neutral-900 flex items-center gap-2">
-              <span>❌</span> Reject Return Request
+              <span>❌</span> {['Handed To Seller', 'QC Pending'].includes(selectedReturn.status) ? 'Reject Return QC' : 'Reject Return Request'}
             </h3>
             <p className="text-xs text-neutral-600">
-              Please enter the reason for rejecting this return request. The customer will receive a notification containing your reason.
+              {['Handed To Seller', 'QC Pending'].includes(selectedReturn.status)
+                ? 'Please enter the reason why this item failed quality inspection.'
+                : 'Please enter the reason for rejecting this return request. The customer will receive a notification containing your reason.'}
             </p>
             <div className="space-y-1">
               <label className="text-xs font-bold text-neutral-700">Reason for Rejection *</label>
@@ -937,7 +943,7 @@ export default function SellerReturnRequest() {
                 onClick={handleRejectReturn}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-neutral-300 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-2"
               >
-                {submittingAction ? 'Processing...' : 'Reject Return'}
+                {submittingAction ? 'Processing...' : ['Handed To Seller', 'QC Pending'].includes(selectedReturn.status) ? 'Reject QC' : 'Reject Return'}
               </button>
             </div>
           </div>

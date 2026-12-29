@@ -4,6 +4,7 @@ import * as taxService from '../../../services/api/taxService';
 export default function SellerTaxes() {
     const [taxes, setTaxes] = useState<taxService.Tax[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
@@ -13,13 +14,17 @@ export default function SellerTaxes() {
     useEffect(() => {
         const fetchTaxes = async () => {
             setLoading(true);
+            setError('');
             try {
                 const response = await taxService.getTaxes();
                 if (response.success) {
                     setTaxes(response.data);
+                } else {
+                    setError(response.message || 'Failed to fetch taxes');
                 }
-            } catch (err) {
+            } catch (err: any) {
                 console.error('Error fetching taxes:', err);
+                setError(err?.response?.data?.message || err?.message || 'Failed to fetch taxes');
             } finally {
                 setLoading(false);
             }
@@ -206,7 +211,14 @@ export default function SellerTaxes() {
                                     </td>
                                 </tr>
                             ))}
-                            {!loading && displayedTaxes.length === 0 && (
+                            {!loading && error && (
+                                <tr>
+                                    <td colSpan={4} className="p-8 text-center text-red-500 border border-neutral-200">
+                                        {error}
+                                    </td>
+                                </tr>
+                            )}
+                            {!loading && !error && displayedTaxes.length === 0 && (
                                 <tr>
                                     <td colSpan={4} className="p-8 text-center text-neutral-400 border border-neutral-200">
                                         No taxes found.
@@ -248,11 +260,9 @@ export default function SellerTaxes() {
                                 />
                             </svg>
                         </button>
-                        <button
-                            className="px-3 py-1.5 border border-teal-600 bg-teal-600 text-white rounded font-medium text-sm"
-                        >
-                            {currentPage}
-                        </button>
+                        <span className="px-3 py-1.5 border border-teal-600 bg-teal-600 text-white rounded font-medium text-sm">
+                            {currentPage} / {totalPages}
+                        </span>
                         <button
                             onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                             disabled={currentPage === totalPages}

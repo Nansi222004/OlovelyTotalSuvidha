@@ -45,9 +45,8 @@ export default function SellerAssignDeliveryBoyModal({
   useEffect(() => {
     if (isOpen && orderId) {
       fetchDeliveryPartners();
-      if (currentDeliveryBoyId) {
-        setSelectedRiderId(currentDeliveryBoyId);
-      }
+      setSelectedRiderId(currentDeliveryBoyId || '');
+      setSearchQuery('');
     }
   }, [isOpen, orderId, currentDeliveryBoyId]);
 

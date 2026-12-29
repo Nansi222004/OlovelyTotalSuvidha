@@ -59,6 +59,10 @@ export default function SellerDashboard() {
   }, [activeChannel]);
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [activeChannel]);
+
+  useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
@@ -111,6 +115,18 @@ export default function SellerDashboard() {
     const dir = sortDirection === 'asc' ? 1 : -1;
     if (sortField === 'amount') {
       return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * dir;
+    }
+    if (sortField === 'orderDate') {
+      const parseDdMmYyyy = (val: string) => {
+        const parts = String(val || '').split('/');
+        if (parts.length === 3) {
+          const ts = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])).getTime();
+          if (!Number.isNaN(ts)) return ts;
+        }
+        const fallback = new Date(val).getTime();
+        return Number.isNaN(fallback) ? 0 : fallback;
+      };
+      return (parseDdMmYyyy(a.orderDate) - parseDdMmYyyy(b.orderDate)) * dir;
     }
     return String(a[sortField] || '').localeCompare(String(b[sortField] || '')) * dir;
   });

@@ -117,7 +117,10 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
         };
       } else {
         // Quick Commerce local delivery partner tracking
-        query.deliveryBoy = { $exists: true, $ne: null };
+        query.$or = [
+          { deliveryBoy: { $exists: true, $ne: null } },
+          { "fulfillmentGroups.deliveryBoy": { $exists: true, $ne: null } },
+        ];
         query.status = {
           $nin: ["Delivered", "Cancelled", "Rejected", "Returned"],
         };

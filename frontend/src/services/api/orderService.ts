@@ -175,7 +175,7 @@ export type AvailableDeliveryPartnersResponse = ApiResponse<AvailableDeliveryPar
 };
 
 export interface UpdateOrderStatusData {
-  status: 'Accepted' | 'On the way' | 'Delivered' | 'Cancelled' | 'Rejected';
+  status: 'Accepted' | 'Processed' | 'Shipped' | 'On the way' | 'Out for Delivery' | 'Delivered' | 'Cancelled' | 'Rejected';
   deliveryPreference?: 'Self' | 'Admin';
   deliveryBoyId?: string;
 }

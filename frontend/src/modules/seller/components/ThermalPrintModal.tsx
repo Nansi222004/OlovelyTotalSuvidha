@@ -40,15 +40,13 @@ export const ThermalPrintModal: React.FC<ThermalPrintModalProps> = ({
   );
   const isMixed = hasQc && hasEcom;
 
-  // Sync mode with initialMode prop when modal opens
+  // Sync mode and selectedChannel with props when modal opens or order changes
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
-      if (isMixed && selectedChannel === 'ALL') {
-        setSelectedChannel('QUICK_COMMERCE');
-      }
+      setSelectedChannel(isMixed ? 'QUICK_COMMERCE' : 'ALL');
     }
-  }, [isOpen, initialMode, isMixed]);
+  }, [isOpen, initialMode, isMixed, orderDetail.id]);
 
   // Fetch shipping labels when mode is SHIPPING_LABEL or modal opens
   useEffect(() => {

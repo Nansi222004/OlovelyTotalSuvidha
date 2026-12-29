@@ -26,6 +26,7 @@ const SellerAccountSettings = () => {
     const { activeChannel, isHybrid, isQuickCommerceOnly, isEcommerceOnly, isLegacy } = useSellerChannel();
     const [activeTab, setActiveTab] = useState('profile');
     const [isEditing, setIsEditing] = useState(false);
+    const [savedSellerSnapshot, setSavedSellerSnapshot] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [headerCategories, setHeaderCategories] = useState<HeaderCategory[]>([]);
@@ -111,7 +112,7 @@ const SellerAccountSettings = () => {
             if (response.success) {
                 const data = response.data;
                 const locationCoords = data.location?.coordinates || [];
-                setSellerData({
+                const normalized = {
                     ...data,
                     category: data.category || '',
                     categories: Array.isArray(data.categories) ? data.categories : (data.category ? [data.category] : []),
@@ -119,7 +120,9 @@ const SellerAccountSettings = () => {
                     longitude: data.longitude || (locationCoords[0]?.toString() || ''),
                     searchLocation: data.searchLocation || data.address || '',
                     serviceRadiusKm: (data.serviceRadiusKm || 10).toString(),
-                });
+                };
+                setSellerData(normalized);
+                setSavedSellerSnapshot(normalized);
             } else {
                 setError(response.message || 'Failed to fetch profile');
             }
@@ -240,13 +243,15 @@ const SellerAccountSettings = () => {
                 setIsEditing(false);
                 const data = response.data;
                 const locationCoords = data.location?.coordinates || [];
-                setSellerData({
+                const normalized = {
                     ...data,
                     latitude: data.latitude || (locationCoords[1]?.toString() || ''),
                     longitude: data.longitude || (locationCoords[0]?.toString() || ''),
                     searchLocation: data.searchLocation || data.address || '',
                     serviceRadiusKm: (data.serviceRadiusKm || 10).toString(),
-                });
+                };
+                setSellerData(normalized);
+                setSavedSellerSnapshot(normalized);
                 if (updateUser) {
                     updateUser({
                         ...user,
@@ -255,6 +260,7 @@ const SellerAccountSettings = () => {
                     });
                 }
                 setError('');
+                showToast('Settings saved successfully', 'success');
             } else {
                 setError(response.message || 'Failed to update profile');
             }
@@ -906,7 +912,13 @@ const SellerAccountSettings = () => {
                                         >
                                             <button
                                                 type="button"
-                                                onClick={() => setIsEditing(false)}
+                                                onClick={() => {
+                                                    if (savedSellerSnapshot) {
+                                                        setSellerData(savedSellerSnapshot);
+                                                    }
+                                                    setError('');
+                                                    setIsEditing(false);
+                                                }}
                                                 className="px-5 py-2.5 rounded-lg text-sm font-medium text-gray-600 hover:bg-white hover:shadow-sm border border-transparent hover:border-gray-200 transition-all"
                                             >
                                                 Cancel

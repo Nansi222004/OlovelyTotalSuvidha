@@ -76,6 +76,8 @@ export const getWalletStats = asyncHandler(async (req: Request, res: Response) =
 export const getTransactions = asyncHandler(async (req: Request, res: Response) => {
     const sellerId = (req as any).user.userId;
     const { page = 1, limit = 10, type, status, searchQuery, fromDate, toDate } = req.query;
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
 
     const query: any = { userId: sellerId, userType: 'SELLER' };
 
@@ -90,15 +92,27 @@ export const getTransactions = asyncHandler(async (req: Request, res: Response) 
     }
 
     if (fromDate || toDate) {
-        query.createdAt = {};
-        if (fromDate) query.createdAt.$gte = new Date(fromDate as string);
-        if (toDate) query.createdAt.$lte = new Date(toDate as string);
+        const dateFilter: Record<string, Date> = {};
+        if (fromDate) {
+            const from = new Date(fromDate as string);
+            if (!isNaN(from.getTime())) dateFilter.$gte = from;
+        }
+        if (toDate) {
+            const to = new Date(toDate as string);
+            if (!isNaN(to.getTime())) {
+                if (!/T\d{2}:/.test(String(toDate))) {
+                    to.setHours(23, 59, 59, 999);
+                }
+                dateFilter.$lte = to;
+            }
+        }
+        if (Object.keys(dateFilter).length > 0) query.createdAt = dateFilter;
     }
 
     const transactions = await WalletTransaction.find(query)
         .sort({ createdAt: -1 })
-        .skip((Number(page) - 1) * Number(limit))
-        .limit(Number(limit));
+        .skip((pageNum - 1) * limitNum)
+        .limit(limitNum);
 
     const total = await WalletTransaction.countDocuments(query);
 
@@ -106,7 +120,7 @@ export const getTransactions = asyncHandler(async (req: Request, res: Response) 
         success: true,
         data: {
             transactions,
-            pagination: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) },
+            pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) },
         },
     });
 });
@@ -117,14 +131,16 @@ export const getTransactions = asyncHandler(async (req: Request, res: Response) 
 export const getWithdrawalRequests = asyncHandler(async (req: Request, res: Response) => {
     const sellerId = (req as any).user.userId;
     const { page = 1, limit = 10, status } = req.query;
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
 
     const query: any = { userId: sellerId, userType: 'SELLER' };
     if (status && status !== 'All') query.status = status;
 
     const requests = await WithdrawRequest.find(query)
         .sort({ createdAt: -1 })
-        .skip((Number(page) - 1) * Number(limit))
-        .limit(Number(limit));
+        .skip((pageNum - 1) * limitNum)
+        .limit(limitNum);
 
     const total = await WithdrawRequest.countDocuments(query);
 
@@ -132,7 +148,7 @@ export const getWithdrawalRequests = asyncHandler(async (req: Request, res: Resp
         success: true,
         data: {
             requests,
-            pagination: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / Number(limit)) },
+            pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) },
         },
     });
 });

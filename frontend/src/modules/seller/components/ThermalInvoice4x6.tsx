@@ -86,6 +86,12 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       orderDetail.orderSubtotal > itemsSubtotal + 0.01
     );
 
+    const isScopedChannel = Boolean(
+      orderDetail.invoiceChannel ||
+      isMultiSeller ||
+      (channel && (channel as string) !== 'ALL')
+    );
+
     const sellerGroupShipping = (orderDetail.fulfillmentGroups || []).reduce(
       (sum, g) => sum + (g.shippingFee || 0),
       0
@@ -94,23 +100,31 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
       ? (orderDetail.shipping || 0)
       : isMultiSeller
       ? sellerGroupShipping
+      : (channel && (channel as string) !== 'ALL')
+      ? (orderDetail.fulfillmentGroups || [])
+          .filter((g: any) =>
+            channel === 'QUICK_COMMERCE'
+              ? g.fulfillmentType === 'LOCAL_DELIVERY'
+              : g.fulfillmentType === 'COURIER_SHIPPING' || g.fulfillmentType === 'THIRD_PARTY_API'
+          )
+          .reduce((sum: number, g: any) => sum + (g.shippingFee || 0), 0)
       : (orderDetail.shipping !== undefined ? orderDetail.shipping : 0);
 
     const scopedPromoDiscount = Number(
       items.reduce((sum, it) => sum + Math.max(0, Number(it.promotion?.promoDiscount) || 0), 0).toFixed(2)
     );
-    const platformFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : (orderDetail.platformFee || 0);
-    const smallCartFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.smallCartFee) || 0);
-    const codCharge = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number((orderDetail as any).codCharge) || 0);
-    const tipAmount = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
-    const giftPackagingFee = orderDetail.invoiceChannel || isMultiSeller ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
-    const discount = orderDetail.invoiceChannel || isMultiSeller ? scopedPromoDiscount : (orderDetail.discount || 0);
-    const offerDiscount = orderDetail.invoiceChannel || isMultiSeller
+    const platformFee = isScopedChannel ? 0 : (orderDetail.platformFee || 0);
+    const smallCartFee = isScopedChannel ? 0 : Math.max(0, Number(orderDetail.smallCartFee) || 0);
+    const codCharge = isScopedChannel ? 0 : Math.max(0, Number((orderDetail as any).codCharge) || 0);
+    const tipAmount = isScopedChannel ? 0 : Math.max(0, Number(orderDetail.tipAmount) || 0);
+    const giftPackagingFee = isScopedChannel ? 0 : Math.max(0, Number(orderDetail.giftPackagingFee) || 0);
+    const discount = isScopedChannel ? scopedPromoDiscount : (orderDetail.discount || 0);
+    const offerDiscount = isScopedChannel
       ? scopedPromoDiscount
       : Math.min(discount, Math.max(0, Number(orderDetail.promotionDiscount) || 0));
     const couponOnlyDiscount = Math.max(0, Number((discount - offerDiscount).toFixed(2)));
 
-    const grandTotal = orderDetail.invoiceChannel || isMultiSeller
+    const grandTotal = isScopedChannel
       ? Math.max(0, itemsSubtotal + shippingCharge - discount)
       : (orderDetail.orderGrandTotal || orderDetail.grandTotal || (
           itemsSubtotal + shippingCharge + platformFee + smallCartFee + codCharge + tipAmount + giftPackagingFee - discount
@@ -164,7 +178,8 @@ export const ThermalInvoice4x6 = React.forwardRef<HTMLDivElement, ThermalInvoice
           ? 'PACKING SLIP / BILL (ECOM)'
           : 'PACKING SLIP / BILL');
 
-    const invoiceNum = orderDetail.invoiceNumber || `INV-${orderDetail.id.slice(-8).toUpperCase()}`;
+    const channelSuffix = channel === 'QUICK_COMMERCE' ? '-QC' : channel === 'ECOMMERCE' ? '-ECOM' : '';
+    const invoiceNum = orderDetail.invoiceNumber || `INV-${orderDetail.id.slice(-8).toUpperCase()}${channelSuffix}`;
 
     return (
       <div

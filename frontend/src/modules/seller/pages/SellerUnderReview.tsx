@@ -42,6 +42,14 @@ export default function SellerUnderReview() {
         return;
       } else if (updatedStatus === 'Rejected') {
         setIsRejected(true);
+        if (user?.status !== 'Rejected') {
+          updateUser({
+            ...user,
+            ...res.data,
+            status: 'Rejected',
+            userType: 'Seller',
+          });
+        }
         if (isManual) {
           setStatusMessage('Your seller application was not approved. Please contact support.');
         }
@@ -60,7 +68,7 @@ export default function SellerUnderReview() {
         setChecking(false);
       }
     }
-  }, [navigate, updateUser, user]);
+  }, [navigate, updateUser]);
 
   // Initial check on mount + FCM Token Registration + 30-second periodic background revalidation
   useEffect(() => {

@@ -302,12 +302,18 @@ export const getReturnRequestById = asyncHandler(
           sku: item?.sku || "N/A",
           price: item?.unitPrice || 0,
           quantity: fullReturn.quantity,
-          total: (item?.unitPrice || 0) * fullReturn.quantity,
+          total: item?.total
+            ? Number(((item.total / Math.max(1, Number(item.quantity) || 1)) * fullReturn.quantity).toFixed(2))
+            : (item?.unitPrice || 0) * fullReturn.quantity,
           image: item?.productImage,
         },
       ],
-      subtotal: (item?.unitPrice || 0) * fullReturn.quantity,
-      total: (item?.unitPrice || 0) * fullReturn.quantity,
+      subtotal: item?.total
+        ? Number(((item.total / Math.max(1, Number(item.quantity) || 1)) * fullReturn.quantity).toFixed(2))
+        : (item?.unitPrice || 0) * fullReturn.quantity,
+      total: item?.total
+        ? Number(((item.total / Math.max(1, Number(item.quantity) || 1)) * fullReturn.quantity).toFixed(2))
+        : (item?.unitPrice || 0) * fullReturn.quantity,
       reason: fullReturn.reason,
       reasonDescription: fullReturn.description,
       rejectionReason: (fullReturn as any).rejectionReason || (fullReturn as any).qcReason,

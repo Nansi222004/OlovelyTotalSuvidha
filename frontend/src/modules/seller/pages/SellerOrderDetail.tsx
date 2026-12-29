@@ -105,6 +105,7 @@ export default function SellerOrderDetail() {
         setOrderStatus(newStatus);
         setOrderDetail({ ...orderDetail, status: newStatus as any });
         showToast(`Order status updated to ${newStatus}`, 'success');
+        await refreshOrder();
       } else {
         showToast('Failed to update order status', 'error');
       }
@@ -270,10 +271,19 @@ export default function SellerOrderDetail() {
     switch (status) {
       case 'Accepted':
         return 'bg-blue-100 text-blue-800 border border-blue-400';
+      case 'Processed':
+        return 'bg-indigo-100 text-indigo-800 border border-indigo-400';
+      case 'Shipped':
+        return 'bg-cyan-100 text-cyan-800 border border-cyan-400';
       case 'On the way':
+      case 'Out for Delivery':
         return 'bg-purple-100 text-purple-800 border border-purple-400';
       case 'Delivered':
         return 'bg-green-100 text-green-800 border border-green-400';
+      case 'Rejected':
+        return 'bg-rose-100 text-rose-800 border border-rose-400';
+      case 'Returned':
+        return 'bg-amber-100 text-amber-800 border border-amber-400';
       case 'Cancelled':
         return 'bg-red-100 text-red-800 border border-red-400';
       case 'Out For Delivery':
@@ -367,7 +377,7 @@ export default function SellerOrderDetail() {
                     value={orderStatus === 'Out For Delivery' ? 'On the way' : orderStatus}
                     onChange={(e) => handleStatusUpdate(e.target.value)}
                     className="h-10 w-full sm:w-56 px-3.5 border border-neutral-300 rounded-lg text-sm font-medium text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
-                    disabled={orderStatus === 'Rejected' || orderStatus === 'Cancelled' || orderStatus === 'Delivered'}
+                    disabled={['Rejected', 'Cancelled', 'Delivered', 'Returned'].includes(orderStatus)}
                   >
                     {orderStatus === 'Accepted' && <option value="Accepted">Accepted</option>}
                     {isPureEcommerce ? (
@@ -381,6 +391,7 @@ export default function SellerOrderDetail() {
                     ) : isMixedOrder ? (
                       <>
                         <option value="Processed">Processed (Packed)</option>
+                        <option value="Shipped">Shipped (Courier)</option>
                         <option value="On the way">Out For Delivery / Shipped</option>
                         <option value="Delivered">Delivered</option>
                         <option value="Cancelled">Cancelled</option>

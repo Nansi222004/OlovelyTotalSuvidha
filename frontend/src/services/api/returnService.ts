@@ -96,6 +96,7 @@ export interface GetReturnRequestsParams {
   dateTo?: string;
   status?: string;
   requestType?: 'RETURN' | 'EXCHANGE' | 'All Types';
+  channel?: 'QUICK_COMMERCE' | 'ECOMMERCE';
   search?: string;
   page?: number;
   limit?: number;

@@ -92,9 +92,10 @@ export const getTransactions = async (req: Request, res: Response) => {
 export const requestWithdrawal = async (req: Request, res: Response) => {
     try {
         const sellerId = (req as any).user!.userId;
-        const { amount, paymentMethod } = req.body;
+        const { paymentMethod } = req.body;
+        const amount = Math.round(Number(req.body.amount) * 100) / 100;
 
-        if (!amount || amount <= 0) {
+        if (!Number.isFinite(amount) || amount <= 0) {
             return res.status(400).json({
                 success: false,
                 message: 'Invalid withdrawal amount',

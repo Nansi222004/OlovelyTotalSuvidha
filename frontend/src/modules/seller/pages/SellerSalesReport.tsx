@@ -23,6 +23,7 @@ export default function SellerSalesReport() {
     const fetchReports = useCallback(async () => {
         try {
             setLoading(true);
+            setError(null);
             const response = await getSalesReport({
                 fromDate,
                 toDate,
@@ -204,6 +205,7 @@ export default function SellerSalesReport() {
                                         document.body.appendChild(link);
                                         link.click();
                                         document.body.removeChild(link);
+                                        URL.revokeObjectURL(url);
                                     } catch {
                                         setError('Failed to export sales report');
                                     }

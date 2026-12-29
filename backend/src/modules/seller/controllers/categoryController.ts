@@ -233,8 +233,8 @@ export const getSubcategories = asyncHandler(
     }
 
     // Pagination
-    const pageNum = parseInt(page as string);
-    const limitNum = parseInt(limit as string);
+    const pageNum = Math.max(1, parseInt(page as string) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string) || 10);
     const skip = (pageNum - 1) * limitNum;
 
     // Sort
@@ -265,8 +265,6 @@ export const getSubcategories = asyncHandler(
       categorySubcategoriesQuery
     )
       .sort(sort)
-      .skip(skip)
-      .limit(limitNum)
       .lean();
 
     // 2. Get subcategories from old SubCategory model (for backward compatibility)
@@ -277,8 +275,6 @@ export const getSubcategories = asyncHandler(
 
     const oldSubcategories = await SubCategory.find(oldSubcategoryQuery)
       .sort(sort)
-      .skip(skip)
-      .limit(limitNum)
       .lean();
 
     // Combine both results

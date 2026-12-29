@@ -454,20 +454,28 @@ export const updateProfile = asyncHandler(
     }
 
     // Handle location update (convert lat/lng to GeoJSON)
+    let unsetLocation = false;
     if (updates.latitude && updates.longitude) {
       const latitude = parseFloat(updates.latitude);
       const longitude = parseFloat(updates.longitude);
 
-      if (!isNaN(latitude) && !isNaN(longitude)) {
-        // Update GeoJSON location for geospatial queries
-        updates.location = {
-          type: "Point",
-          coordinates: [longitude, latitude], // MongoDB GeoJSON: [longitude, latitude]
-        };
-        // Ensure string fields are also synchronized
-        updates.latitude = latitude.toString();
-        updates.longitude = longitude.toString();
+      if (isNaN(latitude) || isNaN(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid latitude or longitude coordinates",
+        });
       }
+
+      // Update GeoJSON location for geospatial queries
+      updates.location = {
+        type: "Point",
+        coordinates: [longitude, latitude], // MongoDB GeoJSON: [longitude, latitude]
+      };
+      // Ensure string fields are also synchronized
+      updates.latitude = latitude.toString();
+      updates.longitude = longitude.toString();
+    } else if (updates.latitude === "" && updates.longitude === "") {
+      unsetLocation = true;
     }
 
     // Handle serviceRadiusKm update
@@ -531,11 +539,19 @@ export const updateProfile = asyncHandler(
           return res.status(400).json({ success: false, message: categorySelection.message });
         }
         updates.categories = selectedCategories;
-        updates.category = selectedCategories[0];
+        updates.category =
+          updates.category && selectedCategories.includes(updates.category)
+            ? updates.category
+            : selectedCategories[0];
       }
     }
 
-    const seller = await Seller.findByIdAndUpdate(sellerId, updates, {
+    const updateQuery: Record<string, any> = { $set: updates };
+    if (unsetLocation) {
+      updateQuery.$unset = { location: 1 };
+    }
+
+    const seller = await Seller.findByIdAndUpdate(sellerId, updateQuery, {
       new: true,
       runValidators: true,
     }).select("-password");

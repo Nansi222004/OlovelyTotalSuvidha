@@ -199,7 +199,7 @@ export default function SellerWallet() {
                       .map((c: any) => ({
                         _id: c.id || c._id,
                         description: `Order #${c.orderNumber || c.orderId?.substring(0, 8) || 'Unknown'} (${c.status === 'OnHold' ? 'Locked' : 'Pending'})`,
-                        amount: c.orderAmount - c.amount,
+                        amount: Number(c.orderAmount || 0) - Number(c.amount || 0),
                         type: 'Credit',
                         createdAt: c.createdAt,
                         status: c.status,
@@ -404,18 +404,18 @@ export default function SellerWallet() {
               </div>
 
               {paymentMethod === 'Bank Transfer' && (
-                sellerProfile?.accountNumber && sellerProfile?.ifsc ? (
+                sellerProfile?.accountNumber && (sellerProfile?.ifsc || sellerProfile?.ifscCode) && sellerProfile?.bankName ? (
                   <div className="mb-6 p-3.5 bg-blue-50 border border-blue-100 rounded-xl text-sm">
                     <p className="text-xs text-blue-700 font-semibold uppercase tracking-wider mb-1">Withdrawal will be sent to:</p>
                     <p className="font-semibold text-blue-950">{sellerProfile.bankName || 'Bank Account'}</p>
                     <p className="font-mono text-xs text-blue-900">
-                      A/C: ••••{String(sellerProfile.accountNumber).slice(-4)} · IFSC: {sellerProfile.ifsc}
+                      A/C: ••••{String(sellerProfile.accountNumber).slice(-4)} · IFSC: {sellerProfile.ifsc || sellerProfile.ifscCode}
                     </p>
                   </div>
                 ) : (
                   <div className="mb-6 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm">
                     <p className="font-bold text-amber-900 mb-1">Bank Details Missing</p>
-                    <p className="text-xs text-amber-800 mb-2">Please add your Bank Account Number &amp; IFSC in Account Settings before requesting a Bank Transfer withdrawal.</p>
+                    <p className="text-xs text-amber-800 mb-2">Please add your Bank Name, Account Number &amp; IFSC in Account Settings before requesting a Bank Transfer withdrawal.</p>
                     <Link
                       to="/seller/account-settings"
                       className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline"

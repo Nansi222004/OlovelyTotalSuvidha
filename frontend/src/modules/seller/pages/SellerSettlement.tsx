@@ -6,6 +6,7 @@ export default function SellerSettlement() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<SettlementOrderItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
@@ -14,6 +15,7 @@ export default function SellerSettlement() {
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
+      setError(null);
       try {
         const res = await getSettlementOrders({
           page,
@@ -24,9 +26,12 @@ export default function SellerSettlement() {
           setOrders(res.data.orders);
           setTotal(res.data.total);
           setPages(res.data.pages);
+        } else {
+          setError(res.message || 'Failed to load settlement orders');
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error(err);
+        setError(err?.response?.data?.message || err?.message || 'Failed to load settlement orders');
       } finally {
         setLoading(false);
       }
@@ -66,6 +71,8 @@ export default function SellerSettlement() {
       <div className="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-neutral-500">Loading...</div>
+        ) : error ? (
+          <div className="p-12 text-center text-red-500">{error}</div>
         ) : orders.length === 0 ? (
           <div className="p-12 text-center text-neutral-500">No delivered orders found.</div>
         ) : (

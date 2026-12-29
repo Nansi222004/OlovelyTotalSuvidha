@@ -8,13 +8,16 @@ export default function SellerNotifications() {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<SellerNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchNotifications = async () => {
     try {
+      setError(null);
       const data = await getSellerNotifications();
       setNotifications(data);
-    } catch (error) {
-      console.error("Failed to fetch seller notifications", error);
+    } catch (err: any) {
+      console.error("Failed to fetch seller notifications", err);
+      setError(err?.response?.data?.message || err?.message || "Failed to fetch notifications");
     } finally {
       setLoading(false);
     }
@@ -63,6 +66,8 @@ export default function SellerNotifications() {
 
         {loading ? (
           <div className="text-center py-10 text-neutral-500">Loading...</div>
+        ) : error ? (
+          <div className="text-center py-10 text-red-500">{error}</div>
         ) : notifications.length > 0 ? (
           <div className="space-y-3">
             {notifications.map((notification) => (

@@ -335,9 +335,13 @@ export default function SellerSignUp() {
           status: response.data.user.status,
           address: response.data.user.address,
           city: response.data.user.city,
+          vendorType: (response.data.user as any).vendorType,
+          shippingConfig: (response.data.user as any).shippingConfig,
         });
         // Navigate to seller dashboard
         navigate('/seller', { replace: true });
+      } else {
+        setError(response.message || 'Invalid OTP. Please try again.');
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid OTP. Please try again.');
@@ -832,6 +836,7 @@ export default function SellerSignUp() {
                   onClick={() => {
                     setShowOTP(false);
                     setError('');
+                    otpGuard.reset();
                   }}
                   disabled={loading}
                   className="flex-1 py-2.5 rounded-lg font-semibold text-sm bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition-colors border border-neutral-300"

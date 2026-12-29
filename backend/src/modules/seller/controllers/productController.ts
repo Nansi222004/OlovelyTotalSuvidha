@@ -166,6 +166,7 @@ export const createProduct = asyncHandler(
       headerCategoryId: productData.headerCategoryId, // Map headerCategoryId
       category: targetCategoryId, // Reliably maps targetCategoryId without duplicating
       subcategory: targetSubcategoryId || undefined,
+      subSubCategory: productData.subSubCategoryId || productData.subSubCategory || undefined,
       brand: resolvedBrandId || undefined,
       mainImage: productData.mainImageUrl || productData.mainImage, // Map mainImageUrl to mainImage
       galleryImages: productData.galleryImageUrls || productData.galleryImages,
@@ -174,6 +175,7 @@ export const createProduct = asyncHandler(
     };
     delete newProductData.categoryId;
     delete newProductData.subcategoryId;
+    delete newProductData.subSubCategoryId;
     delete newProductData.brandId;
     delete newProductData.mainImageUrl;
     delete newProductData.galleryImageUrls;
@@ -554,7 +556,7 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
     .populate("category", "name")
     .populate("subcategory", "name")
     .populate("brand", "name")
-    .populate("tax", "name rate")
+    .populate("tax", "name percentage")
     .sort(sort)
     .skip(skip)
     .limit(limitNum);
@@ -594,9 +596,10 @@ export const getProductById = asyncHandler(
     const product = await Product.findOne({ _id: id, seller: sellerId })
       .populate("category", "name")
       .populate("subcategory", "name subcategoryName")
+      .populate("subSubCategory", "name")
       .populate("headerCategoryId", "name slug")
       .populate("brand", "name")
-      .populate("tax", "name rate");
+      .populate("tax", "name percentage");
 
     if (!product) {
       return res.status(404).json({
@@ -654,23 +657,27 @@ export const updateProduct = asyncHandler(
       updateData.category = updateData.categoryId;
       delete updateData.categoryId;
     }
-    if (updateData.subcategoryId) {
-      updateData.subcategory = updateData.subcategoryId;
+    if (updateData.subcategoryId !== undefined) {
+      updateData.subcategory = updateData.subcategoryId || null;
       delete updateData.subcategoryId;
     }
-    if (updateData.brandId) {
-      updateData.brand = updateData.brandId;
+    if (updateData.subSubCategoryId !== undefined) {
+      updateData.subSubCategory = updateData.subSubCategoryId || null;
+      delete updateData.subSubCategoryId;
+    }
+    if (updateData.brandId !== undefined) {
+      updateData.brand = updateData.brandId || null;
       delete updateData.brandId;
     }
-    if (updateData.taxId) {
-      updateData.tax = updateData.taxId;
+    if (updateData.taxId !== undefined) {
+      updateData.tax = updateData.taxId || null;
       delete updateData.taxId;
     }
     if (updateData.mainImageUrl) {
       updateData.mainImage = updateData.mainImageUrl;
       delete updateData.mainImageUrl;
     }
-    if (updateData.galleryImageUrls) {
+    if (updateData.galleryImageUrls !== undefined) {
       updateData.galleryImages = updateData.galleryImageUrls;
       delete updateData.galleryImageUrls;
     }
@@ -972,7 +979,7 @@ export const updateProduct = asyncHandler(
       .populate("subcategory", "subcategoryName")
       .populate("headerCategoryId", "name slug")
       .populate("brand", "name")
-      .populate("tax", "name rate");
+      .populate("tax", "name percentage");
 
     console.log("DEBUG updateProduct: product updated successfully");
 

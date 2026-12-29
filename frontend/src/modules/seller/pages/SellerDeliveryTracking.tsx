@@ -83,6 +83,7 @@ export default function SellerDeliveryTracking() {
   const [qcLoading, setQcLoading] = useState(true);
   const [qcError, setQcError] = useState<string>("");
   const [qcSearch, setQcSearch] = useState("");
+  const [debouncedQcSearch, setDebouncedQcSearch] = useState("");
   const [qcPage, setQcPage] = useState(1);
   const [qcTotalPages, setQcTotalPages] = useState(1);
   const [qcTotalEntries, setQcTotalEntries] = useState(0);
@@ -111,6 +112,14 @@ export default function SellerDeliveryTracking() {
     return () => clearTimeout(t);
   }, [courierSearchInput]);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQcSearch(qcSearch.trim());
+      setQcPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [qcSearch]);
+
   // Fetch Quick Commerce active deliveries
   useEffect(() => {
     if (isEcommerce) return;
@@ -126,7 +135,7 @@ export default function SellerDeliveryTracking() {
           sortBy: sortField,
           sortOrder: sortDirection,
         };
-        if (qcSearch) params.search = qcSearch;
+        if (debouncedQcSearch) params.search = debouncedQcSearch;
 
         const response = await getOrders(params);
         if (response.success && response.data) {
@@ -144,11 +153,11 @@ export default function SellerDeliveryTracking() {
     };
 
     fetchTrackingOrders();
-  }, [isEcommerce, activeChannel, qcSearch, qcPage, sortField, sortDirection, entriesPerPage]);
+  }, [isEcommerce, activeChannel, debouncedQcSearch, qcPage, sortField, sortDirection, entriesPerPage]);
 
   useEffect(() => {
     setQcPage(1);
-  }, [activeChannel, qcSearch]);
+  }, [activeChannel]);
 
   // Fetch Ecommerce Shiprocket shipments
   const { showToast } = useToast();
@@ -229,6 +238,7 @@ export default function SellerDeliveryTracking() {
       setSortField(field);
       setSortDirection("asc");
     }
+    setQcPage(1);
   };
 
   if (isEcommerce) {

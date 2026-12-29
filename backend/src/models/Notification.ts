@@ -27,6 +27,7 @@ export interface INotification extends Document {
   // Status
   isRead: boolean;
   readAt?: Date;
+  readBy?: mongoose.Types.ObjectId[];
 
   // Priority
   priority: "Low" | "Medium" | "High" | "Urgent";
@@ -111,6 +112,9 @@ const NotificationSchema = new Schema<INotification>(
     readAt: {
       type: Date,
     },
+    readBy: [{
+      type: Schema.Types.ObjectId,
+    }],
 
     // Priority
     priority: {

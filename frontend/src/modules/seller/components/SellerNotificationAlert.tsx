@@ -75,6 +75,12 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
     }
   };
 
+  // Reset modal/popup state whenever notification changes or closes
+  useEffect(() => {
+    setShowAssignPopup(false);
+    setShowRejectModal(false);
+  }, [notification?.orderId]);
+
   // Default delivery preference when assign popup opens: Instant → Auto (no admin), Standard → Admin
   useEffect(() => {
     if (showAssignPopup && notification) {
@@ -153,8 +159,8 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
                   <circle cx="12" cy="10" r="3"></circle>
                 </svg>
                 <span>
-                  {formatOrderAddress(notification.customer.address)}
-                  {notification.customer.address.landmark && <span className="block text-sm text-neutral-400 mt-0.5">Landmark: {notification.customer.address.landmark}</span>}
+                  {formatOrderAddress(notification.customer?.address)}
+                  {notification.customer?.address?.landmark && <span className="block text-sm text-neutral-400 mt-0.5">Landmark: {notification.customer.address.landmark}</span>}
                 </span>
               </div>
             </div>
@@ -216,17 +222,17 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
                       )}
                     </div>
                     <p className="text-sm text-neutral-500 mt-0.5">
-                      Qty: {item.quantity} × ₹{item.price.toFixed(2)}
+                      Qty: {item.quantity ?? 1} × ₹{Number(item.price || 0).toFixed(2)}
                       {item.variation && <span className="ml-2 px-1.5 py-0.5 bg-neutral-100 rounded text-[10px]">{item.variation}</span>}
                     </p>
                   </div>
-                  <p className="font-bold text-neutral-800">₹{item.total.toFixed(2)}</p>
+                  <p className="font-bold text-neutral-800">₹{Number(item.total || 0).toFixed(2)}</p>
                 </div>
               ))}
 
               <div className="flex justify-between items-center pt-4 mt-2 border-t-2 border-neutral-100">
                 <span className="text-lg font-bold text-neutral-800">Total (Your Items)</span>
-                <span className="text-2xl font-black text-teal-600">₹{notification.totalAmount.toFixed(2)}</span>
+                <span className="text-2xl font-black text-teal-600">₹{Number(notification.totalAmount || 0).toFixed(2)}</span>
               </div>
             </div>
           </section>

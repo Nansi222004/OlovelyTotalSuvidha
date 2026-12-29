@@ -340,6 +340,7 @@ export default function SellerStockManagement() {
                                 <option value="In Stock">In Stock</option>
                                 <option value="Out of Stock">Out of Stock</option>
                                 <option value="Low on Stock">Low on Stock</option>
+                                <option value="Unlimited">Unlimited</option>
                             </select>
                         </div>
                     </div>
@@ -646,18 +647,29 @@ export default function SellerStockManagement() {
                                 <path d="M15 18L9 12L15 6" />
                             </svg>
                         </button>
-                        {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                            <button
-                                key={page}
-                                onClick={() => setCurrentPage(page)}
-                                className={`px-3 py-1.5 border border-teal-600 rounded font-medium text-sm ${currentPage === page
-                                    ? 'bg-teal-600 text-white'
-                                    : 'text-teal-600 hover:bg-teal-50'
-                                    }`}
-                            >
-                                {page}
-                            </button>
-                        ))}
+                        {Array.from({ length: totalPages }, (_, i) => i + 1)
+                            .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
+                            .reduce<(number | string)[]>((acc, page, idx, arr) => {
+                                if (idx > 0 && page - (arr[idx - 1] as number) > 1) acc.push('...');
+                                acc.push(page);
+                                return acc;
+                            }, [])
+                            .map((item, idx) =>
+                                typeof item === 'string' ? (
+                                    <span key={`ellipsis-${idx}`} className="px-2 text-neutral-400 text-sm">...</span>
+                                ) : (
+                                    <button
+                                        key={item}
+                                        onClick={() => setCurrentPage(item)}
+                                        className={`px-3 py-1.5 border border-teal-600 rounded font-medium text-sm ${currentPage === item
+                                            ? 'bg-teal-600 text-white'
+                                            : 'text-teal-600 hover:bg-teal-50'
+                                            }`}
+                                    >
+                                        {item}
+                                    </button>
+                                )
+                            )}
                         <button
                             onClick={() => setCurrentPage((prev) => Math.min(Math.max(1, totalPages), prev + 1))}
                             disabled={currentPage >= totalPages}

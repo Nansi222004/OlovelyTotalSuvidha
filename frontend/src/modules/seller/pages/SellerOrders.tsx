@@ -129,8 +129,13 @@ export default function SellerOrders() {
     const urlStatus = searchParams.get('status');
     if (urlStatus) {
       setStatus(urlStatus);
+      setCurrentPage(1);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeChannel]);
 
   // Fetch orders from API
   useEffect(() => {
@@ -171,6 +176,7 @@ export default function SellerOrders() {
       setSortField(field);
       setSortDirection('asc');
     }
+    setCurrentPage(1);
   };
 
   const handleExport = async () => {
@@ -218,6 +224,7 @@ export default function SellerOrders() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     } finally {
       setExporting(false);
     }

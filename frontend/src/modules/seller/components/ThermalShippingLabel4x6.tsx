@@ -89,6 +89,14 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
           <div className="text-center border-b border-black pb-1 mb-2">
             <div className="text-xs font-bold uppercase">Official Courier Shipping Label</div>
             <div className="text-[7pt] text-gray-600">AWB: {label.awbNumber} • Courier: {label.carrier}</div>
+            <a
+              href={label.labelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="print:hidden inline-block mt-1 text-[10px] font-semibold text-blue-600 underline"
+            >
+              Open / Download PDF Label
+            </a>
           </div>
           <iframe
             src={label.labelUrl}

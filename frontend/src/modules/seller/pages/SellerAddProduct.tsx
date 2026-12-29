@@ -314,7 +314,7 @@ export default function SellerAddProduct() {
               totalAllowedQuantity:
                 product.totalAllowedQuantity?.toString() || "10",
               mainImageUrl: product.mainImageUrl || product.mainImage || "",
-              galleryImageUrls: product.galleryImageUrls || [],
+              galleryImageUrls: product.galleryImageUrls || (product as any).galleryImages || [],
               isShopByStoreOnly: (product as any).isShopByStoreOnly ? "Yes" : "No",
               shopId: (product as any).shopId?._id || (product as any).shopId || "",
               productType: (product as any).productType || "QUICK_COMMERCE",
@@ -335,8 +335,23 @@ export default function SellerAddProduct() {
                 product.mainImageUrl || product.mainImage || ""
               );
             }
-            if (product.galleryImageUrls) {
-              setGalleryImagePreviews(product.galleryImageUrls);
+            if (product.galleryImageUrls || (product as any).galleryImages) {
+              setGalleryImagePreviews(product.galleryImageUrls || (product as any).galleryImages || []);
+            }
+            if ((product as any).productType && (product as any).productType !== requestedChannel) {
+              const channelCatsRes = await getCategories({ channel: (product as any).productType });
+              if (channelCatsRes && channelCatsRes.success && channelCatsRes.data) {
+                setCategories((prev) => {
+                  const merged = [...prev];
+                  for (const c of channelCatsRes.data) {
+                    const cid = (c as any)._id || (c as any).id;
+                    if (!merged.some((m: any) => (m._id || m.id) === cid)) {
+                      merged.push(c);
+                    }
+                  }
+                  return merged;
+                });
+              }
             }
           }
         } catch (err) {
@@ -352,7 +367,7 @@ export default function SellerAddProduct() {
     const fetchSubs = async () => {
       if (formData.category) {
         try {
-          const res = await getSubcategories(formData.category);
+          const res = await getSubcategories(formData.category, { limit: 100 });
           if (res.success) setSubcategories(res.data);
         } catch (err) {
           console.error("Error fetching subcategories:", err);

@@ -17,9 +17,9 @@ export default function SellerCategory() {
         setCurrentPage(1);
     }, [searchTerm, activeChannel]);
 
-    // Fetch categories from API
+    // Fetch categories from API (debounced on searchTerm)
     useEffect(() => {
-        const fetchCategories = async () => {
+        const timer = setTimeout(async () => {
             setLoading(true);
             setError('');
             try {
@@ -42,9 +42,9 @@ export default function SellerCategory() {
             } finally {
                 setLoading(false);
             }
-        };
+        }, searchTerm ? 300 : 0);
 
-        fetchCategories();
+        return () => clearTimeout(timer);
     }, [searchTerm, activeChannel]);
 
     // Client-side filtering, sorting, and pagination

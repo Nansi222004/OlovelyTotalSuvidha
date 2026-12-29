@@ -31,6 +31,8 @@ export default function SellerReviews() {
           setReviews(reviewsRes.data.reviews || []);
           setPages(reviewsRes.data.pagination?.pages || 1);
           setTotal(reviewsRes.data.pagination?.total || 0);
+        } else if (!reviewsRes.success) {
+          setError((reviewsRes as any).message || 'Failed to load reviews');
         }
 
         if (statsRes && statsRes.success && statsRes.data) {

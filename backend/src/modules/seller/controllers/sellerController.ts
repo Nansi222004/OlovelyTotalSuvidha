@@ -83,11 +83,12 @@ export const getAllSellers = asyncHandler(
       query.status = status;
     }
     if (search) {
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       query.$or = [
-        { sellerName: { $regex: search, $options: "i" } },
-        { storeName: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-        { mobile: { $regex: search, $options: "i" } },
+        { sellerName: { $regex: safeSearch, $options: "i" } },
+        { storeName: { $regex: safeSearch, $options: "i" } },
+        { email: { $regex: safeSearch, $options: "i" } },
+        { mobile: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
