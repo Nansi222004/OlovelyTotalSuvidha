@@ -7,6 +7,7 @@ export interface ISeller extends Document {
   password: string;
   email: string;
   mobile: string;
+  tokenVersion?: number;
 
   // Store Info
   storeName: string;
@@ -165,6 +166,10 @@ const SellerSchema = new Schema<ISeller>(
       type: String,
       required: [true, 'Store name is required'],
       trim: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     panCard: {
       type: String,

@@ -114,7 +114,12 @@ export const verifySmsOtp = asyncHandler(
     }
 
     // Generate JWT token
-    const token = generateToken(customer._id.toString(), "Customer");
+    const token = generateToken(
+      customer._id.toString(),
+      "Customer",
+      undefined,
+      Number((customer as any).tokenVersion ?? 0)
+    );
 
     // Check preferred language active status
     let languageSelected = false;
@@ -165,3 +170,14 @@ export const verifySmsOtp = asyncHandler(
     });
   },
 );
+
+/**
+ * Logout customer (invalidates existing tokens by incrementing tokenVersion)
+ */
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  const userId = (req as any).user?.userId;
+  if (userId) {
+    await Customer.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+  }
+  return res.status(200).json({ success: true, message: "Logged out successfully" });
+});

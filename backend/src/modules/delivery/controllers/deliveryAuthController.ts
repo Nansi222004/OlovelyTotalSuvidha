@@ -107,7 +107,12 @@ export const verifySmsOtp = asyncHandler(
     }
 
     // Generate JWT token
-    const token = generateToken(delivery._id.toString(), "Delivery");
+    const token = generateToken(
+      delivery._id.toString(),
+      "Delivery",
+      undefined,
+      Number((delivery as any).tokenVersion ?? 0)
+    );
 
     return res.status(200).json({
       success: true,
@@ -274,4 +279,15 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
       totalDeliveredCount,
     },
   });
+});
+
+/**
+ * Logout delivery partner (invalidates existing tokens by incrementing tokenVersion)
+ */
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  const userId = (req as any).user?.userId;
+  if (userId) {
+    await Delivery.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+  }
+  return res.status(200).json({ success: true, message: "Logged out successfully" });
 });

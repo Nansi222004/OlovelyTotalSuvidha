@@ -32,6 +32,7 @@ export interface IDelivery extends Document {
   bonusType?: string; // 'Fixed' | 'Salaried' | 'Commission Based'
   commissionRate?: number; // Individual commission rate (overrides global setting)
   status: "Active" | "Inactive";
+  tokenVersion?: number;
   isOnline: boolean; // Availability status
   available: "Available" | "Not Available"; // String status for UI and filtering
   location?: {
@@ -112,6 +113,10 @@ const DeliverySchema = new Schema<IDelivery>(
     pincode: {
       type: String,
       trim: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     profileImage: {
       type: String,

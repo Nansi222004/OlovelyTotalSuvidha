@@ -37,6 +37,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     try {
       const decoded = verifyToken(token);
       req.user = decoded;
+      let resolvedTokenVersion: number | undefined;
 
       // Customer session validation:
       // If an authenticated customer token is presented, verify the customer record still exists in DB.
@@ -53,7 +54,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         }
 
         const Customer = (await import('../models/Customer')).default;
-        const customer = await Customer.findById(decoded.userId).select('status').lean();
+        const customer = await Customer.findById(decoded.userId).select('status tokenVersion').lean();
         if (!customer) {
           res.status(401).json({
             success: false,
@@ -67,6 +68,15 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
             success: false,
             code: 'CUSTOMER_INACTIVE',
             message: 'Your account has been deactivated. Please contact support.',
+          });
+          return;
+        }
+        resolvedTokenVersion = Number((customer as any).tokenVersion ?? 0);
+        if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) {
+          res.status(401).json({
+            success: false,
+            code: 'TOKEN_INVALID',
+            message: 'Session has been logged out. Please log in again.',
           });
           return;
         }
@@ -87,12 +97,21 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         }
 
         const Delivery = (await import('../models/Delivery')).default;
-        const deliveryExists = await Delivery.exists({ _id: decoded.userId });
-        if (!deliveryExists) {
+        const delivery = await Delivery.findById(decoded.userId).select('tokenVersion').lean();
+        if (!delivery) {
           res.status(401).json({
             success: false,
             code: 'DELIVERY_PARTNER_DELETED',
             message: 'Delivery partner account is no longer available. Please log in again.',
+          });
+          return;
+        }
+        resolvedTokenVersion = Number((delivery as any).tokenVersion ?? 0);
+        if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) {
+          res.status(401).json({
+            success: false,
+            code: 'TOKEN_INVALID',
+            message: 'Session has been logged out. Please log in again.',
           });
           return;
         }
@@ -113,12 +132,21 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         }
 
         const Seller = (await import('../models/Seller')).default;
-        const sellerExists = await Seller.exists({ _id: decoded.userId });
-        if (!sellerExists) {
+        const seller = await Seller.findById(decoded.userId).select('tokenVersion').lean();
+        if (!seller) {
           res.status(401).json({
             success: false,
             code: 'SELLER_DELETED',
             message: 'Seller account is no longer available. Please log in again.',
+          });
+          return;
+        }
+        resolvedTokenVersion = Number((seller as any).tokenVersion ?? 0);
+        if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) {
+          res.status(401).json({
+            success: false,
+            code: 'TOKEN_INVALID',
+            message: 'Session has been logged out. Please log in again.',
           });
           return;
         }
@@ -151,7 +179,10 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       // is replaced by a fresh one, so people who use the app are not logged out after a few days.
       if (shouldRenewToken(decoded)) {
         try {
-          res.setHeader(REFRESHED_TOKEN_HEADER, generateToken(decoded.userId, decoded.userType, decoded.role));
+          res.setHeader(
+            REFRESHED_TOKEN_HEADER,
+            generateToken(decoded.userId, decoded.userType, decoded.role, resolvedTokenVersion)
+          );
         } catch (renewError: any) {
           console.error('Token renewal failed (request continues with the current token):', renewError?.message);
         }

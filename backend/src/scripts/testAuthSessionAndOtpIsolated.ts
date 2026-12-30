@@ -188,15 +188,15 @@ async function main() {
     });
 
     // ── Sessions ─────────────────────────────────────────────────────────────
-    await check("Token lifetime: customer / seller / delivery 30 days, admin 7 days", async () => {
+    await check("Token lifetime: customer / seller / delivery 365 days, admin 7 days", async () => {
       const days = (t: string) => {
         const d: any = jwt.decode(t);
         return Math.round((d.exp - d.iat) / 86400);
       };
       const id = new mongoose.Types.ObjectId().toString();
-      expectEq("customer", days(generateToken(id, "Customer")), 30);
-      expectEq("seller", days(generateToken(id, "Seller")), 30);
-      expectEq("delivery", days(generateToken(id, "Delivery")), 30);
+      expectEq("customer", days(generateToken(id, "Customer")), 365);
+      expectEq("seller", days(generateToken(id, "Seller")), 365);
+      expectEq("delivery", days(generateToken(id, "Delivery")), 365);
       expectEq("admin", days(generateToken(id, "Admin", "Admin")), 7);
     });
 
@@ -217,7 +217,7 @@ async function main() {
       const d: any = verifyToken(renewed);
       expectEq("same user", d.userId, String(cust._id));
       expectEq("same type", d.userType, "Customer");
-      expectTrue("expires in ~30 days", Math.round((d.exp! - d.iat!) / 86400) === 30);
+      expectTrue("expires in ~365 days", Math.round((d.exp! - d.iat!) / 86400) === 365);
     });
 
     await check("Fresh token → no renewal header; admin token → never renewed", async () => {
@@ -248,6 +248,15 @@ async function main() {
       const inactiveCust = await runAuth(generateToken(String(cust._id), "Customer"));
       expectTrue("inactive customer blocked", !inactiveCust.nextCalled);
       expectEq("inactive customer status", inactiveCust.res.statusCode, 403);
+
+      // Token version revocation: incrementing tokenVersion invalidates previously issued JWT
+      const activeCust = await Customer.create({ name: "TV", email: `tv${Date.now()}@t.test`, phone: "9876500022", walletAmount: 0, tokenVersion: 0 });
+      const tvToken = generateToken(String(activeCust._id), "Customer", undefined, 0);
+      const beforeLogout = await runAuth(tvToken);
+      expectTrue("valid before logout", beforeLogout.nextCalled);
+      await Customer.updateOne({ _id: activeCust._id }, { $inc: { tokenVersion: 1 } });
+      const afterLogout = await runAuth(tvToken);
+      expectTrue("revoked after logout tokenVersion bump", !afterLogout.nextCalled && afterLogout.res.statusCode === 401);
 
       // Cross-role guard: Seller token rejected by requireUserType('Customer') & requireUserType('Delivery')
       const sellerReq: any = { user: { userId: "s1", userType: "Seller" } };

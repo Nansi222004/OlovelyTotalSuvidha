@@ -8,6 +8,7 @@ export interface ICustomer extends Document {
   dateOfBirth?: Date;
   registrationDate: Date;
   status: 'Active' | 'Inactive';
+  tokenVersion?: number;
   refCode: string;
   deliveryOtp: string; // Permanent 4-digit OTP for delivery verification
   totalOrders: number;
@@ -90,6 +91,10 @@ const CustomerSchema = new Schema<ICustomer>(
       type: String,
       enum: ['Active', 'Inactive'],
       default: 'Active',
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     refCode: {
       type: String,

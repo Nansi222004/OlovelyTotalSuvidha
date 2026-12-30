@@ -5,6 +5,7 @@ export interface TokenPayload {
   userId: string;
   userType: UserType;
   role?: string;
+  tokenVersion?: number;
   /** Issued-at (seconds), set by jsonwebtoken. */
   iat?: number;
   exp?: number;
@@ -25,7 +26,7 @@ const getJwtSecret = (): string => {
  */
 const getExpiresIn = (userType?: UserType) =>
   userType && userType !== 'Admin'
-    ? process.env.JWT_APP_EXPIRES_IN || '30d'
+    ? process.env.JWT_APP_EXPIRES_IN || '365d'
     : process.env.JWT_EXPIRES_IN || '7d';
 
 /** Renew an app token once it is older than this (JWT_RENEW_AFTER_HOURS, default 24 h). */
@@ -50,12 +51,14 @@ export function shouldRenewToken(decoded: TokenPayload, nowSeconds = Math.floor(
 export function generateToken(
   userId: string,
   userType: UserType,
-  role?: string
+  role?: string,
+  tokenVersion?: number
 ): string {
   const payload: TokenPayload = {
     userId,
     userType,
     ...(role && { role }),
+    ...(typeof tokenVersion === 'number' && { tokenVersion }),
   };
 
   return jwt.sign(payload, getJwtSecret(), {

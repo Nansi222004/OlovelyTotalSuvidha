@@ -22,4 +22,7 @@ router.put("/toggle-shop-status", authenticate, requireUserType("Seller"), selle
 // Self-service delete seller account (protected, seller only)
 router.delete("/account", authenticate, requireUserType("Seller"), sellerAuthController.deleteAccount);
 
+// Logout route (revokes active JWT via tokenVersion)
+router.post("/logout", authenticate, requireUserType("Seller"), sellerAuthController.logout);
+
 export default router;

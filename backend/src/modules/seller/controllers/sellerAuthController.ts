@@ -116,7 +116,12 @@ export const verifyOTP = asyncHandler(async (req: Request, res: Response) => {
   }
 
   // Generate JWT token
-  const token = generateToken(seller._id.toString(), "Seller");
+  const token = generateToken(
+    seller._id.toString(),
+    "Seller",
+    undefined,
+    Number((seller as any).tokenVersion ?? 0)
+  );
 
   return res.status(200).json({
     success: true,
@@ -731,4 +736,15 @@ export const deleteAccount = asyncHandler(async (req: Request, res: Response) =>
     success: true,
     message: "Your account has been deleted successfully. You have been logged out.",
   });
+});
+
+/**
+ * Logout seller (invalidates existing tokens by incrementing tokenVersion)
+ */
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  const userId = (req as any).user?.userId;
+  if (userId) {
+    await Seller.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+  }
+  return res.status(200).json({ success: true, message: "Logged out successfully" });
 });

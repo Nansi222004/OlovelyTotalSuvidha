@@ -21,4 +21,7 @@ router.get("/profile", authenticate, requireUserType("Delivery"), deliveryAuthCo
 // Self-service delete delivery partner account (authenticated, delivery only)
 router.delete("/account", authenticate, requireUserType("Delivery"), deleteAccount);
 
+// Logout route (revokes active JWT via tokenVersion)
+router.post("/logout", authenticate, requireUserType("Delivery"), deliveryAuthController.logout);
+
 export default router;
