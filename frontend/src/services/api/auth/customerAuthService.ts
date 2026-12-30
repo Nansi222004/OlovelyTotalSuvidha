@@ -20,9 +20,13 @@ export interface VerifyOTPResponse {
       refCode: string;
       status: string;
       preferredLanguage?: string | null;
+      profileCompleted?: boolean;
+      hasAddress?: boolean;
     };
     isNewUser?: boolean;
     languageSelected?: boolean;
+    profileCompleted?: boolean;
+    hasAddress?: boolean;
   };
 }
 

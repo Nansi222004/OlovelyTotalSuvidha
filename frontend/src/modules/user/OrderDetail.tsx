@@ -1872,6 +1872,11 @@ export default function OrderDetail() {
                           (🎁 {item.promotion.freeQuantity || 0} FREE, −₹{Number(item.promotion.promoDiscount).toFixed(2)} offer; paid ₹{Math.max(0, (item.total || (item.unitPrice * item.quantity) || 0) - Number(item.promotion.promoDiscount)).toFixed(2)})
                         </span>
                       )}
+                      {Number(item?.promotion?.freeWeightGrams || 0) >= 50 && (
+                        <span className="ml-1.5 text-emerald-700 font-semibold">
+                          (🎁 +{Number(item.promotion.freeWeightGrams) >= 1000 ? `${Number((Number(item.promotion.freeWeightGrams) / 1000).toFixed(2))}kg` : `${item.promotion.freeWeightGrams}g`} FREE)
+                        </span>
+                      )}
                     </p>
                     {activeReturnStatus ? (
                       activeReturnStatus === 'Rejected' ? (

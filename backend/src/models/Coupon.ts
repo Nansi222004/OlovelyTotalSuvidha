@@ -19,6 +19,7 @@ export interface ICoupon extends Document {
   bogo?: {
     buyQuantity: number;
     getQuantity: number;
+    freeWeightGrams?: number; // >= 50 when offering free weight (50g+)
     freeDiscountPercent: number; // 1-100, default 100 (fully free)
     buyProductIds: mongoose.Types.ObjectId[];
     buyCategoryIds: mongoose.Types.ObjectId[];
@@ -98,6 +99,7 @@ const CouponSchema = new Schema<ICoupon>(
     bogo: {
       buyQuantity: { type: Number, min: [1, "Buy quantity must be at least 1"] },
       getQuantity: { type: Number, min: [1, "Get quantity must be at least 1"] },
+      freeWeightGrams: { type: Number, min: [50, "Free weight must be at least 50g"] },
       freeDiscountPercent: {
         type: Number,
         min: [1, "Free item discount must be at least 1%"],

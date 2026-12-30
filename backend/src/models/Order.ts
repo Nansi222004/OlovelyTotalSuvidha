@@ -14,6 +14,7 @@ export interface IAppliedPromotion {
   maximumDiscount?: number;
   buyQuantity: number;
   getQuantity: number;
+  freeWeightGrams?: number;
   freeDiscountPercent: number;
   buyProductIds: string[];
   buyCategoryIds: string[];
@@ -22,6 +23,7 @@ export interface IAppliedPromotion {
   sameProductOnly: boolean;
   cycles: number;
   freeUnits: number;
+  totalFreeWeightGrams?: number;
   discount: number;
 }
 
@@ -469,6 +471,7 @@ const OrderSchema = new Schema<IOrder>(
             maximumDiscount: Number,
             buyQuantity: { type: Number, required: true },
             getQuantity: { type: Number, required: true },
+            freeWeightGrams: Number,
             freeDiscountPercent: { type: Number, required: true },
             buyProductIds: [String],
             buyCategoryIds: [String],
@@ -477,6 +480,7 @@ const OrderSchema = new Schema<IOrder>(
             sameProductOnly: { type: Boolean, default: false },
             cycles: { type: Number, default: 0 },
             freeUnits: { type: Number, default: 0 },
+            totalFreeWeightGrams: { type: Number, default: 0 },
             discount: { type: Number, default: 0 },
           },
           { _id: false },

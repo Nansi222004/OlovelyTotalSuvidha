@@ -74,7 +74,7 @@ export default function BogoOffersTable({ offers, loading, error, mode, onToggle
                   </td>
                   <td className="p-4">
                     <span className="inline-block px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold tracking-wide whitespace-nowrap">
-                      {bogoLabel(o.bogo?.buyQuantity, o.bogo?.getQuantity, o.bogo?.freeDiscountPercent)}
+                      {bogoLabel(o.bogo?.buyQuantity, o.bogo?.getQuantity, o.bogo?.freeDiscountPercent, o.bogo?.freeWeightGrams)}
                     </span>
                     {o.bogo?.sameProductOnly && <div className="text-xs text-neutral-500 mt-1">Same product only</div>}
                     {o.minimumPurchase ? <div className="text-xs text-neutral-500 mt-1">Min {money(o.minimumPurchase)}</div> : null}

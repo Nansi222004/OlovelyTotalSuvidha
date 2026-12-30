@@ -41,6 +41,7 @@ export interface BogoPromotion {
   bogo: {
     buyQuantity: number;
     getQuantity: number;
+    freeWeightGrams?: number;
     freeDiscountPercent?: number;
     buyProductIds?: string[];
     buyCategoryIds?: string[];
@@ -70,6 +71,7 @@ export interface BogoApplication {
   sellerId?: string | null;
   buyQuantity: number;
   getQuantity: number;
+  freeWeightGrams?: number;
   freeDiscountPercent: number;
   cycles: number;
   discount: number;
@@ -82,6 +84,7 @@ export interface BogoLineResult {
   platformFundedDiscount: number;
   sellerFundedDiscount: number;
   freeQuantity: number;
+  freeWeightGrams?: number;
   promotionIds: string[];
 }
 
@@ -111,8 +114,22 @@ interface Unit {
   line: BogoLine;
 }
 
-export const bogoLabel = (buy: number, get: number, pct = 100): string =>
-  pct >= 100 ? `BUY ${buy} GET ${get} FREE` : `BUY ${buy} GET ${get} AT ${pct}% OFF`;
+export const formatWeightLabel = (grams: number): string => {
+  const g = Math.round(Number(grams) || 0);
+  if (g >= 1000) {
+    const kg = g / 1000;
+    return Number.isInteger(kg) ? `${kg}kg` : `${Number(kg.toFixed(2))}kg`;
+  }
+  return `${g}g`;
+};
+
+export const bogoLabel = (buy: number, get: number, pct = 100, freeWeightGrams?: number): string => {
+  if (freeWeightGrams && Number(freeWeightGrams) >= 50) {
+    const w = formatWeightLabel(Number(freeWeightGrams));
+    return pct >= 100 ? `BUY ${buy} GET ${w} FREE` : `BUY ${buy} GET ${w} AT ${pct}% OFF`;
+  }
+  return pct >= 100 ? `BUY ${buy} GET ${get} FREE` : `BUY ${buy} GET ${get} AT ${pct}% OFF`;
+};
 
 const idSet = (ids?: Array<string | null | undefined>) =>
   new Set((ids || []).filter(Boolean).map((x) => String(x)));
@@ -227,7 +244,9 @@ export const computeBogo = (promotionsIn: BogoPromotion[], linesIn: BogoLine[]):
 
   for (const promo of sortPromotions(promotionsIn)) {
     const X = Math.floor(Number(promo.bogo?.buyQuantity));
-    const Y = Math.floor(Number(promo.bogo?.getQuantity));
+    const freeGrams = Math.floor(Number(promo.bogo?.freeWeightGrams) || 0);
+    const isWeightFree = freeGrams >= 50;
+    const Y = isWeightFree ? 1 : Math.floor(Number(promo.bogo?.getQuantity));
     if (!(X >= 1) || !(Y >= 1)) continue;
     const pct = Math.min(100, Math.max(1, Number(promo.bogo.freeDiscountPercent) || 100));
     const sellerScope = promo.ownerType === "Seller" && promo.sellerId ? String(promo.sellerId) : null;
@@ -249,6 +268,78 @@ export const computeBogo = (promotionsIn: BogoPromotion[], linesIn: BogoLine[]):
       ? round2(lines.filter((l) => String(l.sellerId || "") === sellerScope).reduce((s, l) => s + l.unitPrice * l.quantity, 0))
       : cartSubtotal;
     const minOk = !(Number(promo.minimumPurchase) > 0) || scopeSubtotal >= Number(promo.minimumPurchase);
+
+    if (isWeightFree) {
+      let cycles = 0;
+      const buyUnits: Unit[] = [];
+      const cycleLeadLineIds: string[] = [];
+      if (minOk && available.length > 0) {
+        const takeWeightCycles = (pool: Unit[]) => {
+          const eligible = pool.filter(isBuy).sort(priciestFirst);
+          const c = Math.floor(eligible.length / X);
+          for (let i = 0; i < c; i++) {
+            const slice = eligible.slice(i * X, (i + 1) * X);
+            buyUnits.push(...slice);
+            cycleLeadLineIds.push(slice[0].lineId);
+          }
+          return c;
+        };
+        if (promo.bogo.sameProductOnly) {
+          const byProduct = new Map<string, Unit[]>();
+          for (const u of available) {
+            const arr = byProduct.get(u.productId) || [];
+            arr.push(u);
+            byProduct.set(u.productId, arr);
+          }
+          for (const productId of [...byProduct.keys()].sort()) {
+            cycles += takeWeightCycles(byProduct.get(productId)!);
+          }
+        } else {
+          cycles = takeWeightCycles(available);
+        }
+      }
+
+      if (minOk) {
+        const usedKeys = new Set(buyUnits.map((u) => u.key));
+        const leftoverBuy = available.filter((u) => !usedKeys.has(u.key) && isBuy(u)).length;
+        if (leftoverBuy > 0) {
+          const needed = Math.max(1, X - leftoverBuy);
+          nudges.push({
+            promotionId: String(promo.id),
+            title: promo.title,
+            label: bogoLabel(X, Y, pct, freeGrams),
+            qualifyingUnits: leftoverBuy,
+            unitsNeeded: needed,
+            message: `Add ${needed} more eligible item${needed > 1 ? "s" : ""} to get ${formatWeightLabel(freeGrams)} free`,
+          });
+        }
+      }
+
+      if (cycles === 0) continue;
+
+      buyUnits.forEach((u) => consumed.add(u.key));
+      const totalFreeGrams = cycles * freeGrams;
+      applications.push({
+        promotionId: String(promo.id),
+        code: promo.code,
+        title: promo.title,
+        fundedBy: promo.ownerType === "Seller" ? "SELLER" : promo.fundedBy === "SELLER" ? "SELLER" : "PLATFORM",
+        sellerId: sellerScope,
+        buyQuantity: X,
+        getQuantity: Y,
+        freeWeightGrams: totalFreeGrams,
+        freeDiscountPercent: pct,
+        cycles,
+        discount: 0,
+        buyUnits: groupAlloc(buyUnits),
+        freeUnits: [],
+        // Stash cycle lead line ids via buyUnits/lineResults below
+      });
+      // Credit freeWeightGrams to each cycle's lead lineId when building lineResults
+      (applications[applications.length - 1] as any)._cycleLeadLineIds = cycleLeadLineIds;
+      (applications[applications.length - 1] as any)._perCycleGrams = freeGrams;
+      continue;
+    }
 
     let cycles = 0;
     let buyUnits: Unit[] = [];
@@ -356,10 +447,24 @@ export const computeBogo = (promotionsIn: BogoPromotion[], linesIn: BogoLine[]):
       platformFundedDiscount: 0,
       sellerFundedDiscount: 0,
       freeQuantity: 0,
+      freeWeightGrams: 0,
       promotionIds: [],
     };
   }
   for (const app of applications) {
+    const leadLines: string[] | undefined = (app as any)._cycleLeadLineIds;
+    const perCycleGrams: number = Number((app as any)._perCycleGrams) || 0;
+    if (leadLines && perCycleGrams > 0) {
+      for (const lid of leadLines) {
+        const r = lineResults[lid];
+        if (r) {
+          r.freeWeightGrams = (r.freeWeightGrams || 0) + perCycleGrams;
+          if (!r.promotionIds.includes(app.promotionId)) r.promotionIds.push(app.promotionId);
+        }
+      }
+      delete (app as any)._cycleLeadLineIds;
+      delete (app as any)._perCycleGrams;
+    }
     for (const f of app.freeUnits) {
       const r = lineResults[f.lineId];
       if (!r) continue;

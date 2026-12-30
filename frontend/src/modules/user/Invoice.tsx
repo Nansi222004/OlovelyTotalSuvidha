@@ -407,6 +407,11 @@ export default function Invoice() {
                     🎁 {item.promotion.freeQuantity} FREE (-{formatCurrency(item.promotion.promoDiscount || 0)})
                   </span>
                 )}
+                {Number(item?.promotion?.freeWeightGrams || 0) >= 50 && (
+                  <span className="inline-block px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-semibold">
+                    🎁 +{Number(item.promotion.freeWeightGrams) >= 1000 ? `${Number((Number(item.promotion.freeWeightGrams) / 1000).toFixed(2))}kg` : `${item.promotion.freeWeightGrams}g`} FREE
+                  </span>
+                )}
               </div>
             </div>
           </div>

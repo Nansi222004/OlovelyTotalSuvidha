@@ -12,6 +12,7 @@ type RefOrId = string | { _id: string; productName?: string; name?: string; main
 export interface BogoConfig {
   buyQuantity: number;
   getQuantity: number;
+  freeWeightGrams?: number;
   freeDiscountPercent: number;
   buyProductIds: RefOrId[];
   getProductIds: RefOrId[];
@@ -48,6 +49,7 @@ export interface PromotionInput {
   description?: string;
   buyQuantity: number;
   getQuantity: number;
+  freeWeightGrams?: number;
   freeDiscountPercent: number;
   buyProductIds: string[];
   getProductIds: string[];
@@ -74,6 +76,7 @@ export interface ActivePromotion {
   sellerId?: string | null;
   buyQuantity: number;
   getQuantity: number;
+  freeWeightGrams?: number;
   freeDiscountPercent: number;
   buyProductIds: string[];
   buyCategoryIds: string[];
@@ -95,6 +98,7 @@ export interface CartPromotions {
     label: string;
     cycles: number;
     freeUnits: number;
+    freeWeightGrams?: number;
     discount: number;
     freeItems: { lineId: string; productId: string; quantity: number; discount: number }[];
   }[];
@@ -108,8 +112,22 @@ interface ListResponse<T> {
   pagination?: { page: number; limit: number; total: number; pages: number };
 }
 
-export const bogoLabel = (buy: number, get: number, pct = 100) =>
-  pct >= 100 ? `BUY ${buy} GET ${get} FREE` : `BUY ${buy} GET ${get} AT ${pct}% OFF`;
+export const formatWeightLabel = (grams: number): string => {
+  const g = Math.round(Number(grams) || 0);
+  if (g >= 1000) {
+    const kg = g / 1000;
+    return Number.isInteger(kg) ? `${kg}kg` : `${Number(kg.toFixed(2))}kg`;
+  }
+  return `${g}g`;
+};
+
+export const bogoLabel = (buy: number, get: number, pct = 100, freeWeightGrams?: number) => {
+  if (freeWeightGrams && Number(freeWeightGrams) >= 50) {
+    const w = formatWeightLabel(Number(freeWeightGrams));
+    return pct >= 100 ? `BUY ${buy} GET ${w} FREE` : `BUY ${buy} GET ${w} AT ${pct}% OFF`;
+  }
+  return pct >= 100 ? `BUY ${buy} GET ${get} FREE` : `BUY ${buy} GET ${get} AT ${pct}% OFF`;
+};
 
 export const refId = (v: RefOrId): string => (typeof v === "string" ? v : v?._id);
 
@@ -128,6 +146,7 @@ const toBody = (input: PromotionInput) => ({
   bogo: {
     buyQuantity: input.buyQuantity,
     getQuantity: input.getQuantity,
+    ...(input.freeWeightGrams ? { freeWeightGrams: input.freeWeightGrams } : { freeWeightGrams: null }),
     freeDiscountPercent: input.freeDiscountPercent,
     buyProductIds: input.buyProductIds,
     getProductIds: input.getProductIds,

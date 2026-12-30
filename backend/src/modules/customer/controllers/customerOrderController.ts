@@ -876,6 +876,7 @@ export const createOrder = async (req: Request, res: Response) => {
           ? {
               promotionIds: linePromo?.promotionIds || [],
               freeQuantity: linePromo?.freeQuantity || 0,
+              freeWeightGrams: linePromo?.freeWeightGrams || 0,
               promoDiscount: round2(linePromo?.promoDiscount || 0),
               platformFundedDiscount: round2(linePromo?.platformFundedDiscount || 0),
               sellerFundedDiscount: lineSellerFunded,

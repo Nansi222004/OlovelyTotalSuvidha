@@ -176,7 +176,13 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
   const [title, setTitle] = useState(initial?.title || "");
   const [description, setDescription] = useState(initial?.description || "");
   const [buyQuantity, setBuyQuantity] = useState(String(initial?.bogo?.buyQuantity ?? 1));
+  const [rewardMode, setRewardMode] = useState<"units" | "weight">(
+    Number(initial?.bogo?.freeWeightGrams) >= 50 ? "weight" : "units",
+  );
   const [getQuantity, setGetQuantity] = useState(String(initial?.bogo?.getQuantity ?? 1));
+  const [freeWeightGrams, setFreeWeightGrams] = useState(
+    String(Number(initial?.bogo?.freeWeightGrams) >= 50 ? initial?.bogo?.freeWeightGrams : 50),
+  );
   const [freePct, setFreePct] = useState(String(initial?.bogo?.freeDiscountPercent ?? 100));
   const [buyProducts, setBuyProducts] = useState<PickerOption[]>(optionsFrom(initial?.bogo?.buyProductIds as any[]));
   const [getProducts, setGetProducts] = useState<PickerOption[]>(optionsFrom(initial?.bogo?.getProductIds as any[]));
@@ -222,19 +228,30 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
   const preview = useMemo(() => {
     const b = Number(buyQuantity);
     const g = Number(getQuantity);
+    const w = Number(freeWeightGrams);
     const p = Number(freePct);
+    if (rewardMode === "weight") {
+      return b > 0 && w >= 50 && p > 0 ? bogoLabel(b, 1, p, w) : "";
+    }
     return b > 0 && g > 0 && p > 0 ? bogoLabel(b, g, p) : "";
-  }, [buyQuantity, getQuantity, freePct]);
+  }, [buyQuantity, getQuantity, freeWeightGrams, freePct, rewardMode]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     const b = Number(buyQuantity);
     const g = Number(getQuantity);
+    const w = Number(freeWeightGrams);
     const p = Number(freePct);
     if (!title.trim()) return setError("Please enter an offer title");
     if (!Number.isInteger(b) || b < 1 || b > 100) return setError("Buy quantity must be a whole number from 1 to 100");
-    if (!Number.isInteger(g) || g < 1 || g > 100) return setError("Get quantity must be a whole number from 1 to 100");
+    if (rewardMode === "weight") {
+      if (!Number.isInteger(w) || w < 50 || w > 100000) {
+        return setError("Free weight must be a whole number from 50g to 100000g (100kg)");
+      }
+    } else if (!Number.isInteger(g) || g < 1 || g > 100) {
+      return setError("Get quantity must be a whole number from 1 to 100");
+    }
     if (!Number.isInteger(p) || p < 1 || p > 100) return setError("Free item discount must be a whole number from 1 to 100");
     if (!startDate || !endDate) return setError("Please choose the start and end dates");
     if (endDate < startDate) return setError("End date must be on or after the start date");
@@ -243,7 +260,8 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
         title: title.trim(),
         description: description.trim() || undefined,
         buyQuantity: b,
-        getQuantity: g,
+        getQuantity: rewardMode === "weight" ? 1 : g,
+        freeWeightGrams: rewardMode === "weight" ? w : undefined,
         freeDiscountPercent: p,
         buyProductIds: buyProducts.map((x) => x.id),
         getProductIds: getProducts.map((x) => x.id),
@@ -286,15 +304,68 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
         </div>
       </div>
 
+      <div>
+        <label className={labelCls}>Free reward type</label>
+        <div className="inline-flex rounded-lg border border-neutral-300 bg-neutral-50 p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => setRewardMode("units")}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              rewardMode === "units" ? "bg-teal-600 text-white shadow-xs" : "text-neutral-700 hover:bg-neutral-100"
+            }`}>
+            Free Items (Units)
+          </button>
+          <button
+            type="button"
+            onClick={() => setRewardMode("weight")}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              rewardMode === "weight" ? "bg-teal-600 text-white shadow-xs" : "text-neutral-700 hover:bg-neutral-100"
+            }`}>
+            Free Weight (50g+)
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
           <label className={labelCls}>Buy quantity (X) <span className="text-red-500">*</span></label>
           <input type="number" min={1} max={100} step={1} className={inputCls} value={buyQuantity} onChange={(e) => setBuyQuantity(e.target.value)} />
         </div>
-        <div>
-          <label className={labelCls}>Get quantity (Y) <span className="text-red-500">*</span></label>
-          <input type="number" min={1} max={100} step={1} className={inputCls} value={getQuantity} onChange={(e) => setGetQuantity(e.target.value)} />
-        </div>
+        {rewardMode === "weight" ? (
+          <div>
+            <label className={labelCls}>Free weight in grams (50g+) <span className="text-red-500">*</span></label>
+            <input
+              type="number"
+              min={50}
+              max={100000}
+              step={1}
+              className={inputCls}
+              value={freeWeightGrams}
+              onChange={(e) => setFreeWeightGrams(e.target.value)}
+              placeholder="e.g. 50, 100, 250, 500"
+            />
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {[50, 100, 250, 500, 1000].map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setFreeWeightGrams(String(g))}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${
+                    Number(freeWeightGrams) === g
+                      ? "bg-teal-50 border-teal-500 text-teal-800"
+                      : "bg-white border-neutral-300 text-neutral-600 hover:bg-neutral-50"
+                  }`}>
+                  {g >= 1000 ? `${g / 1000}kg` : `${g}g`}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <label className={labelCls}>Get quantity (Y) <span className="text-red-500">*</span></label>
+            <input type="number" min={1} max={100} step={1} className={inputCls} value={getQuantity} onChange={(e) => setGetQuantity(e.target.value)} />
+          </div>
+        )}
         <div>
           <label className={labelCls}>Discount on free items (%)</label>
           <input type="number" min={1} max={100} step={1} className={inputCls} value={freePct} onChange={(e) => setFreePct(e.target.value)} />

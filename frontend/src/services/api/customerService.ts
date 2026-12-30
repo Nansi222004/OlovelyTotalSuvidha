@@ -13,6 +13,8 @@ export interface CustomerProfile {
   totalOrders: number;
   totalSpent: number;
   preferredLanguage?: string;
+  profileCompleted?: boolean;
+  hasAddress?: boolean;
 }
 
 export interface GetProfileResponse {

@@ -372,8 +372,8 @@ const buildUnifiedCartResponse = async (
         for (const list of [qcItems, ecomItems]) {
             for (const it of list) {
                 const lr = lineById[String(it._id)];
-                it.promotion = lr && (lr.promoDiscount > 0 || lr.freeQuantity > 0)
-                    ? { freeQuantity: lr.freeQuantity, promoDiscount: round2(lr.promoDiscount), promotionIds: lr.promotionIds }
+                it.promotion = lr && (lr.promoDiscount > 0 || lr.freeQuantity > 0 || (lr.freeWeightGrams || 0) > 0)
+                    ? { freeQuantity: lr.freeQuantity, freeWeightGrams: lr.freeWeightGrams || 0, promoDiscount: round2(lr.promoDiscount), promotionIds: lr.promotionIds }
                     : null;
             }
         }
@@ -384,9 +384,10 @@ const buildUnifiedCartResponse = async (
             applied: result.applications.map((a) => ({
                 promotionId: a.promotionId,
                 title: a.title,
-                label: bogoLabel(a.buyQuantity, a.getQuantity, a.freeDiscountPercent),
+                label: bogoLabel(a.buyQuantity, a.getQuantity, a.freeDiscountPercent, a.freeWeightGrams),
                 cycles: a.cycles,
                 freeUnits: a.freeUnits.reduce((s, u) => s + u.quantity, 0),
+                freeWeightGrams: a.freeWeightGrams || 0,
                 discount: round2(a.discount),
                 freeItems: a.freeUnits.map((u) => ({ lineId: u.lineId, productId: u.productId, quantity: u.quantity, discount: round2(u.discount) })),
             })),

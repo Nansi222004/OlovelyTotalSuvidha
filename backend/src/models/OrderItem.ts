@@ -64,6 +64,7 @@ export interface IOrderItem extends Document {
   promotion?: {
     promotionIds: string[];
     freeQuantity: number;
+    freeWeightGrams?: number;
     promoDiscount: number;
     platformFundedDiscount: number;
     sellerFundedDiscount: number;
@@ -234,6 +235,7 @@ const OrderItemSchema = new Schema<IOrderItem>(
         {
           promotionIds: [{ type: String }],
           freeQuantity: { type: Number, default: 0, min: 0 },
+          freeWeightGrams: { type: Number, default: 0, min: 0 },
           promoDiscount: { type: Number, default: 0, min: 0 },
           platformFundedDiscount: { type: Number, default: 0, min: 0 },
           sellerFundedDiscount: { type: Number, default: 0, min: 0 },

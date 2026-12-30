@@ -10,6 +10,7 @@ import { checkServiceability } from '../services/api/customerHomeService';
 import { useAppSettings } from '../context/AppSettingsContext';
 import LanguageSelector from './LanguageSelector';
 import { useTranslation } from '../hooks/useTranslation';
+import { useAuth } from '../context/AuthContext';
 import userLogo from '@assets/user_logo.jpg';
 
 interface AppLayoutProps {
@@ -18,8 +19,20 @@ interface AppLayoutProps {
 
 export default function AppLayout({ children }: AppLayoutProps) {
   const { t } = useTranslation();
+  const { isAuthenticated, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Enforce upfront profile & address completion for logged-in customers
+  useEffect(() => {
+    if (
+      isAuthenticated &&
+      user?.userType === 'Customer' &&
+      user?.profileCompleted === false
+    ) {
+      navigate('/complete-profile', { replace: true, state: { from: location.pathname + location.search } });
+    }
+  }, [isAuthenticated, user?.userType, user?.profileCompleted, location.pathname, location.search, navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const mainRef = useRef<HTMLElement>(null);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');

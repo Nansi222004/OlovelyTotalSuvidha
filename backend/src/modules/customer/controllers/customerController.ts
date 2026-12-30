@@ -70,6 +70,10 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
     }
   }
 
+  const finalName = (customer.name || "").trim();
+  const hasRealName = Boolean(finalName) && finalName.toLowerCase() !== "user";
+  const hasAddress = Boolean(await Address.exists({ customer: userId }));
+
   return res.status(200).json({
     success: true,
     message: "Profile retrieved successfully",
@@ -93,6 +97,8 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
       pincode: customer.pincode,
       locationUpdatedAt: customer.locationUpdatedAt,
       preferredLanguage: customer.preferredLanguage || null,
+      profileCompleted: hasRealName && hasAddress,
+      hasAddress,
     },
   });
 });

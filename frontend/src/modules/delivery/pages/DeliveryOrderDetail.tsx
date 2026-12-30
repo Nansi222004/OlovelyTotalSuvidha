@@ -1311,6 +1311,7 @@ export default function DeliveryOrderDetail() {
                                 const quantity = Number(item.quantity ?? 1);
                                 const lineTotal = typeof item.total === 'number' ? item.total : unitPrice * quantity;
                                 const freeQty = Number(item?.promotion?.freeQuantity || 0);
+                                const freeGrams = Number(item?.promotion?.freeWeightGrams || 0);
                                 const promoDisc = Math.max(0, Number(item?.promotion?.promoDiscount || 0));
                                 const netLineTotal = Math.max(0, lineTotal - promoDisc);
 
@@ -1324,6 +1325,11 @@ export default function DeliveryOrderDetail() {
                                                     {freeQty > 0 && (
                                                         <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
                                                             🎁 {freeQty} FREE
+                                                        </span>
+                                                    )}
+                                                    {freeGrams >= 50 && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                                            🎁 +{freeGrams >= 1000 ? `${Number((freeGrams / 1000).toFixed(2))}kg` : `${freeGrams}g`} FREE
                                                         </span>
                                                     )}
                                                 </div>

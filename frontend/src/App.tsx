@@ -47,6 +47,7 @@ const ShopListing = lazyWithRetry(() => import("./modules/user/ShopListing"), "S
 const Invoice = lazyWithRetry(() => import("./modules/user/Invoice"), "Invoice");
 const Login = lazyWithRetry(() => import("./modules/user/Login"), "Login");
 const LanguageSelection = lazyWithRetry(() => import("./modules/user/pages/LanguageSelection"), "LanguageSelection");
+const CompleteProfile = lazyWithRetry(() => import("./modules/user/pages/CompleteProfile"), "CompleteProfile");
 
 const AboutUs = lazyWithRetry(() => import("./modules/user/AboutUs"), "AboutUs");
 const Support = lazyWithRetry(() => import("./modules/user/Support"), "Support");
@@ -469,6 +470,18 @@ function App() {
                               <ProtectedRoute requiredUserType="Customer" redirectTo="/login">
                                 <Suspense fallback={<PageLoader />}>
                                   <LanguageSelection />
+                                </Suspense>
+                              </ProtectedRoute>
+                            }
+                          />
+
+                          {/* Upfront Profile & Address Onboarding (Standalone Onboarding Route - OUTSIDE AppLayout) */}
+                          <Route
+                            path="/complete-profile"
+                            element={
+                              <ProtectedRoute requiredUserType="Customer" redirectTo="/login">
+                                <Suspense fallback={<PageLoader />}>
+                                  <CompleteProfile />
                                 </Suspense>
                               </ProtectedRoute>
                             }

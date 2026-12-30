@@ -62,7 +62,7 @@ export const buildPromotionPayload = async (
   const src = { ...(existing ? (existing.toObject ? existing.toObject() : existing) : {}), ...body };
   const bogoIn = { ...(existing?.bogo ? (existing.bogo.toObject ? existing.bogo.toObject() : existing.bogo) : {}), ...(body?.bogo || {}) };
   // Accept flat fields too (simple forms)
-  for (const k of ["buyQuantity", "getQuantity", "freeDiscountPercent", "buyProductIds", "getProductIds", "buyCategoryIds", "getCategoryIds", "sameProductOnly"]) {
+  for (const k of ["buyQuantity", "getQuantity", "freeWeightGrams", "freeDiscountPercent", "buyProductIds", "getProductIds", "buyCategoryIds", "getCategoryIds", "sameProductOnly"]) {
     if (body?.[k] !== undefined) bogoIn[k] = body[k];
   }
 
@@ -71,8 +71,18 @@ export const buildPromotionPayload = async (
   if (title.length > 120) return fail("Offer title must be at most 120 characters");
 
   const buyQuantity = intIn(bogoIn.buyQuantity, 1, MAX_QTY);
-  const getQuantity = intIn(bogoIn.getQuantity, 1, MAX_QTY);
   if (buyQuantity === null) return fail(`Buy quantity must be a whole number from 1 to ${MAX_QTY}`);
+
+  const rawWeight = bogoIn.freeWeightGrams;
+  const hasFreeWeight = rawWeight !== undefined && rawWeight !== null && rawWeight !== "" && Number(rawWeight) > 0;
+  let freeWeightGrams: number | undefined;
+  if (hasFreeWeight) {
+    const w = intIn(rawWeight, 50, 100000);
+    if (w === null) return fail("Free weight must be a whole number from 50g to 100000g (100kg)");
+    freeWeightGrams = w;
+  }
+
+  const getQuantity = hasFreeWeight ? (intIn(bogoIn.getQuantity, 1, MAX_QTY) ?? 1) : intIn(bogoIn.getQuantity, 1, MAX_QTY);
   if (getQuantity === null) return fail(`Get quantity must be a whole number from 1 to ${MAX_QTY}`);
   const freeDiscountPercent =
     bogoIn.freeDiscountPercent === undefined || bogoIn.freeDiscountPercent === "" ? 100 : intIn(bogoIn.freeDiscountPercent, 1, 100);
@@ -126,6 +136,7 @@ export const buildPromotionPayload = async (
     bogo: {
       buyQuantity,
       getQuantity,
+      ...(freeWeightGrams !== undefined ? { freeWeightGrams } : {}),
       freeDiscountPercent,
       buyProductIds,
       getProductIds,

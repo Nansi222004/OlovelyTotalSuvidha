@@ -77,6 +77,7 @@ export const toEnginePromotion = (doc: any): BogoPromotion => ({
   bogo: {
     buyQuantity: Number(doc.bogo?.buyQuantity) || 0,
     getQuantity: Number(doc.bogo?.getQuantity) || 0,
+    freeWeightGrams: Number(doc.bogo?.freeWeightGrams) >= 50 ? Number(doc.bogo.freeWeightGrams) : undefined,
     freeDiscountPercent: Number(doc.bogo?.freeDiscountPercent) || 100,
     buyProductIds: ids(doc.bogo?.buyProductIds),
     buyCategoryIds: ids(doc.bogo?.buyCategoryIds),
@@ -102,6 +103,7 @@ export const promotionsFromSnapshot = (applied: any[] | undefined): BogoPromotio
     bogo: {
       buyQuantity: Number(a.buyQuantity) || 0,
       getQuantity: Number(a.getQuantity) || 0,
+      freeWeightGrams: Number(a.freeWeightGrams) >= 50 ? Number(a.freeWeightGrams) : undefined,
       freeDiscountPercent: Number(a.freeDiscountPercent) || 100,
       buyProductIds: ids(a.buyProductIds),
       buyCategoryIds: ids(a.buyCategoryIds),
@@ -129,7 +131,7 @@ export const evaluatePromotionsForLines = async (
 export const buildAppliedPromotionSnapshots = (docs: any[], result: BogoResult) => {
   const byId = new Map(docs.map((d) => [String(d._id), d]));
   return result.applications
-    .filter((a) => a.discount > 0 || a.freeUnits.length > 0)
+    .filter((a) => a.discount > 0 || a.freeUnits.length > 0 || (a.freeWeightGrams || 0) >= 50)
     .map((a) => {
       const d = byId.get(a.promotionId) || {};
       const p = toEnginePromotion({ ...d, _id: a.promotionId });
@@ -137,7 +139,7 @@ export const buildAppliedPromotionSnapshots = (docs: any[], result: BogoResult) 
         promotionId: new mongoose.Types.ObjectId(a.promotionId),
         code: d.code,
         title: d.title,
-        label: bogoLabel(p.bogo.buyQuantity, p.bogo.getQuantity, p.bogo.freeDiscountPercent),
+        label: bogoLabel(p.bogo.buyQuantity, p.bogo.getQuantity, p.bogo.freeDiscountPercent, p.bogo.freeWeightGrams),
         ownerType: p.ownerType,
         seller: p.sellerId ? new mongoose.Types.ObjectId(p.sellerId) : undefined,
         fundedBy: p.fundedBy,
@@ -147,6 +149,7 @@ export const buildAppliedPromotionSnapshots = (docs: any[], result: BogoResult) 
         maximumDiscount: p.maximumDiscount || undefined,
         buyQuantity: p.bogo.buyQuantity,
         getQuantity: p.bogo.getQuantity,
+        freeWeightGrams: p.bogo.freeWeightGrams,
         freeDiscountPercent: p.bogo.freeDiscountPercent,
         buyProductIds: p.bogo.buyProductIds || [],
         buyCategoryIds: p.bogo.buyCategoryIds || [],
@@ -155,6 +158,7 @@ export const buildAppliedPromotionSnapshots = (docs: any[], result: BogoResult) 
         sameProductOnly: Boolean(p.bogo.sameProductOnly),
         cycles: a.cycles,
         freeUnits: a.freeUnits.reduce((s, u) => s + u.quantity, 0),
+        totalFreeWeightGrams: a.freeWeightGrams || 0,
         discount: round2(a.discount),
       };
     });
@@ -241,11 +245,12 @@ export const listPublicActivePromotions = async () => {
       id: p.id,
       title: d.title,
       description: d.description,
-      label: bogoLabel(p.bogo.buyQuantity, p.bogo.getQuantity, p.bogo.freeDiscountPercent),
+      label: bogoLabel(p.bogo.buyQuantity, p.bogo.getQuantity, p.bogo.freeDiscountPercent, p.bogo.freeWeightGrams),
       ownerType: p.ownerType,
       sellerId: p.sellerId,
       buyQuantity: p.bogo.buyQuantity,
       getQuantity: p.bogo.getQuantity,
+      freeWeightGrams: p.bogo.freeWeightGrams,
       freeDiscountPercent: p.bogo.freeDiscountPercent,
       buyProductIds: p.bogo.buyProductIds,
       buyCategoryIds: p.bogo.buyCategoryIds,

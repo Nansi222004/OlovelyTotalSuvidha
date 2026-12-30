@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import Customer from "../../../models/Customer";
+import Address from "../../../models/Address";
 import SupportedLanguage from "../../../models/SupportedLanguage";
 import {
   sendSmsOtp as sendSmsOtpService,
@@ -123,6 +124,12 @@ export const verifySmsOtp = asyncHandler(
       }
     }
 
+    // Check if customer has completed upfront profile & address onboarding
+    const trimmedName = (customer.name || "").trim();
+    const hasRealName = Boolean(trimmedName) && trimmedName.toLowerCase() !== "user";
+    const hasAddress = Boolean(await Address.exists({ customer: customer._id }));
+    const profileCompleted = hasRealName && hasAddress;
+
     return res.status(200).json({
       success: true,
       message: isNewUser
@@ -139,9 +146,13 @@ export const verifySmsOtp = asyncHandler(
           refCode: customer.refCode,
           status: customer.status,
           preferredLanguage,
+          profileCompleted,
+          hasAddress,
         },
         isNewUser,
         languageSelected,
+        profileCompleted,
+        hasAddress,
       },
     });
   },

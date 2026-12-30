@@ -254,5 +254,22 @@ const line = (lineId: string, productId: string, unitPrice: number, quantity: nu
   eq("Rider collects ₹0 for a free QC unit (courier collects the ₹199)", ctx.assignedQcCodAmount, 0);
 }
 
+// ── Dynamic 50g+ free weight BOGO ─────────────────────────────────────────────
+{
+  const r = computeBogo([promo("p50", 1, 1, {}, { freeWeightGrams: 50 })], [line("L1", "sugar", 100, 2)]);
+  eq("Free weight 50g: 2 units → 2 cycles → 100g free", r.applications[0]?.freeWeightGrams, 100);
+  eq("Free weight 50g: line freeWeightGrams = 100g", r.lines["L1"].freeWeightGrams, 100);
+  eq("Free weight 50g: discount stays ₹0 (bonus weight)", r.totalDiscount, 0);
+}
+
+{
+  const r = computeBogo(
+    [promo("p250", 2, 1, {}, { freeWeightGrams: 250, sameProductOnly: true })],
+    [line("L1", "rice", 120, 3), line("L2", "dal", 90, 1)],
+  );
+  eq("Free weight 250g sameProductOnly: 3 rice + 1 dal → 1 cycle → 250g free", r.applications[0]?.freeWeightGrams, 250);
+  eq("Free weight 250g: nudge for remaining rice & dal", r.nudges.length > 0, true);
+}
+
 console.log(`\nBOGO engine tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

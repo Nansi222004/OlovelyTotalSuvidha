@@ -71,6 +71,8 @@ export default function Login() {
           refCode: response.data.user.refCode,
           status: response.data.user.status,
           preferredLanguage: response.data.user.preferredLanguage,
+          profileCompleted: response.data.profileCompleted ?? response.data.user.profileCompleted,
+          hasAddress: response.data.hasAddress ?? response.data.user.hasAddress,
         };
 
         // Update auth context with user data
@@ -78,16 +80,17 @@ export default function Login() {
 
         const languageSelected = response.data.languageSelected;
         const userLang = response.data.user.preferredLanguage;
+        const profileCompleted = response.data.profileCompleted ?? response.data.user.profileCompleted ?? true;
         const from = (location.state as any)?.from;
 
-        if (from) {
-          if (userLang) setLanguage(userLang);
-          navigate(from, { replace: true });
-        } else if (languageSelected && userLang) {
+        if (!(languageSelected && userLang)) {
+          navigate('/language-selection', { replace: true, state: from ? { from } : undefined });
+        } else if (!profileCompleted) {
           setLanguage(userLang);
-          navigate('/', { replace: true });
+          navigate('/complete-profile', { replace: true, state: from ? { from } : undefined });
         } else {
-          navigate('/language-selection', { replace: true });
+          setLanguage(userLang);
+          navigate(from || '/', { replace: true });
         }
       }
     } catch (err: any) {

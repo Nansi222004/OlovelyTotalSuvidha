@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useLanguage, LanguageOption, DEFAULT_LANGUAGES } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
 import { updateCustomerLanguage } from "../../../services/api/customerService";
@@ -8,6 +8,7 @@ import userLogo from "@assets/user_logo.jpg";
 
 export const LanguageSelection: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setLanguage, t } = useLanguage();
   const { user, updateUser } = useAuth();
 
@@ -71,8 +72,20 @@ export const LanguageSelection: React.FC = () => {
         });
       }
 
-      // 5. Navigate to Home directly
-      navigate("/", { replace: true });
+      // 5. Redirect to upfront profile & address onboarding if incomplete, otherwise destination
+      const from = (location.state as any)?.from;
+      const needsProfile =
+        user?.userType === "Customer" &&
+        (user.profileCompleted === false ||
+          user.hasAddress === false ||
+          !user.name ||
+          user.name.trim().toLowerCase() === "user");
+
+      if (needsProfile) {
+        navigate("/complete-profile", { replace: true, state: from ? { from } : undefined });
+      } else {
+        navigate(from || "/", { replace: true });
+      }
     } catch (err: any) {
       console.error("Failed to set preferred language:", err);
       setError(err.response?.data?.message || "Failed to save language preference. Please try again.");
