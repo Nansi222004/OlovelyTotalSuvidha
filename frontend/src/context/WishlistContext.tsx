@@ -41,7 +41,7 @@ const normalizeWishlistProducts = (products: any[]): Product[] =>
   }));
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { location } = useLocation();
   const [wishlistProducts, setWishlistProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,7 +50,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   const longitude = location?.longitude;
 
   const refreshWishlist = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || user?.userType !== "Customer") {
       setWishlistProducts([]);
       setLoading(false);
       return;
@@ -73,7 +73,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, latitude, longitude]);
+  }, [isAuthenticated, user?.userType, latitude, longitude]);
 
   useEffect(() => {
     refreshWishlist();

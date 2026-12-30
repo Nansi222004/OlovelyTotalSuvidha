@@ -372,7 +372,7 @@ export const requireApprovedDelivery = [authenticate, requireUserType('Delivery'
  * Optional authentication: Attaches req.user if a valid Bearer token is present,
  * but allows the request to continue unauthenticated if no token or an invalid token is provided.
  */
-export const optionalAuthenticate = (req: Request, res: Response, next: NextFunction): void => {
+export const optionalAuthenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -380,10 +380,31 @@ export const optionalAuthenticate = (req: Request, res: Response, next: NextFunc
       try {
         const decoded = verifyToken(token);
         req.user = decoded;
-        // Same sliding renewal as authenticate (screens that only call public endpoints)
+        // Same sliding renewal as authenticate, preserving tokenVersion and verifying active session
         if (shouldRenewToken(decoded)) {
           try {
-            res.setHeader(REFRESHED_TOKEN_HEADER, generateToken(decoded.userId, decoded.userType, decoded.role));
+            let canRenew = true;
+            let resolvedTokenVersion = decoded.tokenVersion;
+
+            if (decoded.userType === 'Customer' && decoded.userId && mongoose.Types.ObjectId.isValid(decoded.userId)) {
+              const Customer = (await import('../models/Customer')).default;
+              const customer = await Customer.findById(decoded.userId).select('status tokenVersion').lean();
+              resolvedTokenVersion = customer ? Number((customer as any).tokenVersion ?? 0) : undefined;
+              if (
+                !customer ||
+                customer.status === 'Inactive' ||
+                (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion)
+              ) {
+                canRenew = false;
+              }
+            }
+
+            if (canRenew) {
+              res.setHeader(
+                REFRESHED_TOKEN_HEADER,
+                generateToken(decoded.userId, decoded.userType, decoded.role, resolvedTokenVersion)
+              );
+            }
           } catch {
             // keep the current token
           }

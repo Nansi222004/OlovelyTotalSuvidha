@@ -12,7 +12,7 @@ const ADDRESS_TYPES: Array<"Home" | "Work" | "Hotel" | "Other"> = ["Home", "Work
 export default function CompleteProfile() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const { t } = useLanguage();
 
   const initialName =
@@ -259,6 +259,29 @@ export default function CompleteProfile() {
       <div className="fixed -top-24 left-1/2 -translate-x-1/2 w-full max-w-lg h-72 bg-gradient-to-b from-emerald-100/70 via-teal-50/40 to-transparent pointer-events-none -z-10 blur-2xl" />
 
       <div className="w-full max-w-md mx-auto my-auto z-10">
+        <div className="flex items-center justify-between mb-3">
+          <button
+            type="button"
+            onClick={() => navigate("/language-selection", { replace: true, state: { from } })}
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 flex items-center justify-center transition-all active:scale-95 shadow-xs cursor-pointer"
+            aria-label="Go back"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15 18L9 12L15 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate("/login", { replace: true });
+            }}
+            className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+          >
+            Change Number
+          </button>
+        </div>
+
         <div className="flex flex-col items-center text-center mb-5">
           <div className="mb-3 p-2 bg-white/90 rounded-2xl shadow-xs border border-slate-100">
             <img src={userLogo} alt="Olovely Total Suvidha" className="w-28 h-auto max-h-10 object-contain" />

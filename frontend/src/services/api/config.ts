@@ -167,12 +167,18 @@ api.interceptors.response.use(
     if (error?.response) applyRefreshedToken(error.response);
     const status = error.response?.status;
     const errorCode = error.response?.data?.code;
+    const sentAuthHeader = String(error.config?.headers?.Authorization || '');
+    const sentToken = sentAuthHeader.startsWith('Bearer ') ? sentAuthHeader.slice(7).trim() : '';
+    const isCurrentToken = (panel: UserPanel) => !sentToken || readPanelToken(panel) === sentToken;
     const isCustomerDeleted = errorCode === 'CUSTOMER_DELETED';
     const isDeliveryDeleted = errorCode === 'DELIVERY_PARTNER_DELETED';
     const isSellerDeleted = errorCode === 'SELLER_DELETED';
 
     // 1. Explicit Customer-deleted / invalid session detection
     if (isCustomerDeleted) {
+      if (!isCurrentToken('customer')) {
+        return Promise.reject(error);
+      }
       clearCustomerSession({
         sessionExpiredMessage: 'Your account is no longer available. Please log in again.',
       });
@@ -186,6 +192,9 @@ api.interceptors.response.use(
 
     // 2. Explicit Delivery Partner-deleted / invalid session detection
     if (isDeliveryDeleted) {
+      if (!isCurrentToken('delivery')) {
+        return Promise.reject(error);
+      }
       clearDeliverySession({
         sessionExpiredMessage: 'Your delivery partner account is no longer available. Please log in again.',
       });
@@ -199,6 +208,9 @@ api.interceptors.response.use(
 
     // 3. Explicit Seller-deleted / invalid session detection
     if (isSellerDeleted) {
+      if (!isCurrentToken('seller')) {
+        return Promise.reject(error);
+      }
       clearSellerSession({
         sessionExpiredMessage: 'Your seller account is no longer available. Please log in again.',
       });
@@ -226,6 +238,11 @@ api.interceptors.response.use(
 
         const apiUrl = error.config?.url || "";
         const panel = getPanelFromContext(undefined, apiUrl || currentPath);
+
+        // Ignore stale 401s from a previous token after the user has already re-authenticated
+        if (!isCurrentToken(panel)) {
+          return Promise.reject(error);
+        }
 
         let redirectPath = "/login";
         if (panel === 'admin') redirectPath = "/admin/login";

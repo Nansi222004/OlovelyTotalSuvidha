@@ -13,7 +13,10 @@ export const LanguageSelection: React.FC = () => {
   const { user, updateUser } = useAuth();
 
   const [languages, setLanguages] = useState<LanguageOption[]>(DEFAULT_LANGUAGES);
-  const [selectedLanguage, setSelectedLanguage] = useState<string>("");
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(() => {
+    const lang = user?.preferredLanguage;
+    return typeof lang === "string" && lang.trim() ? lang.trim() : "";
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
