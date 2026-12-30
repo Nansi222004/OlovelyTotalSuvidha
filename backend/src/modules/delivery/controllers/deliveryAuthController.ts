@@ -180,6 +180,13 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   if (existingDelivery) {
     // Allow updating an unfinished/unverified Inactive signup with matching mobile (e.g., user went Back from OTP)
     if (existingDelivery.status === "Inactive" && existingDelivery.mobile === mobile && !(existingDelivery as any).mobileVerified) {
+      const emailConflict = await Delivery.findOne({ email, _id: { $ne: existingDelivery._id } }).select("_id").lean();
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "Delivery partner already exists with this email",
+        });
+      }
       await Delivery.updateOne(
         { _id: existingDelivery._id },
         {

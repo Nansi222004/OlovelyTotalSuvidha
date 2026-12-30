@@ -54,6 +54,15 @@ export default function DeliverySettings() {
 
     try {
       await updateSettings({ [key]: value });
+      window.dispatchEvent(
+        new CustomEvent('olovely:delivery-settings-updated', {
+          detail: {
+            notifications: key === 'notifications' ? value : notificationsEnabled,
+            location: key === 'location' ? value : locationEnabled,
+            sound: key === 'sound' ? value : soundEnabled,
+          },
+        })
+      );
       showToast('Settings updated', 'success');
     } catch (error) {
       console.error("Failed to update settings", error);

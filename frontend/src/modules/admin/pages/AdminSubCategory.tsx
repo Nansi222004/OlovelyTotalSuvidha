@@ -102,11 +102,18 @@ export default function AdminSubCategory() {
     }
   };
 
-  // Backend handles filtering, so we just use the subCategories directly
-  const totalPages = Math.ceil(subCategories.length / entriesPerPage);
+  const sortedSubCategories = [...subCategories].sort((a, b) => {
+    if (!sortColumn) return 0;
+    const aVal = String((a as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    const bVal = String((b as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+    if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+  const totalPages = Math.ceil(sortedSubCategories.length / entriesPerPage);
   const startIndex = (currentPage - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
-  const displayedSubCategories = subCategories.slice(startIndex, endIndex);
+  const displayedSubCategories = sortedSubCategories.slice(startIndex, endIndex);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { createOrder, getMyOrders, getOrderById, refreshDeliveryOtp } from "../modules/customer/controllers/customerOrderController";
-import { authenticate } from "../middleware/auth";
+import { authenticate, requireUserType } from "../middleware/auth";
 
 const router = Router();
 
 console.log('customerOrderRoutes is being loaded');
 
-// Protected routes (must be logged in)
-router.use(authenticate);
+// Protected routes (must be logged in as Customer)
+router.use(authenticate, requireUserType("Customer"));
 
 router.post("/", createOrder);
 router.get("/", getMyOrders);

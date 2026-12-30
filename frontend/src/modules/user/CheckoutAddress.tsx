@@ -16,7 +16,7 @@ export default function CheckoutAddress() {
 
   // Navigation state params
   const stateData = (location.state as any) || {};
-  const editAddress = stateData.editAddress as OrderAddress | undefined;
+  const editAddress = stateData.editAddress as (OrderAddress & Partial<Address>) | undefined;
   const initialLocation = stateData.initialLocation as {
     latitude?: number;
     longitude?: number;
@@ -28,12 +28,21 @@ export default function CheckoutAddress() {
   } | undefined;
   const returnTo = stateData.returnTo || '/checkout';
 
+  const rawEditAddress = (editAddress?.address || '').trim();
+  const editCommaIdx = rawEditAddress.indexOf(',');
+  const fallbackEditFlat = rawEditAddress
+    ? (editCommaIdx > 0 ? rawEditAddress.slice(0, editCommaIdx).trim() : rawEditAddress)
+    : '';
+  const fallbackEditStreet = rawEditAddress && editCommaIdx > 0
+    ? rawEditAddress.slice(editCommaIdx + 1).trim()
+    : '';
+
   // Form state
   const [formData, setFormData] = useState({
-    name: editAddress?.name || '',
+    name: editAddress?.name || editAddress?.fullName || '',
     phone: editAddress?.phone || '',
-    flat: editAddress?.flat || '',
-    street: editAddress?.street || initialLocation?.street || '',
+    flat: editAddress?.flat || fallbackEditFlat,
+    street: editAddress?.street || fallbackEditStreet || initialLocation?.street || '',
     landmark: editAddress?.landmark || initialLocation?.landmark || '',
     city: editAddress?.city || initialLocation?.city || '',
     state: editAddress?.state || initialLocation?.state || '',

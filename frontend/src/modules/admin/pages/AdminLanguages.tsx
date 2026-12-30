@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "../../../hooks/useTranslation";
+import { useToast } from "../../../context/ToastContext";
 import api from "../../../services/api/config";
 
 interface LanguageItem {
@@ -27,6 +28,7 @@ interface UITranslationKey {
 
 export default function AdminLanguages() {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const [languages, setLanguages] = useState<LanguageItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
@@ -222,8 +224,9 @@ export default function AdminLanguages() {
       if (res.data?.success) {
         setUiKeys(res.data.data);
       }
-    } catch (err) {
-      // Ignore
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast(msg || "Failed to load translation keys", "error");
     } finally {
       setLoadingKeys(false);
     }
@@ -237,8 +240,9 @@ export default function AdminLanguages() {
         fetchLanguageKeys(activeLangCode);
         fetchLanguages();
       }
-    } catch (err) {
-      // Ignore
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast(msg || "Failed to save translation", "error");
     }
   };
 

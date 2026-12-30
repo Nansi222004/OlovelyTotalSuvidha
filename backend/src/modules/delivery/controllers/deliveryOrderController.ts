@@ -512,7 +512,7 @@ export const updateOrderStatus = asyncHandler(
 
     // Riders may only move an order through pickup. "Delivered" must go through the customer's
     // OTP (verify-otp endpoint) and "Picked up" through the at-the-store pickup check.
-    const RIDER_SETTABLE_STATUSES = ["Ready for pickup", "Picked up", "Out for Delivery"];
+    const RIDER_SETTABLE_STATUSES = ["Picked up", "Out for Delivery"];
     if (status === "Delivered") {
       return res.status(400).json({
         success: false,
@@ -531,8 +531,8 @@ export const updateOrderStatus = asyncHandler(
       // continue to "Out for Delivery" without the at-the-store check.
       const pickupConfirmedByStaff =
         status === "Out for Delivery" && (order.status === "Picked up" || qcCtx.displayStatus === "Picked up");
-      // Legacy orders without pickup records keep working; otherwise every store must be confirmed.
-      if (!pickupConfirmedByStaff && pickups.length > 0 && !pickups.every((p: any) => p.pickedUpAt)) {
+      const hasUnconfirmedStorePickup = pickups.length === 0 || !pickups.every((p: any) => p.pickedUpAt);
+      if (!pickupConfirmedByStaff && hasUnconfirmedStorePickup) {
         return res.status(400).json({
           success: false,
           message: "Confirm pickup at each store first (you must be within 500 m of the store).",
@@ -999,16 +999,40 @@ export const verifyDeliveryOtpController = asyncHandler(
           updatedOrder.deliveredAt = new Date();
         }
 
-        // Same rule as the manual "Delivered" status path: once the whole order is delivered,
-        // COD cash has been collected by the rider, so the order is Paid. Previously the OTP
-        // path left COD orders "Pending" forever (customer saw unpaid; dashboard revenue,
-        // which counts Delivered + Paid, skipped them).
-        if (updatedOrder.status === "Delivered" && updatedOrder.paymentStatus !== "Refunded") {
-          updatedOrder.paymentStatus = "Paid";
-        }
+        const nextParentStatus = updatedOrder.status;
+        const nextPaymentStatus =
+          updatedOrder.status === "Delivered" && updatedOrder.paymentStatus !== "Refunded"
+            ? "Paid"
+            : updatedOrder.paymentStatus;
 
-        updatedOrder.deliveryBoyStatus = "Delivered";
-        await updatedOrder.save();
+        const atomicClaim = await Order.findOneAndUpdate(
+          {
+            _id: updatedOrder._id,
+            ...(nextParentStatus === "Delivered"
+              ? { status: { $ne: "Delivered" } }
+              : { deliveryBoyStatus: { $ne: "Delivered" } }),
+          },
+          {
+            $set: {
+              status: nextParentStatus,
+              deliveryBoyStatus: "Delivered",
+              paymentStatus: nextPaymentStatus,
+              ...(updatedOrder.deliveredAt ? { deliveredAt: updatedOrder.deliveredAt } : {}),
+              ...(updatedOrder.fulfillmentGroups ? { fulfillmentGroups: updatedOrder.fulfillmentGroups } : {}),
+            },
+          },
+          { new: true }
+        );
+        if (!atomicClaim) {
+          return res.status(200).json({
+            success: true,
+            message: "Order is already delivered",
+            data: { orderId: id, status: "Delivered" },
+          });
+        }
+        updatedOrder.status = atomicClaim.status;
+        updatedOrder.paymentStatus = atomicClaim.paymentStatus;
+        updatedOrder.deliveryBoyStatus = atomicClaim.deliveryBoyStatus;
         await DeliveryAssignment.findOneAndUpdate(
           { order: updatedOrder._id, deliveryBoy: deliveryId },
           { $set: { status: "Delivered", deliveredAt: new Date() } },
@@ -1092,13 +1116,29 @@ export const checkSellerProximity = asyncHandler(
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    if (!sellerId || latitude === undefined || longitude === undefined) {
+    if (!sellerId) {
       return res
         .status(400)
         .json({
           success: false,
           message: "Seller ID, latitude, and longitude are required",
         });
+    }
+
+    const latNum = latitude === null || latitude === "" ? NaN : Number(latitude);
+    const lngNum = longitude === null || longitude === "" ? NaN : Number(longitude);
+    if (
+      !Number.isFinite(latNum) ||
+      !Number.isFinite(lngNum) ||
+      latNum < -90 ||
+      latNum > 90 ||
+      lngNum < -180 ||
+      lngNum > 180
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid latitude (-90..90) and longitude (-180..180) are required",
+      });
     }
 
     const order = await Order.findById(id).populate("items");
@@ -1140,13 +1180,13 @@ export const checkSellerProximity = asyncHandler(
     // Calculate distance using locationHelper
     const { calculateDistance } = await import("../../../utils/locationHelper");
     const distance = calculateDistance(
-      latitude,
-      longitude,
+      latNum,
+      lngNum,
       seller.latitude,
       seller.longitude,
     );
 
-    const withinRange = distance <= 0.5; // 500m = 0.5km
+    const withinRange = Number.isFinite(distance) && distance <= 0.5; // 500m = 0.5km
 
     return res.status(200).json({
       success: true,
@@ -1174,13 +1214,29 @@ export const confirmSellerPickup = asyncHandler(
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    if (!sellerId || latitude === undefined || longitude === undefined) {
+    if (!sellerId) {
       return res
         .status(400)
         .json({
           success: false,
           message: "Seller ID, latitude, and longitude are required",
         });
+    }
+
+    const latNum = latitude === null || latitude === "" ? NaN : Number(latitude);
+    const lngNum = longitude === null || longitude === "" ? NaN : Number(longitude);
+    if (
+      !Number.isFinite(latNum) ||
+      !Number.isFinite(lngNum) ||
+      latNum < -90 ||
+      latNum > 90 ||
+      lngNum < -180 ||
+      lngNum > 180
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid latitude (-90..90) and longitude (-180..180) are required",
+      });
     }
 
     const order = await Order.findById(id).populate("items");
@@ -1222,13 +1278,13 @@ export const confirmSellerPickup = asyncHandler(
 
     const { calculateDistance } = await import("../../../utils/locationHelper");
     const distance = calculateDistance(
-      latitude,
-      longitude,
+      latNum,
+      lngNum,
       seller.latitude,
       seller.longitude,
     );
 
-    if (distance > 0.5) {
+    if (!Number.isFinite(distance) || distance > 0.5) {
       // 500m = 0.5km
       return res.status(400).json({
         success: false,

@@ -5,6 +5,7 @@ import {
   sendOTP,
   verifyOTP,
 } from "../../../services/api/auth/deliveryAuthService";
+import { updateProfile } from "../../../services/api/delivery/deliveryService";
 import { removeAuthToken } from "../../../services/api/config";
 import { uploadDocument } from "../../../services/api/uploadService";
 import { validateDocumentFile, compressImage } from "../../../utils/imageUpload";
@@ -160,39 +161,6 @@ export default function DeliverySignUp() {
     setError("");
 
     try {
-      // Upload documents if provided
-      let drivingLicenseUrl = formData.drivingLicenseUrl;
-      let nationalIdentityCardUrl = formData.nationalIdentityCardUrl;
-
-      if (drivingLicenseFile || nationalIdentityCardFile) {
-        setUploadingDocs(true);
-        try {
-          if (drivingLicenseFile) {
-            const fileToUpload = drivingLicenseFile.type.startsWith('image/')
-              ? await compressImage(drivingLicenseFile)
-              : drivingLicenseFile;
-            const drivingLicenseResult = await uploadDocument(
-              fileToUpload,
-              "olovely/delivery/documents"
-            );
-            drivingLicenseUrl = drivingLicenseResult.secureUrl;
-          }
-
-          if (nationalIdentityCardFile) {
-            const fileToUpload = nationalIdentityCardFile.type.startsWith('image/')
-              ? await compressImage(nationalIdentityCardFile)
-              : nationalIdentityCardFile;
-            const nationalIdResult = await uploadDocument(
-              fileToUpload,
-              "olovely/delivery/documents"
-            );
-            nationalIdentityCardUrl = nationalIdResult.secureUrl;
-          }
-        } finally {
-          setUploadingDocs(false);
-        }
-      }
-
       const response = await register({
         name: formData.name,
         mobile: formData.mobile,
@@ -201,8 +169,8 @@ export default function DeliverySignUp() {
         address: formData.address,
         city: formData.city,
         pincode: formData.pincode || undefined,
-        drivingLicense: drivingLicenseUrl || undefined,
-        nationalIdentityCard: nationalIdentityCardUrl || undefined,
+        drivingLicense: formData.drivingLicenseUrl || undefined,
+        nationalIdentityCard: formData.nationalIdentityCardUrl || undefined,
         accountName: formData.accountName || undefined,
         bankName: formData.bankName || undefined,
         accountNumber: formData.accountNumber || undefined,
@@ -246,7 +214,50 @@ export default function DeliverySignUp() {
             userType: "Delivery",
           });
         }
-        navigate("/delivery");
+
+        if (drivingLicenseFile || nationalIdentityCardFile) {
+          setUploadingDocs(true);
+          try {
+            let drivingLicenseUrl = formData.drivingLicenseUrl;
+            let nationalIdentityCardUrl = formData.nationalIdentityCardUrl;
+
+            if (drivingLicenseFile) {
+              const fileToUpload = drivingLicenseFile.type.startsWith("image/")
+                ? await compressImage(drivingLicenseFile)
+                : drivingLicenseFile;
+              const drivingLicenseResult = await uploadDocument(
+                fileToUpload,
+                "olovely/delivery/documents"
+              );
+              drivingLicenseUrl = drivingLicenseResult.secureUrl;
+            }
+
+            if (nationalIdentityCardFile) {
+              const fileToUpload = nationalIdentityCardFile.type.startsWith("image/")
+                ? await compressImage(nationalIdentityCardFile)
+                : nationalIdentityCardFile;
+              const nationalIdResult = await uploadDocument(
+                fileToUpload,
+                "olovely/delivery/documents"
+              );
+              nationalIdentityCardUrl = nationalIdResult.secureUrl;
+            }
+
+            if (drivingLicenseUrl || nationalIdentityCardUrl) {
+              await updateProfile({
+                drivingLicense: drivingLicenseUrl || undefined,
+                nationalIdentityCard: nationalIdentityCardUrl || undefined,
+              });
+            }
+          } catch (uploadErr) {
+            console.error("Post-OTP document upload failed:", uploadErr);
+          } finally {
+            setUploadingDocs(false);
+          }
+        }
+
+        const userStatus = response.data?.user?.status;
+        navigate(userStatus === "Active" ? "/delivery" : "/delivery/under-review");
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || err.message || "Invalid OTP. Please try again.");

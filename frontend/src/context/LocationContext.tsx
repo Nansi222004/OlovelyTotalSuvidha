@@ -494,32 +494,33 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        let city = '';
+        let localityCity = '';
+        let adminArea2City = '';
+        let sublocalityCity = '';
         let state = '';
         let pincode = '';
 
-        // Improved address component parsing - prioritize more specific types
+        // Collect address components first so sublocality never overwrites locality/city
         addressComponents.forEach((component: { types?: string[]; long_name?: string; short_name?: string }) => {
           const types = component.types || [];
-          // City: prefer locality, then sublocality, then administrative_area_level_2
-          if (!city) {
-            if (types.includes('locality')) {
-              city = component.long_name || '';
-            } else if (types.includes('sublocality') || types.includes('sublocality_level_1')) {
-              city = component.long_name || city;
-            } else if (types.includes('administrative_area_level_2') && !city) {
-              city = component.long_name || city;
-            }
+          const name = component.long_name || '';
+          if (types.includes('locality') && !localityCity) {
+            localityCity = name;
+          } else if (types.includes('administrative_area_level_2') && !adminArea2City) {
+            adminArea2City = name;
+          } else if ((types.includes('sublocality') || types.includes('sublocality_level_1')) && !sublocalityCity) {
+            sublocalityCity = name;
           }
           // State: administrative_area_level_1
           if (!state && types.includes('administrative_area_level_1')) {
-            state = component.long_name || '';
+            state = name;
           }
           // Pincode: postal_code
           if (!pincode && types.includes('postal_code')) {
-            pincode = component.long_name || '';
+            pincode = name;
           }
         });
+        const city = localityCity || adminArea2City || sublocalityCity;
 
         // Clean the formatted address to remove Plus Codes
         const rawAddress = result.formatted_address || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
@@ -575,9 +576,15 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const updateLocation = useCallback(async (newLocation: Location): Promise<void> => {
     console.log('[LocationContext] Updating location manually:', newLocation.address);
 
-    // Validate location data
-    if (!newLocation.latitude || !newLocation.longitude ||
-      isNaN(newLocation.latitude) || isNaN(newLocation.longitude)) {
+    // Validate location data (allow valid 0 coordinates)
+    if (
+      newLocation.latitude === undefined ||
+      newLocation.latitude === null ||
+      newLocation.longitude === undefined ||
+      newLocation.longitude === null ||
+      isNaN(newLocation.latitude) ||
+      isNaN(newLocation.longitude)
+    ) {
 
       throw new Error('Invalid location coordinates');
     }

@@ -78,11 +78,24 @@ export const updateDeliveryLocation = asyncHandler(
     const { orderId, latitude, longitude } = req.body;
     const deliveryBoyId = req.user?.userId;
 
-    // Validate inputs
-    if (!orderId || !latitude || !longitude) {
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    if (
+      !orderId ||
+      latitude === undefined ||
+      latitude === null ||
+      longitude === undefined ||
+      longitude === null ||
+      !Number.isFinite(latNum) ||
+      !Number.isFinite(lngNum) ||
+      latNum < -90 ||
+      latNum > 90 ||
+      lngNum < -180 ||
+      lngNum > 180
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Order ID, latitude, and longitude are required",
+        message: "Order ID and valid latitude/longitude are required",
       });
     }
 
@@ -210,10 +223,23 @@ export const updateGeneralLocation = asyncHandler(
     const { latitude, longitude } = req.body;
     const deliveryBoyId = req.user?.userId;
 
-    if (!latitude || !longitude) {
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    if (
+      latitude === undefined ||
+      latitude === null ||
+      longitude === undefined ||
+      longitude === null ||
+      !Number.isFinite(latNum) ||
+      !Number.isFinite(lngNum) ||
+      latNum < -90 ||
+      latNum > 90 ||
+      lngNum < -180 ||
+      lngNum > 180
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Latitude and longitude are required",
+        message: "Valid latitude and longitude are required",
       });
     }
 
@@ -374,10 +400,23 @@ export const getSellersInRadius = asyncHandler(
   async (req: Request, res: Response) => {
     const { latitude, longitude } = req.query;
 
-    if (!latitude || !longitude) {
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    if (
+      latitude === undefined ||
+      latitude === null ||
+      longitude === undefined ||
+      longitude === null ||
+      !Number.isFinite(latNum) ||
+      !Number.isFinite(lngNum) ||
+      latNum < -90 ||
+      latNum > 90 ||
+      lngNum < -180 ||
+      lngNum > 180
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Latitude and longitude are required",
+        message: "Valid latitude and longitude are required",
       });
     }
 
@@ -401,8 +440,11 @@ export const getSellersInRadius = asyncHandler(
           distanceField: "distanceFromDeliveryBoy", // in meters
           spherical: true,
           key: "location",
-          // We can't filter by a field's value in $geoNear directly for maxDistance
-          // so we'll filter in the next stage
+          query: {
+            status: "Approved",
+            isShopClosed: { $ne: true },
+            vendorType: { $in: ["QUICK_COMMERCE", "HYBRID"] },
+          },
         },
       },
       {

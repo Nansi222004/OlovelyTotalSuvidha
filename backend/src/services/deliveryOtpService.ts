@@ -6,7 +6,10 @@ const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 Minutes Expiry
 const MAX_OTP_ATTEMPTS = 5;
 
 export const isDefaultOtpMode = (): boolean => {
-  return String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true"
+  );
 };
 
 /**

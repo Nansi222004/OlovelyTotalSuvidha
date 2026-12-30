@@ -100,7 +100,7 @@ export default function SellerOrderDetail() {
       if (pref === 'Admin') {
         payload.deliveryPreference = 'Admin';
       } else if (pref === 'SellerRider') {
-        payload.deliveryPreference = 'Admin';
+        payload.deliveryPreference = 'SellerRider';
       }
       const response = await updateOrderStatus(orderDetail.id, payload);
       if (response.success) {
@@ -386,6 +386,7 @@ export default function SellerOrderDetail() {
                       <>
                         <option value="Processed">Processed (Packed)</option>
                         <option value="Shipped">Shipped (In Transit)</option>
+                        {orderStatus === 'On the way' && <option value="On the way">On the way</option>}
                         <option value="Delivered">Delivered</option>
                         <option value="Cancelled">Cancelled</option>
                         {orderStatus === 'Rejected' && <option value="Rejected">Rejected</option>}

@@ -175,6 +175,14 @@ PaymentSchema.index({ order: 1 });
 PaymentSchema.index({ customer: 1 });
 PaymentSchema.index({ status: 1 });
 PaymentSchema.index({ paymentDate: -1 });
+PaymentSchema.index(
+  { razorpayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { razorpayPaymentId: { $type: "string", $gt: "" } },
+    name: "uniq_razorpayPaymentId_nonempty",
+  }
+);
 
 const Payment = (mongoose.models.Payment as mongoose.Model<IPayment>) || mongoose.model<IPayment>("Payment", PaymentSchema);
 

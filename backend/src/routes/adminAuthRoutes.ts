@@ -15,5 +15,6 @@ router.post("/verify-otp", loginRateLimiter, adminAuthController.verifyOTP);
 
 // Register route (restricted to authenticated Super Admins)
 router.post("/register", authenticate, authorize("Super Admin"), adminAuthController.register);
+router.post("/logout", authenticate, adminAuthController.logout);
 
 export default router;

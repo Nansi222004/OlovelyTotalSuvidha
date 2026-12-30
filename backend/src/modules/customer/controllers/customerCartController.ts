@@ -173,6 +173,13 @@ const buildUnifiedCartResponse = async (
     pincode?: string
 ) => {
     const qcItems: any[] = [];
+    let cachedEcomServiceability: Awaited<ReturnType<typeof evaluateEcommerce>> | null = null;
+    const getCachedEcomServiceability = async () => {
+        if (!cachedEcomServiceability) {
+            cachedEcomServiceability = await evaluateEcommerce(pincode, checkPincode);
+        }
+        return cachedEcomServiceability;
+    };
     const ecomItems: any[] = [];
     const unavailableItems: any[] = [];
 
@@ -261,7 +268,7 @@ const buildUnifiedCartResponse = async (
                 });
                 continue;
             }
-            const serviceability = await evaluateEcommerce(pincode, checkPincode);
+            const serviceability = await getCachedEcomServiceability();
             if (serviceability.isServiceable === false) {
                 unavailableItems.push({
                     ...itemWithStock,

@@ -36,7 +36,8 @@ export default function Cart() {
     const moq = item.wholesaleMinimumQuantity || (item.product as any)?.wholesaleMinimumQuantity || 1;
     const isBelowMoq = Boolean(item.isWholesale) && typeof item.availableStock === 'number' && item.availableStock < moq;
     const isInsuff = !isOos && typeof item.availableStock === 'number' && item.availableStock > 0 && item.quantity > item.availableStock;
-    return isOos || isInsuff || isBelowMoq || Boolean(item.isStockBelowMoq);
+    const isQtyBelowMoq = Boolean(item.isWholesale) && item.quantity < moq;
+    return isOos || isInsuff || isBelowMoq || isQtyBelowMoq || Boolean(item.isStockBelowMoq);
   });
 
   const handleCheckout = () => {
@@ -483,6 +484,12 @@ export default function Cart() {
                 <span className="font-medium text-green-600">-₹{promotionDiscount.toLocaleString('en-IN')}</span>
               </div>
             )}
+            {smallCartFee > 0 && (
+              <div className="flex justify-between text-neutral-700 md:text-base">
+                <span>Small Cart Fee</span>
+                <span className="font-medium">₹{smallCartFee.toLocaleString('en-IN')}</span>
+              </div>
+            )}
             <div className="flex justify-between text-neutral-700 md:text-base">
               <span>{t("customer.platformFee", "Platform Fee")}</span>
               <span className="font-medium">₹{platformFee.toLocaleString('en-IN')}</span>
@@ -505,10 +512,12 @@ export default function Cart() {
               variant="default"
               size="lg"
               onClick={handleCheckout}
-              disabled={!meetsMinimumOrder}
+              disabled={!meetsMinimumOrder || hasStockIssues}
               className="w-full md:py-3 md:text-lg"
             >
-              {meetsMinimumOrder
+              {hasStockIssues
+                ? "Resolve stock issues to continue"
+                : meetsMinimumOrder
                 ? t("customer.proceedToCheckout", "Proceed to Checkout")
                 : `Add ₹${amountNeededForMinimumOrder.toLocaleString('en-IN')} more`}
             </Button>

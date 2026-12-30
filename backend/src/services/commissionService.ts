@@ -597,34 +597,50 @@ export const reverseCommissions = async (orderId: string) => {
     }
 
     for (const commission of commissions) {
-      // Only reverse if status is Paid
-      if (commission.status === "Paid") {
+      if (commission.status === "Cancelled") continue;
+
+      const userId =
+        commission.type === "SELLER"
+          ? commission.seller
+          : commission.deliveryBoy;
+      const amountToReverse =
+        commission.type === "SELLER"
+          ? round2(commission.orderAmount - commission.commissionAmount)
+          : commission.commissionAmount;
+
+      if (commission.status === "Pending") {
         commission.status = "Cancelled";
         await commission.save({ session });
-
-        // Debit from wallet
-        const userId =
-          commission.type === "SELLER"
-            ? commission.seller
-            : commission.deliveryBoy;
-        const userType = commission.type;
-
-        if (userId) {
+      } else if (commission.status === "OnHold") {
+        if (commission.type === "SELLER" && userId && amountToReverse > 0) {
+          await Seller.updateOne(
+            { _id: userId, onHoldBalance: { $gte: amountToReverse } },
+            { $inc: { onHoldBalance: -amountToReverse } },
+            { session }
+          );
+        }
+        commission.status = "Cancelled";
+        await commission.save({ session });
+      } else if (commission.status === "Paid") {
+        if (userId && amountToReverse > 0) {
           const { debitWallet } = await import("./walletManagementService");
-          // Seller was credited orderAmount - commissionAmount (net), not the commission itself.
-          const amountToReverse =
-            commission.type === "SELLER"
-              ? round2(commission.orderAmount - commission.commissionAmount)
-              : commission.commissionAmount;
-          await debitWallet(
+          const debitRes = await debitWallet(
             userId.toString(),
-            userType,
+            commission.type,
             amountToReverse,
             `Commission reversal for cancelled order`,
             orderId,
             session,
+            `REV_${commission._id}`
           );
+          if (!debitRes.success) {
+            throw new Error(
+              `Failed to reverse Paid commission ${commission._id}: ${debitRes.message || "Insufficient balance"}`
+            );
+          }
         }
+        commission.status = "Cancelled";
+        await commission.save({ session });
       }
     }
 

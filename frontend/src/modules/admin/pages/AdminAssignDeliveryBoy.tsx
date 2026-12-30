@@ -152,10 +152,16 @@ export default function AdminAssignDeliveryBoy() {
                     </div>
                 </div>
                 <div className="bg-white p-4 rounded-xl border border-neutral-200 shadow-sm">
-                    <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider">Total Efficiency</p>
+                    <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider">Available Riders</p>
                     <div className="mt-2 flex items-baseline justify-between">
-                        <p className="text-2xl font-bold text-neutral-900">94%</p>
-                        <span className="bg-neutral-50 text-neutral-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Average</span>
+                        <p className="text-2xl font-bold text-neutral-900">
+                            {deliveryBoys.length > 0
+                                ? `${Math.round((deliveryBoys.filter((d) => d.available === 'Available').length / deliveryBoys.length) * 100)}%`
+                                : '0%'}
+                        </p>
+                        <span className="bg-neutral-50 text-neutral-700 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                            {deliveryBoys.filter((d) => d.available === 'Available').length}/{deliveryBoys.length} Active
+                        </span>
                     </div>
                 </div>
             </div>

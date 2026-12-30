@@ -167,7 +167,21 @@ export default function DeliveryOrderDetail() {
         orderRoomSocketRef.current = socket;
 
         socket.on('connect', () => {
+            setSocketConnected(true);
             socket.emit('join-order-room', id);
+        });
+
+        socket.on('disconnect', () => {
+            setSocketConnected(false);
+        });
+
+        socket.on('order-cancelled', (data: any) => {
+            if (data?.orderId === idRef.current) {
+                setOrder((prev: any) => prev ? { ...prev, status: 'Cancelled' } : null);
+                setSellerLocations([]);
+                showToast(data.message || 'Order has been cancelled. You are now available for the next order.', 'info');
+                setTimeout(() => navigate('/delivery'), 500);
+            }
         });
 
         socket.on('order-updated', (data: any) => {
@@ -211,6 +225,7 @@ export default function DeliveryOrderDetail() {
 
         return () => {
             orderRoomSocketRef.current = null;
+            setSocketConnected(false);
             socket.disconnect();
         };
     }, [id]);
@@ -698,90 +713,15 @@ export default function DeliveryOrderDetail() {
     const socketRef = useRef<any>(null);
     const [socketConnected, setSocketConnected] = useState(false);
 
-    // Initialize Socket
-    useEffect(() => {
-        let isMounted = true;
-        let socket: any = null;
-
-        const initializeSocket = async () => {
-            try {
-                const [{ io }, { getSocketBaseURL, getAuthToken }] = await Promise.all([
-                    import('socket.io-client'),
-                    import('../../../services/api/config')
-                ]);
-
-                if (!isMounted) return;
-
-                const baseURL = getSocketBaseURL();
-                const token = getAuthToken();
-
-                socket = io(baseURL, {
-                    auth: { token },
-                    transports: ['websocket', 'polling'],
-                    reconnection: true,
-                    reconnectionAttempts: 5,
-                    reconnectionDelay: 2000
-                });
-
-                socket.on('connect', () => {
-                    if (isMounted) {
-                        console.log('✅ Delivery Socket Connected:', socket.id);
-                        setSocketConnected(true);
-                    }
-                });
-
-                socket.on('disconnect', (reason: string) => {
-                    if (isMounted) {
-                        console.log('❌ Delivery Socket Disconnected:', reason);
-                        setSocketConnected(false);
-                    }
-                });
-
-                socket.on('connect_error', (error: any) => {
-                    if (isMounted && error.message !== 'Invalid namespace') {
-                        console.warn('⚠️ Delivery Socket Connection Notice:', error.message);
-                    }
-                });
-
-                // Listen for order cancellation — delivery boy should know and become available for next order
-                socket.on('order-cancelled', (data: any) => {
-                    if (isMounted && data.orderId === idRef.current) {
-                        console.log('Order cancelled event received:', data);
-                        setOrder((prev: any) => prev ? { ...prev, status: 'Cancelled' } : null);
-                        setSellerLocations([]);
-                        showToast(data.message || 'Order has been cancelled. You are now available for the next order.', 'info');
-                        setTimeout(() => navigate('/delivery'), 500);
-                    }
-                });
-
-                socketRef.current = socket;
-            } catch (err) {
-                console.error('Failed to initialize socket:', err);
-            }
-        };
-
-        initializeSocket();
-
-        return () => {
-            isMounted = false;
-            if (socket) {
-                console.log('🔌 Disconnecting delivery socket...');
-                socket.disconnect();
-                socketRef.current = null;
-            }
-        };
-    }, []);
-
-    // Helper to get socket (for use in other effects)
-    const getSocket = useCallback(() => socketRef.current, []);
-
+    // Helper to get unified order-room socket
+    const getSocket = useCallback(() => orderRoomSocketRef.current, []);
 
     // Update delivery boy location from geolocation updates (Socket)
     useEffect(() => {
         if (!id || !order) return;
 
         const shouldTrack = order.status && order.status !== 'Delivered' && order.status !== 'Cancelled' && order.status !== 'Returned';
-        const socket = socketRef.current;
+        const socket = orderRoomSocketRef.current;
 
         if (shouldTrack && socketConnected && socket) {
             const updateLocation = async () => {

@@ -7,6 +7,7 @@ import connectDB from "./config/db";
 import routes from "./routes";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFound } from "./middleware/notFound";
+import { apiRateLimiter } from "./middleware/rateLimiter";
 import { ensureDefaultAdmin } from "./utils/ensureDefaultAdmin";
 import { seedHeaderCategories } from "./utils/seedHeaderCategories";
 import { initializeSocket } from "./socket/socketService";
@@ -18,8 +19,13 @@ import { applyRazorpayMode } from "./config/razorpayEnv";
 dotenv.config();
 applyRazorpayMode();
 
+if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET environment variable is required in production");
+}
+
 // Server Instance
 const app: Application = express();
+app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
 // Helper to clean origin string (remove quotes, trailing slashes, whitespace)
@@ -114,6 +120,18 @@ const corsOptions = {
 
 // Apply compression middleware - Reduces payload size effectively
 app.use(compression());
+
+// Basic security headers (defense-in-depth)
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-XSS-Protection", "0");
+  next();
+});
+
+// Apply general API rate limiter (excludes /health and /webhook routes)
+app.use("/api", apiRateLimiter);
 
 // Apply CORS middleware - This handles everything including preflight
 app.use(cors(corsOptions));

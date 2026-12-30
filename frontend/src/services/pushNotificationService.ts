@@ -241,9 +241,13 @@ export async function initializePushNotifications(): Promise<void> {
 /**
  * Remove FCM token from backend
  */
-export async function removeFCMToken(panelOrUserType?: string, explicitToken?: string): Promise<void> {
+export async function removeFCMToken(
+    panelOrUserType?: string,
+    explicitToken?: string,
+    savedFcmToken?: string
+): Promise<void> {
     try {
-        const savedToken = localStorage.getItem('fcm_token_web');
+        const savedToken = savedFcmToken || localStorage.getItem('fcm_token_web');
         if (!savedToken) {
             return;
         }

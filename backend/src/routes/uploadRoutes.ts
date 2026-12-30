@@ -95,7 +95,8 @@ router.post(
  */
 router.post(
   "/document",
-  // authenticate, // Removed to allow unauthenticated uploads for registration
+  authenticate,
+  requireUserType("Admin", "Seller", "Delivery"),
   uploadDocument.single("document"),
   handleUploadError,
   asyncHandler(async (req: Request, res: Response) => {
@@ -149,7 +150,8 @@ router.post(
  */
 router.post(
   "/documents",
-  // authenticate, // Removed
+  authenticate,
+  requireUserType("Admin", "Seller", "Delivery"),
   uploadMultipleDocuments.array("documents", 5), // Max 5 documents
   handleUploadError,
   asyncHandler(async (req: Request, res: Response) => {
@@ -217,6 +219,42 @@ router.delete(
         success: false,
         message: "Public ID is required",
       });
+    }
+
+    const reqUser = req.user;
+    if (reqUser?.userType === "Seller") {
+      const Product = (await import("../models/Product")).default;
+      const Seller = (await import("../models/Seller")).default;
+      const escapedPublicId = publicId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const publicIdRegex = new RegExp(escapedPublicId);
+      const sellerOwnsFolder = publicId.includes(`/${reqUser.userId}/`);
+
+      const [ownsProductAsset, ownsSellerAsset] = sellerOwnsFolder
+        ? [true, true]
+        : await Promise.all([
+            Product.exists({
+              seller: reqUser.userId,
+              $or: [
+                { mainImage: publicIdRegex },
+                { galleryImages: publicIdRegex },
+              ],
+            }),
+            Seller.exists({
+              _id: reqUser.userId,
+              $or: [
+                { profile: publicIdRegex },
+                { idProof: publicIdRegex },
+                { addressProof: publicIdRegex },
+              ],
+            }),
+          ]);
+
+      if (!ownsProductAsset && !ownsSellerAsset) {
+        return res.status(403).json({
+          success: false,
+          message: "You do not have permission to delete this asset",
+        });
+      }
     }
 
     await deleteImage(publicId);

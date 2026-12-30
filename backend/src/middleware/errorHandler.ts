@@ -42,6 +42,11 @@ export const errorHandler = (
     // content of message is usually sufficient
   }
 
+  // Mask internal error details on 5xx responses in production
+  if (statusCode >= 500 && process.env.NODE_ENV === 'production') {
+    message = 'Internal Server Error';
+  }
+
   res.status(statusCode).json({
     success: false,
     ...(err.apiCode && { code: err.apiCode }),

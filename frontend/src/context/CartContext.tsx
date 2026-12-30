@@ -612,8 +612,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (cartItemId && item.id) {
           return item.id !== cartItemId;
         }
-        const itemProductId = item.product.id || item.product._id;
-        return itemProductId !== productId;
+        if (itemToRemove?.id && item.id) {
+          return item.id !== itemToRemove.id;
+        }
+        return item !== itemToRemove;
       })
     );
 
@@ -783,6 +785,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setQcDeliveryFee(undefined);
     setEcomShippingFee(undefined);
     setCartCharges(undefined);
+    if (!isAuthenticated || user?.userType !== 'Customer') {
+      return;
+    }
     try {
       await apiClearCart();
     } catch (error) {

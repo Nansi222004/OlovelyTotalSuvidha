@@ -137,7 +137,26 @@ export default function AdminPendingOrders() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    let exportList = filteredAndSortedOrders;
+    try {
+      const res = await getOrdersByStatus("Pending", {
+        page: 1,
+        limit: 10000,
+        search: searchQuery || undefined,
+      });
+      if (res.success && Array.isArray(res.data)) {
+        exportList = res.data;
+      }
+    } catch {
+      // Fallback to currently loaded list
+    }
+
     const headers = [
       "Order ID",
       "Customer Name",
@@ -148,19 +167,19 @@ export default function AdminPendingOrders() {
       "Delivery Status",
       "Total Amount",
     ];
-    const csvContent = [
-      headers.join(","),
-      ...filteredAndSortedOrders.map((order) =>
+    const csvContent = "\uFEFF" + [
+      headers.map(escapeCsv).join(","),
+      ...exportList.map((order) =>
         [
-          `"${order.orderNumber || ""}"`,
-          `"${order.customerName || (typeof order.customer === 'object' ? order.customer?.name : '') || ""}"`,
-          `"${order.customerPhone || (typeof order.customer === 'object' ? order.customer?.phone : '') || ""}"`,
-          `"${(order.deliveryAddress?.address || '').replace(/"/g, '""')}"`,
-          `"${order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-IN') : ''}"`,
-          `"${order.status || ""}"`,
-          `"${order.deliveryBoyStatus || "Not Assigned"}"`,
-          `"${order.total?.toFixed(2) || "0.00"}"`,
-        ].join(",")
+          order.orderNumber || "",
+          order.customerName || (typeof order.customer === 'object' ? order.customer?.name : '') || "",
+          order.customerPhone || (typeof order.customer === 'object' ? order.customer?.phone : '') || "",
+          order.deliveryAddress?.address || "",
+          order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-IN') : '',
+          order.status || "",
+          order.deliveryBoyStatus || "Not Assigned",
+          order.total?.toFixed(2) || "0.00",
+        ].map(escapeCsv).join(",")
       ),
     ].join("\n");
 
@@ -297,7 +316,11 @@ export default function AdminPendingOrders() {
             onClick={() => {
               setCurrentPage(1);
               setLoading(true);
-              getOrdersByStatus("Pending", { page: 1, limit: parseInt(entriesPerPage) })
+              getOrdersByStatus("Pending", {
+                page: 1,
+                limit: parseInt(entriesPerPage),
+                search: searchQuery || undefined,
+              })
                 .then(res => { if (res.success) { setOrders(res.data); setTotalEntries(res.pagination?.total ?? res.data.length); } })
                 .finally(() => setLoading(false));
             }}

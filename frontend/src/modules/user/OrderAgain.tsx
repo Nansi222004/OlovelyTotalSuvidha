@@ -46,11 +46,9 @@ export default function OrderAgain() {
     e.preventDefault();
     e.stopPropagation();
 
-    // Mark this order as added
-    setAddedOrders(prev => new Set(prev).add(order.id));
-
     // Add each item from the order to the cart sequentially, preserving variant and wholesale mode
     const validItems = (order.items || []).filter((item: any) => item?.product);
+    let anySucceeded = false;
     for (const item of validItems) {
       const prodId = item.product.id || item.product._id;
       const itemVariantId =
@@ -86,8 +84,9 @@ export default function OrderAgain() {
           itemVariantTitle,
           existingCartItem.id
         );
+        anySucceeded = true;
       } else {
-        await addToCart(
+        const added = await addToCart(
           {
             ...item.product,
             id: prodId,
@@ -98,7 +97,11 @@ export default function OrderAgain() {
           item.quantity || 1,
           itemIsWholesale
         );
+        if (added) anySucceeded = true;
       }
+    }
+    if (anySucceeded) {
+      setAddedOrders(prev => new Set(prev).add(order.id));
     }
   };
 
@@ -430,7 +433,12 @@ export default function OrderAgain() {
 
                     {/* Bottom Link */}
                     <div
-                      onClick={() => navigate(`/category/${product.categoryId || 'all'}`)}
+                      onClick={() => {
+                        const catId = typeof product.categoryId === 'object'
+                          ? (product.categoryId?._id || product.categoryId?.id)
+                          : product.categoryId;
+                        navigate(`/category/${catId || 'all'}`);
+                      }}
                       className="w-full bg-green-100 text-green-800 text-[9px] font-bold py-1 rounded-lg flex items-center justify-between px-1.5 hover:bg-green-200 transition-colors mt-auto cursor-pointer"
                     >
                       <span>{t("customer.seeMoreLikeThis", "See more like this")}</span>

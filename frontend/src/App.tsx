@@ -277,6 +277,9 @@ const AdminTicketDetail = lazyWithRetry(
 const AdminHomeSection = lazyWithRetry(
   () => import("./modules/admin/pages/AdminHomeSection"), "AdminHomeSection"
 );
+const AdminShopByStore = lazyWithRetry(
+  () => import("./modules/admin/pages/AdminShopByStore"), "AdminShopByStore"
+);
 const AdminBestsellerCards = lazyWithRetry(
   () => import("./modules/admin/pages/AdminBestsellerCards"), "AdminBestsellerCards"
 );
@@ -1048,6 +1051,10 @@ function App() {
                                       <Route
                                         path="payments"
                                         element={<AdminPayments />}
+                                      />
+                                      <Route
+                                        path="shop-by-store"
+                                        element={<AdminShopByStore />}
                                       />
                                       <Route
                                         path="wallet"

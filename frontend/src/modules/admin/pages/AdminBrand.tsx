@@ -77,11 +77,18 @@ export default function AdminBrand() {
     }
   };
 
-  // Backend handles filtering, so we just use the brands directly
-  const totalPages = Math.ceil(brands.length / entriesPerPage);
+  const sortedBrands = [...brands].sort((a, b) => {
+    if (!sortColumn) return 0;
+    const aVal = String((a as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    const bVal = String((b as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+    if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+  const totalPages = Math.ceil(sortedBrands.length / entriesPerPage);
   const startIndex = (currentPage - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
-  const displayedBrands = brands.slice(startIndex, endIndex);
+  const displayedBrands = sortedBrands.slice(startIndex, endIndex);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

@@ -36,7 +36,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     return res.status(401).json({ success: false, message: "Invalid email or password" });
   }
 
-  const token = generateToken(admin._id.toString(), "Admin", admin.role);
+  const token = generateToken(admin._id.toString(), "Admin", admin.role, Number(admin.tokenVersion ?? 0));
   return res.status(200).json({
     success: true,
     message: "Login successful",
@@ -98,7 +98,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   });
 
   // Generate token
-  const token = generateToken(admin._id.toString(), "Admin", admin.role);
+  const token = generateToken(admin._id.toString(), "Admin", admin.role, Number(admin.tokenVersion ?? 0));
 
   return res.status(201).json({
     success: true,
@@ -115,4 +115,13 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
       },
     },
   });
+});
+
+/** Logout admin by incrementing tokenVersion so existing JWTs are revoked. */
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  const userId = req.user?.userId;
+  if (userId) {
+    await Admin.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+  }
+  return res.status(200).json({ success: true, message: "Logged out successfully" });
 });

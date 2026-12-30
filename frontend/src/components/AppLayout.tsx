@@ -592,7 +592,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scrollbar-hide pb-24 md:pb-8">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={isLocationEnabled && userLocation ? 'content' : 'location-check'}
+                key="main-content"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

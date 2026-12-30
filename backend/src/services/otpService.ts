@@ -12,10 +12,14 @@ const DEFAULT_OTP_ACCOUNTS: Record<string, Set<string>> = {
 };
 
 function isDefaultOtpMode(): boolean {
-  return String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true"
+  );
 }
 
 function isAccountDefaultOtpEnabled(mobile?: string, userType?: UserType): boolean {
+  if (process.env.NODE_ENV === "production") return false;
   if (isDefaultOtpMode()) return true;
   if (!mobile || !userType) return false;
   const mobile10 = normalizeMobileTo10(mobile);

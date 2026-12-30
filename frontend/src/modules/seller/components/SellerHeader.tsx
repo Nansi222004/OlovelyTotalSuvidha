@@ -267,21 +267,21 @@ export default function SellerHeader({ onMenuClick, isSidebarOpen }: SellerHeade
         <div className="hidden md:flex items-center gap-4 lg:gap-6">
           <button
             onClick={() => navigate('/seller/orders')}
-            className={`relative px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors ${isActive('/seller/orders') ? 'text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
+            className={`relative px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors border-b-2 ${isActive('/seller/orders') ? 'text-teal-700 border-teal-600 font-semibold' : 'text-neutral-600 border-transparent hover:text-neutral-900'
               }`}
           >
             {t("common.orders", "Orders")}
           </button>
           <button
             onClick={() => navigate('/seller/return-order')}
-            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${(isActive('/seller/return-order') || isActive('/seller/return')) ? 'text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
+            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap border-b-2 ${(isActive('/seller/return-order') || isActive('/seller/return')) ? 'text-teal-700 border-teal-600 font-semibold' : 'text-neutral-600 border-transparent hover:text-neutral-900'
               }`}
           >
             {t("seller.returnOrder", "Return Order")}
           </button>
           <button
             onClick={() => navigate('/seller/wallet')}
-            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${isActive('/seller/wallet') ? 'text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
+            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap border-b-2 ${isActive('/seller/wallet') ? 'text-teal-700 border-teal-600 font-semibold' : 'text-neutral-600 border-transparent hover:text-neutral-900'
               }`}
           >
             {t("seller.wallet", "Wallet")}

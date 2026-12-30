@@ -339,7 +339,7 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
               <button
                 onClick={() => {
                   setShowAssignPopup(false);
-                  handleStatusUpdate('Accepted', deliveryPreference === 'SellerRider' ? 'Admin' : deliveryPreference);
+                  handleStatusUpdate('Accepted', deliveryPreference);
                 }}
                 className="px-5 py-2 text-sm font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
                 disabled={loading}

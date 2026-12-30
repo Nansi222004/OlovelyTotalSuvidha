@@ -197,7 +197,7 @@ export default function ProductCard({
 
     try {
       if (inCartQty > 0) {
-        await updateQuantity(productId, inCartQty + 1);
+        await updateQuantity(productId, inCartQty + 1, undefined, undefined, cartItem?.id);
       } else {
         const initialQty = isWholesaleActive ? wholesaleMoq : 1;
         await addToCart(product, addButtonRef.current, initialQty, isWholesaleActive);

@@ -4010,9 +4010,10 @@ export default function Checkout() {
                           </div>
                         ) : (
                           <button
-                            onClick={() =>
-                              meetsMinOrder && handleApplyCoupon(coupon)
-                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (meetsMinOrder) handleApplyCoupon(coupon);
+                            }}
                             disabled={!meetsMinOrder || isValidatingCoupon}
                             className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
                               meetsMinOrder
@@ -4053,20 +4054,30 @@ export default function Checkout() {
           <button
             onClick={handlePlaceOrder}
             disabled={
-              cart.items.length === 0 || isProcessingOrder || !meetsMinimumOrder || hasStockIssues
+              cart.items.length === 0 ||
+              isProcessingOrder ||
+              !meetsMinimumOrder ||
+              hasStockIssues ||
+              addressUnavailableItems.length > 0
             }
             className={`w-full py-3 px-4 font-bold text-sm uppercase tracking-wide transition-colors ${
-              cart.items.length > 0 && !isProcessingOrder && meetsMinimumOrder && !hasStockIssues
+              cart.items.length > 0 &&
+              !isProcessingOrder &&
+              meetsMinimumOrder &&
+              !hasStockIssues &&
+              addressUnavailableItems.length === 0
                 ? "bg-green-600 text-white hover:bg-green-700 cursor-pointer"
                 : "bg-neutral-300 text-neutral-500 cursor-not-allowed"
             }`}>
             {isProcessingOrder
               ? "Processing..."
-              : hasStockIssues
-                ? "Adjust Stock to Place Order"
-                : !meetsMinimumOrder
-                  ? `Add ₹${amountNeededForMinimumOrder.toLocaleString("en-IN")} more`
-                  : "Place Order"}
+              : addressUnavailableItems.length > 0
+                ? "Remove Unavailable Items to Proceed"
+                : hasStockIssues
+                  ? "Adjust Stock to Place Order"
+                  : !meetsMinimumOrder
+                    ? `Add ₹${amountNeededForMinimumOrder.toLocaleString("en-IN")} more`
+                    : "Place Order"}
           </button>
         ) : (
           <button

@@ -385,11 +385,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const currentToken = tokenRef.current;
     const userType = currentUser?.userType || getPanelFromContext(undefined, window.location.pathname);
     const currentAuthToken = currentToken || getAuthToken(userType);
+    const savedFcmToken =
+      typeof localStorage !== "undefined" ? localStorage.getItem("fcm_token_web") || undefined : undefined;
 
     // Remove FCM token association & revoke session token on backend before clearing local auth
     if (currentAuthToken) {
       import("../services/pushNotificationService").then(({ removeFCMToken }) => {
-        removeFCMToken(userType, currentAuthToken).catch((error) => {
+        removeFCMToken(userType, currentAuthToken, savedFcmToken).catch((error) => {
           console.error("Failed to remove FCM token on logout:", error);
         });
       });

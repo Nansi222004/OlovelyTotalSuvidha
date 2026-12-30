@@ -267,7 +267,7 @@ export const getDashboardStats = asyncHandler(
         cashBalance: deliveryPartner.cashCollected, // This field stores total cash holding
         pendingOrders: actionablePendingOrders.length,
         allOrders: result.allOrdersToday,
-        returnOrders: activeReturnPickupsCount || result.returnOrdersToday,
+        returnOrders: activeReturnPickupsCount,
         returnItems: activeReturnPickupsCount,
         todayEarning: Math.round(todayEarning * 100) / 100,
         totalEarning: Math.round(totalEarning * 100) / 100,

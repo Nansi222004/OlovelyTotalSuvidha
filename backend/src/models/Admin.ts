@@ -8,6 +8,7 @@ export interface IAdmin extends Document {
   email: string;
   role: 'Super Admin' | 'Admin';
   password: string;
+  tokenVersion?: number;
   createdAt: Date;
   updatedAt: Date;
   // FCM Push Notification Tokens
@@ -64,6 +65,10 @@ const AdminSchema = new Schema<IAdmin>(
       required: [true, 'Password is required'],
       minlength: [6, 'Password must be at least 6 characters'],
       select: false, // Don't return password by default
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     // FCM Push Notification Tokens
     fcmTokens: {

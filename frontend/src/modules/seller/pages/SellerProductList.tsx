@@ -229,6 +229,7 @@ export default function SellerProductList() {
       variation:
         variation.title || variation.value || variation.name || "Default",
       stock: variation.stock !== undefined ? variation.stock : ((product as any).stock ?? 0),
+      unlimitedStock: Boolean((variation as any).unlimitedStock || (product as any).unlimitedStock),
       isPopular: product.popular,
       productId: product._id,
       rating: product.rating || 0,
@@ -335,7 +336,7 @@ export default function SellerProductList() {
         <div className="text-sm text-blue-500">
           <Link to="/seller" className="cursor-pointer hover:underline">Home</Link>{" "}
           <span className="text-neutral-400">/</span>{" "}
-          <span className="text-neutral-600">Dashboard</span>
+          <span className="text-neutral-600">Product List</span>
         </div>
       </div>
 

@@ -50,6 +50,8 @@ export default function AdminManageCustomer() {
           limit: number;
           status?: "Active" | "Inactive";
           search?: string;
+          sortBy?: string;
+          sortOrder?: "asc" | "desc";
         } = {
           page: currentPage,
           limit: parseInt(entriesPerPage),
@@ -61,6 +63,10 @@ export default function AdminManageCustomer() {
 
         if (searchQuery) {
           params.search = searchQuery;
+        }
+        if (sortField) {
+          params.sortBy = sortField === "id" ? "_id" : sortField;
+          params.sortOrder = sortDirection;
         }
 
         const response = await getAllCustomers(params);
@@ -101,6 +107,8 @@ export default function AdminManageCustomer() {
     entriesPerPage,
     statusFilter,
     searchQuery,
+    sortField,
+    sortDirection,
   ]);
 
   const handleSort = (field: SortField) => {

@@ -28,10 +28,14 @@ function DeliveryLayoutContent({ children }: DeliveryLayoutContentProps) {
   } = useDeliveryOrderNotifications();
   const [showPushBanner, setShowPushBanner] = useState(false);
   const [pushEnabling, setPushEnabling] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   // Count total actionable pending delivery assignments
   const actionableCount = (currentNotification ? 1 : 0) + notificationQueue.length;
-  const { autoplayBlocked, enableAndPlaySound } = useRingtoneAlert('/assets/sound/delivery-alert.mp3', actionableCount > 0);
+  const { autoplayBlocked, enableAndPlaySound } = useRingtoneAlert(
+    '/assets/sound/delivery-alert.mp3',
+    actionableCount > 0 && soundEnabled
+  );
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -40,12 +44,26 @@ function DeliveryLayoutContent({ children }: DeliveryLayoutContentProps) {
         if (profile?.name) {
           setUserName(profile.name);
         }
+        if (typeof profile?.settings?.sound === 'boolean') {
+          setSoundEnabled(profile.settings.sound);
+        }
       } catch (error) {
         console.error('Failed to fetch profile in layout:', error);
       }
     };
 
     fetchProfile();
+
+    const handleSettingsUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ sound?: boolean }>).detail;
+      if (typeof detail?.sound === 'boolean') {
+        setSoundEnabled(detail.sound);
+      }
+    };
+    window.addEventListener('olovely:delivery-settings-updated', handleSettingsUpdate);
+    return () => {
+      window.removeEventListener('olovely:delivery-settings-updated', handleSettingsUpdate);
+    };
   }, [setUserName]);
 
   useEffect(() => {

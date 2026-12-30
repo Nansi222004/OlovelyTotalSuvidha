@@ -13,6 +13,13 @@ const getStatusColor = (status: string) => {
       return 'bg-yellow-100 text-yellow-700';
     case 'Received':
       return 'bg-neutral-100 text-neutral-700';
+    case 'Pending':
+      return 'bg-amber-100 text-amber-700';
+    case 'Cancelled':
+    case 'Rejected':
+      return 'bg-red-100 text-red-700';
+    case 'Returned':
+      return 'bg-purple-100 text-purple-700';
     default:
       return 'bg-neutral-100 text-neutral-700';
   }
@@ -70,7 +77,7 @@ const getOrderChannelBadge = (order: any) => {
 };
 
 export default function Orders() {
-  const { orders, refreshOrders } = useOrders();
+  const { orders, loading, refreshOrders } = useOrders();
   const { t } = useTranslation();
 
   // Orders were loaded only once at app start, so orders placed or updated afterwards (another
@@ -79,6 +86,15 @@ export default function Orders() {
     refreshOrders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  if (loading && orders.length === 0) {
+    return (
+      <div className="px-4 md:px-6 lg:px-8 py-12 md:py-16 text-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600 mx-auto mb-3" />
+        <p className="text-neutral-500 text-sm">Loading your orders...</p>
+      </div>
+    );
+  }
 
   if (orders.length === 0) {
     return (

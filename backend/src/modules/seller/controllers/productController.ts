@@ -518,6 +518,7 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
     });
   } else if (stock === "outOfStock") {
     query.stock = 0;
+    query.unlimitedStock = { $ne: true };
     query["variations.unlimitedStock"] = { $ne: true };
   } else if (stock === "lowStock") {
     query.$and = query.$and || [];

@@ -639,16 +639,22 @@ export class ShiprocketProvider implements IThirdPartyCommerceProvider {
 
     try {
       // Query-before-create recovers if the remote create succeeded before the local save.
-      const listed = await shiprocketHttpClient.request<any>({
-        method: 'GET',
-        url: '/v1/external/orders/processing/return',
-      });
-      const returnOrders = Array.isArray(listed?.data?.data)
-        ? listed.data.data
-        : listed?.data || listed?.orders || [];
-      const existing = Array.isArray(returnOrders)
-        ? returnOrders.find((item: any) => String(item.channel_order_id || item.order_id) === request.idempotencyKey)
-        : undefined;
+      let existing: any;
+      for (let page = 1; page <= 5 && !existing; page++) {
+        const listed = await shiprocketHttpClient.request<any>({
+          method: 'GET',
+          url: '/v1/external/orders/processing/return',
+          params: { page, per_page: 100 },
+        });
+        const returnOrders = Array.isArray(listed?.data?.data)
+          ? listed.data.data
+          : listed?.data || listed?.orders || [];
+        if (!Array.isArray(returnOrders) || returnOrders.length === 0) break;
+        existing = returnOrders.find(
+          (item: any) => String(item.channel_order_id || item.order_id) === request.idempotencyKey
+        );
+        if (returnOrders.length < 100) break;
+      }
       const response: any = existing || await shiprocketHttpClient.request({
         method: 'POST',
         url: SHIPROCKET_RETURN_ENDPOINT,

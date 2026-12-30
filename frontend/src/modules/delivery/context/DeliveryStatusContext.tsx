@@ -90,6 +90,9 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
       if (!token) return;
       const profile = await getDeliveryProfile();
       setIsOnlineLocal(profile?.isOnline === true);
+      if (typeof profile?.settings?.location === 'boolean') {
+        setLocationSettingEnabled(profile.settings.location);
+      }
     } catch (error) {
       // Keep the last known state on transient profile/network failures. A failed
       // refresh must never be interpreted as an intentional Go Offline action.
@@ -131,16 +134,31 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const [locationSettingEnabled, setLocationSettingEnabled] = useState<boolean>(true);
+
+  useEffect(() => {
+    const handleSettingsUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ location?: boolean }>).detail;
+      if (typeof detail?.location === 'boolean') {
+        setLocationSettingEnabled(detail.location);
+      }
+    };
+    window.addEventListener('olovely:delivery-settings-updated', handleSettingsUpdate);
+    return () => {
+      window.removeEventListener('olovely:delivery-settings-updated', handleSettingsUpdate);
+    };
+  }, []);
+
   // Location Tracking Logic
   useEffect(() => {
-    if (isOnline) {
+    if (isOnline && locationSettingEnabled) {
       startTracking();
     } else {
       stopTracking();
     }
 
     return () => stopTracking();
-  }, [isOnline]);
+  }, [isOnline, locationSettingEnabled]);
 
   const startTracking = (highAccuracy = true) => {
     if (!navigator.geolocation) {
@@ -252,6 +270,9 @@ export function DeliveryStatusProvider({ children }: { children: ReactNode }) {
         lastUpdateTimeRef.current = Date.now();
         try {
           await updateGeneralLocation(fix.latitude, fix.longitude);
+          const sellersData = await getSellersInRadius(fix.latitude, fix.longitude);
+          setSellersInRangeCount(sellersData.count);
+          setSellersInRange(sellersData.sellers);
         } catch (error) {
           lastUpdateTimeRef.current = 0;
           console.error("Failed to save location after going online", error);

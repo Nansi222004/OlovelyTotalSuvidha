@@ -18,13 +18,22 @@ export default function AdminPayments() {
             setLoading(true);
             const response = await getCommissionReport();
             if (response.success) {
-                // Mock payment data from commissions
-                setPayments(response.data.commissions || []);
+                const allRows: Array<{ type?: string; status?: string; commissionAmount?: number }> = response.data.commissions || [];
+                setPayments(allRows);
+                const sellerIncome = allRows
+                    .filter((c) => c.type === 'SELLER')
+                    .reduce((sum, c) => sum + (Number(c.commissionAmount) || 0), 0);
+                const riderPayouts = allRows
+                    .filter((c) => c.type === 'DELIVERY_BOY')
+                    .reduce((sum, c) => sum + (Number(c.commissionAmount) || 0), 0);
+                const pendingIncome = allRows
+                    .filter((c) => c.type === 'SELLER' && c.status === 'Pending')
+                    .reduce((sum, c) => sum + (Number(c.commissionAmount) || 0), 0);
                 setSummary({
-                    total: response.data.summary?.totalCommissions || 0,
-                    successful: response.data.summary?.totalCommissions || 0,
-                    failed: 0,
-                    pending: response.data.summary?.pendingCommissions || 0,
+                    total: sellerIncome,
+                    successful: sellerIncome - pendingIncome,
+                    failed: riderPayouts,
+                    pending: pendingIncome,
                 });
             }
         } catch (error: any) {
@@ -49,20 +58,20 @@ export default function AdminPayments() {
             {/* Summary Cards */}
             <div className="grid md:grid-cols-4 gap-4 mb-6">
                 <div className="bg-white rounded-xl p-4 shadow-sm">
-                    <p className="text-sm text-gray-600 mb-1">Total Payments</p>
+                    <p className="text-sm text-gray-600 mb-1">Seller Commission Income</p>
                     <p className="text-2xl font-bold text-gray-900">₹{summary.total.toFixed(2)}</p>
                 </div>
                 <div className="bg-white rounded-xl p-4 shadow-sm">
-                    <p className="text-sm text-gray-600 mb-1">Successful</p>
+                    <p className="text-sm text-gray-600 mb-1">Settled Income</p>
                     <p className="text-2xl font-bold text-green-600">₹{summary.successful.toFixed(2)}</p>
                 </div>
                 <div className="bg-white rounded-xl p-4 shadow-sm">
-                    <p className="text-sm text-gray-600 mb-1">Pending</p>
+                    <p className="text-sm text-gray-600 mb-1">Pending Income</p>
                     <p className="text-2xl font-bold text-orange-600">₹{summary.pending.toFixed(2)}</p>
                 </div>
                 <div className="bg-white rounded-xl p-4 shadow-sm">
-                    <p className="text-sm text-gray-600 mb-1">Failed</p>
-                    <p className="text-2xl font-bold text-red-600">₹{summary.failed.toFixed(2)}</p>
+                    <p className="text-sm text-gray-600 mb-1">Delivery Payouts</p>
+                    <p className="text-2xl font-bold text-amber-600">₹{summary.failed.toFixed(2)}</p>
                 </div>
             </div>
 
@@ -78,7 +87,9 @@ export default function AdminPayments() {
                             className="flex justify-between items-center p-4 bg-gray-50 rounded-lg"
                         >
                             <div>
-                                <p className="font-medium">Commission Payment</p>
+                                <p className="font-medium">
+                                    {payment.type === 'SELLER' ? 'Seller Commission (Income)' : 'Delivery Partner Payout'}
+                                </p>
                                 <p className="text-sm text-gray-600">
                                     {payment.type === 'SELLER' ? 'Seller' : 'Delivery Boy'} - Order #{payment.order?.orderNumber || 'N/A'}
                                 </p>
@@ -87,8 +98,10 @@ export default function AdminPayments() {
                                 </p>
                             </div>
                             <div className="text-right">
-                                <p className="font-bold text-green-600">₹{Number(payment.commissionAmount ?? 0).toFixed(2)}</p>
-                                <span className="inline-block px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full mt-1">
+                                <p className={`font-bold ${payment.type === 'SELLER' ? 'text-green-600' : 'text-amber-600'}`}>
+                                    {payment.type === 'SELLER' ? '+' : '-'}₹{Number(payment.commissionAmount ?? 0).toFixed(2)}
+                                </p>
+                                <span className={`inline-block px-2 py-1 text-xs rounded-full mt-1 ${payment.type === 'SELLER' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                                     {payment.status || 'Paid'}
                                 </span>
                             </div>

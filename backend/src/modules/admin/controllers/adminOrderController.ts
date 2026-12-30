@@ -108,6 +108,18 @@ export const getAllOrders = asyncHandler(
     const pageNum = Math.max(parseInt(page as string) || 1, 1);
     const skip = (pageNum - 1) * limitNum;
 
+    const ALLOWED_SORT_FIELDS: Record<string, string> = {
+      orderDate: "orderDate",
+      orderNumber: "orderNumber",
+      customerName: "customerName",
+      total: "total",
+      amount: "total",
+      status: "status",
+      createdAt: "createdAt",
+    };
+    const sortField = ALLOWED_SORT_FIELDS[String(req.query.sortBy || "")] || "orderDate";
+    const sortDir = String(req.query.sortOrder || "desc").toLowerCase() === "asc" ? 1 : -1;
+
     const [orders, total, statsAgg] = await Promise.all([
       Order.find(query)
         .populate("customer", "name email phone")
@@ -119,7 +131,7 @@ export const getAllOrders = asyncHandler(
             select: "sellerName storeName",
           },
         })
-        .sort({ orderDate: -1 })
+        .sort({ [sortField]: sortDir })
         .skip(skip)
         .limit(limitNum),
       Order.countDocuments(query),
@@ -245,7 +257,7 @@ export const getSettlementOrders = asyncHandler(
 
     return res.status(200).json({
       success: true,
-      data: { orders: ordersWithBreakdown, total, page: parseInt(page as string), limit: parseInt(limit as string), pages: Math.ceil(total / parseInt(limit as string)) },
+      data: { orders: ordersWithBreakdown, total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) },
     });
   },
 );
@@ -1016,10 +1028,10 @@ export const getReturnRequests = asyncHandler(
       message: "Return requests fetched successfully",
       data: transformedRequests,
       pagination: {
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
+        page: retPage,
+        limit: retLimit,
         total,
-        pages: Math.ceil(total / parseInt(limit as string)),
+        pages: Math.ceil(total / retLimit),
       },
     });
   },
@@ -1154,11 +1166,33 @@ export const processReturnRequest = asyncHandler(
  */
 export const exportOrders = asyncHandler(
   async (req: Request, res: Response) => {
-    const { status, dateFrom, dateTo } = req.query;
+    const { status, dateFrom, dateTo, search, seller, paymentStatus, channel } = req.query;
     const { IST_TZ, parseIstDateRange } = await import("../../../services/financeKpiService");
 
     const query: any = {};
-    if (status) query.status = status;
+    if (status) {
+      query.status = status;
+    } else {
+      query.status = { $ne: "Pending" };
+    }
+    if (paymentStatus) query.paymentStatus = paymentStatus;
+    if (channel === "QUICK_COMMERCE" || channel === "ECOMMERCE") {
+      query.orderType = channel;
+    }
+    if (search && String(search).trim()) {
+      const escaped = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = new RegExp(escaped, "i");
+      query.$or = [
+        { orderNumber: rx },
+        { customerName: rx },
+        { customerEmail: rx },
+        { customerPhone: rx },
+      ];
+    }
+    if (seller && mongoose.Types.ObjectId.isValid(String(seller))) {
+      const orderIdsForSeller = await OrderItem.distinct("order", { seller: String(seller) });
+      query._id = { $in: orderIdsForSeller };
+    }
     if (dateFrom || dateTo) {
       const istRange = parseIstDateRange(
         dateFrom ? String(dateFrom).slice(0, 10) : undefined,
@@ -1175,6 +1209,12 @@ export const exportOrders = asyncHandler(
       .populate("deliveryBoy", "name mobile")
       .sort({ orderDate: -1 })
       .lean();
+
+    const escapeCsvCell = (raw: unknown): string => {
+      const str = String(raw ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
 
     // Convert to CSV format
     const csvHeaders = [
@@ -1205,9 +1245,9 @@ export const exportOrders = asyncHandler(
       order.deliveryPreference === 'Self' ? 'Legacy Self Assigned' : (order.deliveryBoy ? (order.deliveryBoy as any).name : "Not Assigned"),
     ]);
 
-    const csvContent = [
-      csvHeaders.join(","),
-      ...csvRows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
+    const csvContent = "\uFEFF" + [
+      csvHeaders.map(escapeCsvCell).join(","),
+      ...csvRows.map((row) => row.map(escapeCsvCell).join(",")),
     ].join("\n");
 
     res.setHeader("Content-Type", "text/csv");

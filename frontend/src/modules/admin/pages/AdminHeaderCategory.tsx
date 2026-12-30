@@ -102,10 +102,19 @@ export default function AdminHeaderCategory() {
     String(category.theme || "").toLowerCase().includes(q)
   );
 
-  const totalPages = Math.ceil(filteredCategories.length / entriesPerPage);
+  const sortedCategories = [...filteredCategories].sort((a, b) => {
+    if (!sortColumn) return 0;
+    const aVal = String((a as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    const bVal = String((b as unknown as Record<string, unknown>)[sortColumn] ?? '').toLowerCase();
+    if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+    if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const totalPages = Math.ceil(sortedCategories.length / entriesPerPage);
   const startIndex = (currentPage - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
-  const displayedCategories = filteredCategories.slice(startIndex, endIndex);
+  const displayedCategories = sortedCategories.slice(startIndex, endIndex);
 
   const resetForm = () => {
     setHeaderCategoryName('');

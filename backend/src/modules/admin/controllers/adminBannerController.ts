@@ -65,8 +65,8 @@ export const getBanners = asyncHandler(async (req: Request, res: Response) => {
   if (section) query.commerceSection = section;
   if (isActive !== undefined) query.isActive = isActive === 'true';
 
-  const pageNum = Math.max(1, parseInt(page, 10));
-  const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10)));
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
   const skip = (pageNum - 1) * limitNum;
 
   const [banners, total] = await Promise.all([
@@ -105,7 +105,7 @@ export const createBanner = asyncHandler(async (req: Request, res: Response) => 
   } = req.body;
 
   if (!title) {
-    res.status(400).json({ success: false, message: 'Banner title is required' });
+    return res.status(400).json({ success: false, message: 'Banner title is required' });
   }
 
   const banner = await Banner.create({
@@ -123,7 +123,7 @@ export const createBanner = asyncHandler(async (req: Request, res: Response) => 
     priority: priority ?? 0,
   });
 
-  res.status(201).json({ success: true, data: banner });
+  return res.status(201).json({ success: true, data: banner });
 });
 
 // ---------------------------------------------------------------------------

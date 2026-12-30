@@ -49,6 +49,40 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
         });
     }
 
+    // Validate email & mobile format if provided
+    if (email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+        return res.status(400).json({
+            success: false,
+            message: "Please enter a valid email address",
+        });
+    }
+    if (mobile !== undefined && !/^[0-9]{10}$/.test(String(mobile).trim())) {
+        return res.status(400).json({
+            success: false,
+            message: "Valid 10-digit mobile number is required",
+        });
+    }
+
+    if (email !== undefined) {
+        const cleanEmail = String(email).trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid email address",
+            });
+        }
+    }
+
+    if (mobile !== undefined) {
+        const cleanMobile = String(mobile).trim();
+        if (!/^[0-9]{10}$/.test(cleanMobile)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid 10-digit mobile number is required",
+            });
+        }
+    }
+
     // Check if email is being changed and if it's already in use
     if (email && email !== admin.email) {
         const existingAdmin = await Admin.findOne({ email, _id: { $ne: userId } });

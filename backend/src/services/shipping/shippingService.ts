@@ -349,6 +349,12 @@ export async function createEcommerceShipment(
 
   const { shipmentResult } = await dispatchForwardEcommerceShipment(shipmentRequest, seller, provider);
 
+  // Re-check if the order was cancelled concurrently while waiting for Shiprocket
+  const latestOrder = await Order.findById(orderId).select('status').lean();
+  if (latestOrder?.status === 'Cancelled') {
+    throw new Error('Order was cancelled concurrently while creating shipment');
+  }
+
   // Update fulfillment group state
   group.shippingDetails = {
     carrier: shipmentResult.carrier || 'Shiprocket Courier',
@@ -366,6 +372,11 @@ export async function createEcommerceShipment(
     idempotencyKey,
     ...(codAmount !== undefined ? { codAmount } : {}),
   };
+
+  const postDispatchOrder = await Order.findById(order._id).select('status').lean();
+  if (String(postDispatchOrder?.status) === 'Cancelled' || String(group.status) === 'Cancelled') {
+    throw new Error(`Order ${order.orderNumber} was cancelled concurrently; aborting shipment update.`);
+  }
 
   group.status = 'Shipped';
   await order.save();
@@ -634,26 +645,48 @@ export async function handleShippingWebhook(payload: any, signature?: string, pr
   if (returnRequest) {
     const isReplacement = returnRequest.replacement?.awbNumber === result.awbNumber;
     if (isReplacement) {
-      if (result.statusUpdate === 'Delivered') {
+      const REPL_HIERARCHY: Record<string, number> = {
+        'Replacement Ready': 1,
+        'Forward Shipment Created': 2,
+        'Replacement Shipped': 3,
+        Completed: 4,
+      };
+      const currWeight = REPL_HIERARCHY[returnRequest.status] || 0;
+      if (result.statusUpdate === 'Delivered' && currWeight <= 4) {
         returnRequest.replacement.status = 'DELIVERED';
         returnRequest.status = 'Completed';
         returnRequest.completedAt = new Date();
-      } else if (['Picked Up', 'In Transit', 'Out for Delivery'].includes(result.statusUpdate || '')) {
+      } else if (
+        ['Picked Up', 'In Transit', 'Out for Delivery'].includes(result.statusUpdate || '') &&
+        currWeight < 3
+      ) {
         returnRequest.replacement.status = 'SHIPPED';
         returnRequest.status = 'Replacement Shipped';
       }
       if (result.trackingUrl) returnRequest.replacement.trackingUrl = result.trackingUrl;
       if (result.courierName) returnRequest.replacement.carrier = result.courierName;
     } else {
-      if (result.statusUpdate === 'Delivered' || result.statusUpdate === 'Returned') {
+      const RET_HIERARCHY: Record<string, number> = {
+        'Reverse Shipment Created': 1,
+        'Pickup Pending': 1,
+        'Delivery Partner Assigned': 1,
+        'Picked Up': 2,
+        'In Transit': 3,
+        'Handed To Seller': 4,
+        'QC Pending': 5,
+        'QC Rejected': 6,
+        Completed: 7,
+      };
+      const currWeight = RET_HIERARCHY[returnRequest.status] || 0;
+      if ((result.statusUpdate === 'Delivered' || result.statusUpdate === 'Returned') && currWeight < 4) {
         returnRequest.reverseLogisticsStatus = 'RECEIVED';
         returnRequest.status = 'Handed To Seller';
         returnRequest.handedToSellerAt = new Date();
-      } else if (result.statusUpdate === 'In Transit') {
+      } else if (result.statusUpdate === 'In Transit' && currWeight < 3) {
         returnRequest.reverseLogisticsStatus = 'IN_TRANSIT';
         returnRequest.status = 'In Transit';
         returnRequest.inTransitAt = new Date();
-      } else if (result.statusUpdate === 'Picked Up' || result.statusUpdate === 'Out for Delivery') {
+      } else if ((result.statusUpdate === 'Picked Up' || result.statusUpdate === 'Out for Delivery') && currWeight < 2) {
         returnRequest.reverseLogisticsStatus = 'PICKED_UP';
         returnRequest.status = 'Picked Up';
         returnRequest.pickedUpAt = returnRequest.pickedUpAt || new Date();
@@ -721,9 +754,9 @@ export async function handleShippingWebhook(payload: any, signature?: string, pr
       Processing: 1,
       ReadyForPickup: 2,
       Shipped: 3,
+      ActionRequired: 3,
       OutForDelivery: 4,
       Delivered: 5,
-      ActionRequired: 98,
       Cancelled: 99,
     };
 

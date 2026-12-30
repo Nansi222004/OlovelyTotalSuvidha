@@ -35,20 +35,20 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
         });
     }
 
-    // Update fields if provided
-    if (name) delivery.name = name;
-    if (email) delivery.email = email;
-    if (address) delivery.address = address;
-    if (city) delivery.city = city;
-    if (vehicleNumber) delivery.vehicleNumber = vehicleNumber;
-    if (vehicleType) delivery.vehicleType = vehicleType;
+    // Update fields if provided (allow intentional empty-string clearing on optional fields)
+    if (name !== undefined && String(name).trim()) delivery.name = String(name).trim();
+    if (email !== undefined) delivery.email = String(email).trim();
+    if (address !== undefined) delivery.address = String(address).trim();
+    if (city !== undefined) delivery.city = String(city).trim();
+    if (vehicleNumber !== undefined) delivery.vehicleNumber = String(vehicleNumber).trim();
+    if (vehicleType !== undefined && String(vehicleType).trim()) delivery.vehicleType = String(vehicleType).trim();
 
-    // Bank details updates
-    if (bankName) delivery.bankName = bankName;
-    if (accountNumber) delivery.accountNumber = accountNumber;
-    if (ifscCode) delivery.ifscCode = ifscCode;
-    if (accountName) delivery.accountName = accountName;
-    if (upiId !== undefined) delivery.upiId = upiId ? upiId.trim() : undefined;
+    // Bank details updates (allow intentional clearing)
+    if (bankName !== undefined) delivery.bankName = String(bankName).trim();
+    if (accountNumber !== undefined) delivery.accountNumber = String(accountNumber).trim();
+    if (ifscCode !== undefined) delivery.ifscCode = String(ifscCode).trim();
+    if (accountName !== undefined) delivery.accountName = String(accountName).trim();
+    if (upiId !== undefined) delivery.upiId = upiId ? String(upiId).trim() : undefined;
 
     await delivery.save();
 

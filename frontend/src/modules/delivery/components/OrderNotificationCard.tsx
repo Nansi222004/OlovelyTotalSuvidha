@@ -258,6 +258,7 @@ export default function OrderNotificationCard({
                     </button>
                 </div>
             </div>
+            <audio ref={audioRef} src="/assets/sound/delivery-alert.mp3" preload="auto" />
         </motion.div>
     );
 }

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
 import { getTodayOrders } from '../../../services/api/delivery/deliveryService';
 
@@ -9,20 +9,22 @@ export default function DeliveryOrders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const data = await getTodayOrders();
-        setOrders(Array.isArray(data) ? data : []);
-      } catch (err: any) {
-        setError(err?.response?.data?.message || err.message || 'Failed to load orders');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchOrders();
+  const fetchOrders = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await getTodayOrders();
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err.message || 'Failed to load orders');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -54,8 +56,18 @@ export default function DeliveryOrders() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
-        <p className="text-red-500">{error}</p>
+      <div className="min-h-screen bg-neutral-100 pb-20">
+        <DeliveryHeader />
+        <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+          <p className="text-red-500 mb-3">{error}</p>
+          <button
+            type="button"
+            onClick={fetchOrders}
+            className="px-4 py-2 bg-teal-600 text-white rounded-lg text-sm font-medium"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

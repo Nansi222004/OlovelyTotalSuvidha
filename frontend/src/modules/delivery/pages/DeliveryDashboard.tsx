@@ -269,8 +269,18 @@ export default function DeliveryDashboard() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
-        <p className="text-red-500">{error}</p>
+      <div className="min-h-screen bg-neutral-100 pb-20">
+        <DeliveryHeader />
+        <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+          <p className="text-red-500 mb-3">{error}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 bg-teal-600 text-white rounded-lg text-sm font-medium"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
@@ -406,7 +416,7 @@ export default function DeliveryDashboard() {
           />
           <DashboardCard
             icon={allOrderIcon}
-            title={t("delivery.todaysAllOrder", "Today's All Order")}
+            title={t("delivery.allOrders", "All Orders")}
             value={stats?.allOrders || 0}
             accentColor="#ef4444"
             onClick={() => navigate("/delivery/orders/all")}

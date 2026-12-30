@@ -3,7 +3,7 @@ import en from "../locales/en.json";
 import hi from "../locales/hi.json";
 import mr from "../locales/mr.json";
 import gu from "../locales/gu.json";
-import api from "../services/api/config";
+import api, { API_BASE_URL } from "../services/api/config";
 
 export interface LanguageOption {
   code: string;
@@ -109,7 +109,9 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
       try {
         setIsLoading(true);
         setIsLanguageReady(false);
-        const res = await fetch(`/api/v1/languages/ui-translations?lang=${language}`);
+        const res = await fetch(
+          `${API_BASE_URL}/languages/ui-translations?lang=${encodeURIComponent(language)}`
+        );
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.data && isMounted) {

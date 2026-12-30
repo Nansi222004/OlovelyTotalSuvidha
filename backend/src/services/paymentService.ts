@@ -478,6 +478,25 @@ export const capturePayment = async (
                 } else {
                     await payment.save();
                 }
+            } else {
+                payment.paymentMethod = 'Online';
+                payment.paymentGateway = 'Razorpay';
+                payment.razorpayOrderId = razorpayOrderId;
+                payment.razorpayPaymentId = razorpayPaymentId;
+                payment.razorpaySignature = razorpaySignature;
+                payment.amount = payableAmount;
+                payment.currency = 'INR';
+                payment.status = 'Completed';
+                payment.paidAt = new Date();
+                payment.gatewayResponse = {
+                    success: true,
+                    message: 'Payment captured successfully',
+                };
+                if (session) {
+                    await payment.save({ session });
+                } else {
+                    await payment.save();
+                }
             }
 
             // Update order payment status and allocation fields
@@ -650,7 +669,10 @@ export const processRefund = async (
 
         const alreadyRefunded = round2(payment.refundAmount || 0);
         const refundableRemaining = round2(payment.amount - alreadyRefunded);
-        const requested = round2(amount || refundableRemaining);
+        if (amount !== undefined && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) {
+            throw new Error(`Invalid refund amount: ₹${amount}`);
+        }
+        const requested = round2(amount ?? refundableRemaining);
         // Deterministic fallback: the same payment state + amount gives the same key on a retry.
         const key = idempotencyKey || `PAY_${paymentId}_CUM_${Math.round(alreadyRefunded * 100)}_AMT_${Math.round(requested * 100)}`;
 
@@ -785,8 +807,13 @@ export const handleWebhook = async (
     body: any,
     signature: string,
     io?: any,
-    rawBody?: string
-): Promise<{ success: boolean; message: string }> => {
+    rawBody?: string,
+    headerEventId?: string
+): Promise<{ success: boolean; message: string; retryable?: boolean }> => {
+    let eventId = '';
+    let lockAcquired = false;
+    const ProcessedWebhookEvent = (await import('../models/ProcessedWebhookEvent')).default;
+
     try {
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
@@ -794,7 +821,6 @@ export const handleWebhook = async (
             throw new Error('Razorpay webhook secret not configured');
         }
 
-        // Verify webhook signature over the exact bytes Razorpay sent (fallback: re-serialised JSON)
         const expectedSignature = crypto
             .createHmac('sha256', webhookSecret)
             .update(rawBody ?? JSON.stringify(body))
@@ -806,20 +832,49 @@ export const handleWebhook = async (
             throw new Error('Invalid webhook signature');
         }
 
-        const event = body.event;
+        const event = String(body.event || 'unknown');
+        const payEntity = body.payload?.payment?.entity;
+        const refundEntity = body.payload?.refund?.entity;
+        const qrEntity = body.payload?.qr_code?.entity;
+        const entityKey = refundEntity?.id || payEntity?.id || qrEntity?.id || body.created_at || 'na';
+        eventId = (headerEventId && headerEventId.trim()) || `rzp:${event}:${entityKey}`;
 
-        // Handle different events
+        const existingEvent = await ProcessedWebhookEvent.findOne({ eventId });
+        if (existingEvent) {
+            if (existingEvent.processingState === 'COMPLETED') {
+                return { success: true, message: 'Duplicate webhook event ignored' };
+            }
+            const lockAgeMs = Date.now() - new Date(existingEvent.lockedAt || existingEvent.createdAt).getTime();
+            if (lockAgeMs < 5 * 60 * 1000) {
+                return { success: false, retryable: true, message: 'Webhook event is currently being processed' };
+            }
+            await ProcessedWebhookEvent.deleteOne({ _id: existingEvent._id, processingState: 'PROCESSING' });
+        }
+
+        try {
+            await ProcessedWebhookEvent.create({
+                eventId,
+                provider: 'razorpay',
+                statusUpdate: event,
+                processingState: 'PROCESSING',
+                lockedAt: new Date(),
+            });
+            lockAcquired = true;
+        } catch (dupErr: any) {
+            if (dupErr?.code === 11000) {
+                return { success: true, message: 'Duplicate webhook event ignored' };
+            }
+            throw dupErr;
+        }
+
         switch (event) {
             case 'payment.captured':
-                // Payment was captured successfully
-                if (body.payload?.payment?.entity) {
-                    await handlePaymentCaptured(body.payload.payment.entity, io);
+                if (payEntity) {
+                    await handlePaymentCaptured(payEntity, io);
                 }
                 break;
 
             case 'qr_code.credited': {
-                const qrEntity = body.payload?.qr_code?.entity;
-                const payEntity = body.payload?.payment?.entity;
                 if (
                     qrEntity?.notes?.source === 'DELIVERY_COD_QR' &&
                     qrEntity?.notes?.orderId &&
@@ -838,23 +893,20 @@ export const handleWebhook = async (
             }
 
             case 'payment.failed':
-                // Payment failed
-                if (body.payload?.payment?.entity) {
-                    await handlePaymentFailed(body.payload.payment.entity);
+                if (payEntity) {
+                    await handlePaymentFailed(payEntity);
                 }
                 break;
 
             case 'refund.created':
             case 'refund.processed':
-                // Refund was created or processed
-                if (body.payload?.refund?.entity) {
-                    await handleRefundCreated(body.payload.refund.entity, body.payload?.payment?.entity);
+                if (refundEntity) {
+                    await handleRefundCreated(refundEntity, payEntity);
                 }
                 break;
 
             case 'payment.authorized':
             case 'order.paid':
-                // Acknowledged webhook events
                 console.log(`ℹ️ [Webhook] Acknowledged ${event} event cleanly.`);
                 break;
 
@@ -862,14 +914,23 @@ export const handleWebhook = async (
                 console.log('Unhandled webhook event:', event);
         }
 
+        await ProcessedWebhookEvent.updateOne(
+            { eventId },
+            { $set: { processingState: 'COMPLETED', completedAt: new Date() } }
+        );
+
         return {
             success: true,
             message: 'Webhook processed successfully',
         };
     } catch (error: any) {
+        if (lockAcquired && eventId) {
+            await ProcessedWebhookEvent.deleteOne({ eventId, processingState: 'PROCESSING' }).catch(() => {});
+        }
         console.error('Error handling webhook:', error);
         return {
             success: false,
+            retryable: lockAcquired,
             message: error.message || 'Failed to process webhook',
         };
     }
@@ -878,8 +939,7 @@ export const handleWebhook = async (
 // Helper functions for webhook events with strict idempotency protection
 /** Exported for scripts/reconcileRazorpayPayment.ts (same path the payment.captured webhook uses). */
 export const handlePaymentCaptured = async (payload: any, io?: any) => {
-    try {
-        const razorpayPaymentId = payload.id;
+    const razorpayPaymentId = payload.id;
         const razorpayOrderId = payload.order_id;
         const rawOrderId = payload.notes?.orderId || payload.notes?.order_id || payload.receipt;
 
@@ -980,102 +1040,112 @@ export const handlePaymentCaptured = async (payload: any, io?: any) => {
                 rawResponse: payload,
             };
         }
+    try {
         await payment.save();
-
-        // Update order state
-        const prevPaymentStatus = order.paymentStatus;
-        const prevOrderStatus = order.status;
-        const wasCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
-        const prevQrCodeId = (order as any).doorstepQrCodeId as string | undefined;
-        order.paymentMethod = 'Online';
-        order.paymentStatus = 'Paid';
-        order.paymentId = razorpayPaymentId;
-        order.onlineAmountPaid = round2((wasCodOrder ? Number(order.onlineAmountPaid || 0) : 0) + capturedAmount);
-        order.onlineAmountDue = 0;
-        order.codAmountPending = 0;
-        (order as any).codPayNowRazorpayOrderId = undefined;
-        (order as any).doorstepQrCodeId = undefined;
-        (order as any).doorstepQrAmount = undefined;
-        if (order.status === 'Pending') {
-            order.status = 'Received';
+    } catch (saveErr: any) {
+        if (saveErr?.code === 11000) {
+            console.log(`ℹ️ [Webhook] Concurrent Payment insert for paymentId=${razorpayPaymentId}; skipping duplicate.`);
+            return;
         }
-        await order.save();
-
-        if (prevQrCodeId) {
-            await closeSupersededDoorstepQrIfAny(prevQrCodeId);
-        }
-
-        // Commit coupon usage if order has an uncommitted coupon
-        if (order.couponCode && !order.couponUsageCommitted) {
-            try {
-                const { commitCouponUsage } = await import('./couponService');
-                await commitCouponUsage(order);
-            } catch (couponErr) {
-                console.error("Failed to commit coupon usage after webhook capture:", couponErr);
-            }
-        }
-
-        // Execute side-effects ONLY IF transitioning into Paid for the first time
-        if (prevPaymentStatus !== 'Paid') {
-            // Notify sellers of NEW_ORDER only when payment confirms an initial Pending order
-            if (io && prevOrderStatus === 'Pending') {
-                try {
-                    const { notifySellersOfOrderUpdate } = await import('./sellerNotificationService');
-                    await notifySellersOfOrderUpdate(io, order, 'NEW_ORDER');
-                    console.log(`📢 [Online-Webhook] Seller notification sent for order ${order.orderNumber}`);
-                } catch (notifyError) {
-                    console.error("Failed to notify sellers after webhook capture:", notifyError);
-                }
-            }
-
-            // Notify customer of order placement confirmation on first transition from Pending -> Received
-            if (prevOrderStatus === 'Pending') {
-                try {
-                    const { sendOrderStatusNotification } = await import('./notificationService');
-                    const custId = (order.customer as any)?._id?.toString() || order.customer?.toString();
-                    if (custId) {
-                        sendOrderStatusNotification(order._id.toString(), custId, order.status, io).catch((e) =>
-                            console.error("Error sending customer notification after webhook payment capture:", e)
-                        );
-                    }
-                } catch (notifErr) {
-                    console.error("Error sending customer notification on webhook capture:", notifErr);
-                }
-            }
-
-            // Create Pending Commissions
-            try {
-                const { createPendingCommissions } = await import('./commissionService');
-                await createPendingCommissions(order._id.toString());
-            } catch (commError) {
-                console.error("Failed to create pending commissions after webhook payment:", commError);
-            }
-
-            // Manifest Ecommerce shipments if not already booked
-            if (order.fulfillmentGroups) {
-                for (const group of order.fulfillmentGroups) {
-                    const alreadyBooked = Boolean((group as any).shiprocketOrderId || (group as any).awbCode);
-                    if (!alreadyBooked && group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
-                        try {
-                            const { createEcommerceShipment } = await import('./shipping/shippingService');
-                            await createEcommerceShipment(order._id.toString(), group.groupId);
-                        } catch (shipErr) {
-                            console.error('Failed to create ecommerce shipment after webhook payment capture:', shipErr);
-                            try {
-                                const { notifyAdminsOfCourierEvent } = await import('./sellerNotificationService');
-                                await notifyAdminsOfCourierEvent(io, order, 'COURIER_BOOKING_FAILED',
-                                    `Courier booking failed for order #${order.orderNumber}: ${(shipErr as any)?.message || shipErr}. Fix it, then retry the shipment from the order page.`);
-                            } catch { /* alert is best-effort */ }
-                        }
-                    }
-                }
-            }
-
-            emitOrderOnlinePaymentUpdates(io, order, wasCodOrder);
-        }
-    } catch (error) {
-        console.error('Error handling payment captured webhook:', error);
+        throw saveErr;
     }
+
+    // Atomically claim the Order -> Paid transition so concurrent capturePayment & webhook never double-fire side effects
+    const prevOrderStatus = order.status;
+    const wasCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
+    const prevQrCodeId = (order as any).doorstepQrCodeId as string | undefined;
+    const nextOnlinePaid = round2((wasCodOrder ? Number(order.onlineAmountPaid || 0) : 0) + capturedAmount);
+
+    const updatedOrder = await Order.findOneAndUpdate(
+        { _id: order._id, paymentStatus: { $ne: 'Paid' } },
+        {
+            $set: {
+                paymentMethod: 'Online',
+                paymentStatus: 'Paid',
+                paymentId: razorpayPaymentId,
+                onlineAmountPaid: nextOnlinePaid,
+                onlineAmountDue: 0,
+                codAmountPending: 0,
+                ...(prevOrderStatus === 'Pending' ? { status: 'Received' } : {}),
+            },
+            $unset: {
+                codPayNowRazorpayOrderId: 1,
+                doorstepQrCodeId: 1,
+                doorstepQrAmount: 1,
+            },
+        },
+        { new: true }
+    );
+
+    if (!updatedOrder) {
+        console.log(`ℹ️ [Webhook] Order ${order.orderNumber} was already claimed as Paid concurrently. Skipping duplicate side effects.`);
+        return;
+    }
+
+    if (prevQrCodeId) {
+        await closeSupersededDoorstepQrIfAny(prevQrCodeId);
+    }
+
+    if (updatedOrder.couponCode && !updatedOrder.couponUsageCommitted) {
+        try {
+            const { commitCouponUsage } = await import('./couponService');
+            await commitCouponUsage(updatedOrder);
+        } catch (couponErr) {
+            console.error("Failed to commit coupon usage after webhook capture:", couponErr);
+        }
+    }
+
+    if (io && prevOrderStatus === 'Pending') {
+        try {
+            const { notifySellersOfOrderUpdate } = await import('./sellerNotificationService');
+            await notifySellersOfOrderUpdate(io, updatedOrder, 'NEW_ORDER');
+            console.log(`📢 [Online-Webhook] Seller notification sent for order ${updatedOrder.orderNumber}`);
+        } catch (notifyError) {
+            console.error("Failed to notify sellers after webhook capture:", notifyError);
+        }
+    }
+
+    if (prevOrderStatus === 'Pending') {
+        try {
+            const { sendOrderStatusNotification } = await import('./notificationService');
+            const custId = (updatedOrder.customer as any)?._id?.toString() || updatedOrder.customer?.toString();
+            if (custId) {
+                sendOrderStatusNotification(updatedOrder._id.toString(), custId, updatedOrder.status, io).catch((e) =>
+                    console.error("Error sending customer notification after webhook payment capture:", e)
+                );
+            }
+        } catch (notifErr) {
+            console.error("Error sending customer notification on webhook capture:", notifErr);
+        }
+    }
+
+    try {
+        const { createPendingCommissions } = await import('./commissionService');
+        await createPendingCommissions(updatedOrder._id.toString());
+    } catch (commError) {
+        console.error("Failed to create pending commissions after webhook payment:", commError);
+    }
+
+    if (updatedOrder.fulfillmentGroups) {
+        for (const group of updatedOrder.fulfillmentGroups) {
+            const alreadyBooked = Boolean((group as any).shiprocketOrderId || (group as any).awbCode);
+            if (!alreadyBooked && group.fulfillmentType === 'COURIER_SHIPPING' && (group.status === 'Processing' || group.status === 'Pending')) {
+                try {
+                    const { createEcommerceShipment } = await import('./shipping/shippingService');
+                    await createEcommerceShipment(updatedOrder._id.toString(), group.groupId);
+                } catch (shipErr) {
+                    console.error('Failed to create ecommerce shipment after webhook payment capture:', shipErr);
+                    try {
+                        const { notifyAdminsOfCourierEvent } = await import('./sellerNotificationService');
+                        await notifyAdminsOfCourierEvent(io, updatedOrder, 'COURIER_BOOKING_FAILED',
+                            `Courier booking failed for order #${updatedOrder.orderNumber}: ${(shipErr as any)?.message || shipErr}. Fix it, then retry the shipment from the order page.`);
+                    } catch { /* alert is best-effort */ }
+                }
+            }
+        }
+    }
+
+    emitOrderOnlinePaymentUpdates(io, updatedOrder, wasCodOrder);
 };
 
 const handlePaymentFailed = async (payload: any) => {
@@ -1194,6 +1264,7 @@ const handlePaymentFailed = async (payload: any) => {
         }
     } catch (error) {
         console.error('Error handling payment failed webhook:', error);
+        throw error;
     }
 };
 
@@ -1239,5 +1310,6 @@ const handleRefundCreated = async (payload: any, paymentEntity?: any) => {
         }
     } catch (error) {
         console.error('Error handling refund created webhook:', error);
+        throw error;
     }
 };

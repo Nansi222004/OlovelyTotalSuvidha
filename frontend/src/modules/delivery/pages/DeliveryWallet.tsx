@@ -164,7 +164,7 @@ export default function DeliveryWallet() {
           }
         },
         prefill: {
-          name: "Delivery Boy",
+          name: deliveryProfile?.name || "Delivery Partner",
         },
         theme: {
           color: "#22c55e",

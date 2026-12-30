@@ -14,6 +14,7 @@
 
 import { randomInt } from "crypto";
 import Return, { IReturn } from "../models/Return";
+import { sendNotification } from "./notificationService";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // State Machine Definition
@@ -138,7 +139,10 @@ const MAX_PICKUP_OTP_ATTEMPTS = 5;
 
 /** Returns true if the single default OTP mode is active. */
 function isReturnTestMode(): boolean {
-  return String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    String(process.env.USE_DEFAULT_OTP).trim().toLowerCase() === "true"
+  );
 }
 
 /**
@@ -174,6 +178,33 @@ export async function generateReturnPickupOtp(
   console.log(
     `[Return OTP] ${testMode ? "Default" : "Dynamic"} OTP generated for return ${returnReq._id}`
   );
+
+  // Dispatch return pickup OTP to the customer via notification + FCM push
+  if (returnReq.customer) {
+    try {
+      await sendNotification(
+        "Customer",
+        String(returnReq.customer),
+        "Return Pickup OTP",
+        `Your return pickup OTP is ${newOtp}. Share this OTP with the delivery partner only when handing over the item. Valid for 10 minutes.`,
+        {
+          type: "Order",
+          link: `/orders/${String(returnReq.order)}`,
+          priority: "High",
+          data: {
+            returnId: String(returnReq._id),
+            orderId: String(returnReq.order),
+            otpType: "RETURN_PICKUP",
+          },
+        }
+      );
+    } catch (notifyErr: any) {
+      console.error(
+        `[Return OTP] Failed to dispatch notification for return ${returnReq._id}:`,
+        notifyErr?.message || notifyErr
+      );
+    }
+  }
 
   return {
     success: true,

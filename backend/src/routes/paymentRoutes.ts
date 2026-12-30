@@ -52,13 +52,13 @@ router.post('/create-order', authenticate, requireUserType('Customer'), async (r
             });
         }
 
-        const isCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
-        if (isCodOrder && ['Cancelled', 'Returned', 'Delivered'].includes(String(order.status))) {
+        if (['Cancelled', 'Returned', 'Delivered'].includes(String(order.status))) {
             return res.status(400).json({
                 success: false,
                 message: 'This order can no longer be paid online.',
             });
         }
+        const isCodOrder = String(order.paymentMethod || '').toUpperCase() === 'COD';
 
         if (isCodOrder && (order as any).doorstepQrCodeId && !(order as any).qcDoorstepOnlinePaid) {
             try {
@@ -189,10 +189,14 @@ router.post('/webhook', async (req: Request, res: Response) => {
         }
 
         const io = req.app.get('io');
-        const result = await handleWebhook(req.body, signature, io, (req as any).rawBody);
+        const eventId = typeof req.headers['x-razorpay-event-id'] === 'string'
+            ? req.headers['x-razorpay-event-id']
+            : undefined;
+        const result = await handleWebhook(req.body, signature, io, (req as any).rawBody, eventId);
 
         if (!result.success) {
-            return res.status(400).json(result);
+            const statusCode = (result as any).retryable ? 500 : 400;
+            return res.status(statusCode).json(result);
         }
 
         return res.status(200).json(result);

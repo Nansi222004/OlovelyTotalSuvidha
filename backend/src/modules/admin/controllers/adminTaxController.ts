@@ -148,7 +148,14 @@ export const updateTax = asyncHandler(async (req: Request, res: Response) => {
     }
 
     if (percentage !== undefined) {
-        tax.percentage = percentage;
+        const pctNum = Number(percentage);
+        if (!Number.isFinite(pctNum) || pctNum < 0 || pctNum > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Tax percentage must be a number between 0 and 100",
+            });
+        }
+        tax.percentage = pctNum;
     }
 
     if (status) {

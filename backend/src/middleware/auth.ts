@@ -72,7 +72,10 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
           return;
         }
         resolvedTokenVersion = Number((customer as any).tokenVersion ?? 0);
-        if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) {
+        if (
+          (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) ||
+          (typeof decoded.tokenVersion !== 'number' && resolvedTokenVersion > 0)
+        ) {
           res.status(401).json({
             success: false,
             code: 'TOKEN_INVALID',
@@ -164,12 +167,24 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         }
 
         const Admin = (await import('../models/Admin')).default;
-        const adminExists = await Admin.exists({ _id: decoded.userId });
-        if (!adminExists) {
+        const admin = await Admin.findById(decoded.userId).select('role tokenVersion').lean();
+        if (!admin) {
           res.status(401).json({
             success: false,
             code: 'ADMIN_DELETED',
             message: 'Admin account is no longer available. Please log in again.',
+          });
+          return;
+        }
+        resolvedTokenVersion = Number((admin as any).tokenVersion ?? 0);
+        if (
+          (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) ||
+          (decoded.role && admin.role !== decoded.role)
+        ) {
+          res.status(401).json({
+            success: false,
+            code: 'TOKEN_INVALID',
+            message: 'Session is no longer valid. Please log in again.',
           });
           return;
         }
@@ -379,42 +394,74 @@ export const optionalAuthenticate = async (req: Request, res: Response, next: Ne
       const token = authHeader.substring(7);
       try {
         const decoded = verifyToken(token);
-        req.user = decoded;
-        // Same sliding renewal as authenticate, preserving tokenVersion and verifying active session
-        if (shouldRenewToken(decoded)) {
-          try {
-            let canRenew = true;
-            let resolvedTokenVersion = decoded.tokenVersion;
+        let isValidSession = true;
+        let resolvedTokenVersion = decoded.tokenVersion;
 
-            if (decoded.userType === 'Customer' && decoded.userId && mongoose.Types.ObjectId.isValid(decoded.userId)) {
-              const Customer = (await import('../models/Customer')).default;
-              const customer = await Customer.findById(decoded.userId).select('status tokenVersion').lean();
-              resolvedTokenVersion = customer ? Number((customer as any).tokenVersion ?? 0) : undefined;
-              if (
-                !customer ||
-                customer.status === 'Inactive' ||
-                (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion)
-              ) {
-                canRenew = false;
-              }
-            }
+        if (!decoded.userId || !mongoose.Types.ObjectId.isValid(decoded.userId)) {
+          isValidSession = false;
+        } else if (decoded.userType === 'Customer') {
+          const Customer = (await import('../models/Customer')).default;
+          const customer = await Customer.findById(decoded.userId).select('status tokenVersion').lean();
+          resolvedTokenVersion = customer ? Number((customer as any).tokenVersion ?? 0) : undefined;
+          if (
+            !customer ||
+            customer.status === 'Inactive' ||
+            (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion)
+          ) {
+            isValidSession = false;
+          }
+        } else if (decoded.userType === 'Delivery') {
+          const Delivery = (await import('../models/Delivery')).default;
+          const delivery = await Delivery.findById(decoded.userId).select('status tokenVersion').lean();
+          resolvedTokenVersion = delivery ? Number((delivery as any).tokenVersion ?? 0) : undefined;
+          if (
+            !delivery ||
+            (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion)
+          ) {
+            isValidSession = false;
+          }
+        } else if (decoded.userType === 'Seller') {
+          const Seller = (await import('../models/Seller')).default;
+          const seller = await Seller.findById(decoded.userId).select('status tokenVersion').lean();
+          resolvedTokenVersion = seller ? Number((seller as any).tokenVersion ?? 0) : undefined;
+          if (
+            !seller ||
+            (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion)
+          ) {
+            isValidSession = false;
+          }
+        } else if (decoded.userType === 'Admin') {
+          const Admin = (await import('../models/Admin')).default;
+          const admin = await Admin.findById(decoded.userId).select('role tokenVersion').lean();
+          resolvedTokenVersion = admin ? Number((admin as any).tokenVersion ?? 0) : undefined;
+          if (
+            !admin ||
+            (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) ||
+            (decoded.role && admin.role !== decoded.role)
+          ) {
+            isValidSession = false;
+          }
+        }
 
-            if (canRenew) {
+        if (isValidSession) {
+          req.user = decoded;
+          if (shouldRenewToken(decoded)) {
+            try {
               res.setHeader(
                 REFRESHED_TOKEN_HEADER,
                 generateToken(decoded.userId, decoded.userType, decoded.role, resolvedTokenVersion)
               );
+            } catch {
+              // keep the current token
             }
-          } catch {
-            // keep the current token
           }
         }
-      } catch (err) {
-        // Ignore token errors for optional auth
+      } catch {
+        // Ignore token errors for optional auth so legitimate guest requests continue
       }
     }
     next();
-  } catch (error) {
+  } catch {
     next();
   }
 };

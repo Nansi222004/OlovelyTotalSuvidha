@@ -34,32 +34,40 @@ export default function DeliveryProfile() {
     upiId: '',
   });
 
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
   // Fetch profile data on mount
+  const fetchProfile = async () => {
+    try {
+      setFetchError(null);
+      const data = await getDeliveryProfile();
+      setProfileData({
+        name: data.name || '',
+        phone: data.mobile || '',
+        email: data.email || '',
+        address: data.address || '',
+        vehicleNumber: data.vehicleNumber || '',
+        vehicleType: data.vehicleType || 'Bike',
+        joinDate: new Date(data.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        totalDeliveries: data.totalDeliveredCount || 0,
+        rating: typeof data.rating === 'number' ? data.rating : 0,
+        accountName: data.accountName || '',
+        bankName: data.bankName || '',
+        accountNumber: data.accountNumber || '',
+        ifscCode: data.ifscCode || '',
+        upiId: data.upiId || '',
+      });
+      setUserName(data.name);
+    } catch (error: unknown) {
+      console.error("Failed to fetch profile", error);
+      const msg = error instanceof Error ? error.message : "Failed to load profile";
+      setFetchError(msg);
+      showToast("Failed to load profile. Please retry.", "error");
+    }
+  };
+
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const data = await getDeliveryProfile();
-        setProfileData({
-          name: data.name || '',
-          phone: data.mobile || '',
-          email: data.email || '',
-          address: data.address || '',
-          vehicleNumber: data.vehicleNumber || '',
-          vehicleType: data.vehicleType || 'Bike',
-          joinDate: new Date(data.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-          totalDeliveries: data.totalDeliveredCount || 0,
-          rating: typeof data.rating === 'number' ? data.rating : 0,
-          accountName: data.accountName || '',
-          bankName: data.bankName || '',
-          accountNumber: data.accountNumber || '',
-          ifscCode: data.ifscCode || '',
-          upiId: data.upiId || '',
-        });
-        setUserName(data.name);
-      } catch (error) {
-        console.error("Failed to fetch profile", error);
-      }
-    };
     fetchProfile();
   }, [setUserName]);
 
@@ -91,25 +99,43 @@ export default function DeliveryProfile() {
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
+    if (!profileData.name.trim()) {
+      showToast("Name is required", "error");
+      return;
+    }
+    if (profileData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileData.email.trim())) {
+      showToast("Please enter a valid email address", "error");
+      return;
+    }
+    if (profileData.upiId.trim() && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(profileData.upiId.trim())) {
+      showToast("Please enter a valid UPI ID (e.g. name@upi)", "error");
+      return;
+    }
+
+    setIsSaving(true);
     try {
       await updateProfile({
-        name: profileData.name,
-        email: profileData.email,
-        address: profileData.address,
-        vehicleNumber: profileData.vehicleNumber,
+        name: profileData.name.trim(),
+        email: profileData.email.trim(),
+        address: profileData.address.trim(),
+        vehicleNumber: profileData.vehicleNumber.trim(),
         vehicleType: profileData.vehicleType,
-        accountName: profileData.accountName,
-        bankName: profileData.bankName,
-        accountNumber: profileData.accountNumber,
-        ifscCode: profileData.ifscCode,
-        upiId: profileData.upiId,
+        accountName: profileData.accountName.trim(),
+        bankName: profileData.bankName.trim(),
+        accountNumber: profileData.accountNumber.trim(),
+        ifscCode: profileData.ifscCode.trim(),
+        upiId: profileData.upiId.trim(),
       });
-      setUserName(profileData.name);
+      setUserName(profileData.name.trim());
       setIsEditing(false);
       showToast("Profile updated successfully", "success");
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("Failed to update profile", error);
-      showToast("Failed to update profile", "error");
+      const msg = error instanceof Error ? error.message : "Failed to update profile";
+      showToast(msg, "error");
+    } finally {
+      setIsSaving(false);
     }
   };
 

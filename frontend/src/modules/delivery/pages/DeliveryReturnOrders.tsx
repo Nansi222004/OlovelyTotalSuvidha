@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
 import { useToast } from '../../../context/ToastContext';
@@ -63,6 +63,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function DeliveryReturnOrders() {
   const navigate = useNavigate();
+  const { id: routeReturnId } = useParams<{ id?: string }>();
   const { showToast } = useToast();
   const [returns, setReturns] = useState<ReturnPickup[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +71,7 @@ export default function DeliveryReturnOrders() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // OTP modal state
-  const [otpModal, setOtpModal] = useState<{ returnId: string; mode: 'generate' | 'verify' } | null>(null);
+  const [otpModal, setOtpModal] = useState<{ returnId: string; mode: 'generate' | 'verify'; testMode?: boolean } | null>(null);
   const [otpInput, setOtpInput] = useState('');
   const [otpMessage, setOtpMessage] = useState('');
   const [otpError, setOtpError] = useState('');
@@ -98,7 +99,7 @@ export default function DeliveryReturnOrders() {
       const res = await generateReturnPickupOtp(returnId);
       if (res.success) {
         setOtpMessage(res.message || 'OTP sent to customer.');
-        setOtpModal({ returnId, mode: 'verify' });
+        setOtpModal({ returnId, mode: 'verify', testMode: Boolean((res as { testMode?: boolean }).testMode) });
       } else {
         setOtpError(res.message || 'Failed to generate OTP');
         setOtpModal({ returnId, mode: 'verify' });
@@ -241,17 +242,39 @@ export default function DeliveryReturnOrders() {
           </div>
         </div>
 
-        {returns.length === 0 ? (
-          <div className="bg-white rounded-xl p-8 min-h-[300px] flex items-center justify-center shadow-sm border border-neutral-200">
-            <div className="text-center">
-              <p className="text-3xl mb-3">📦</p>
-              <p className="text-neutral-500 text-sm">No return pickups assigned to you</p>
-              <p className="text-neutral-400 text-xs mt-1">Admin assigns you when a customer return needs pickup</p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {returns.map((ret, idx) => {
+        {(() => {
+          const displayedReturns = routeReturnId
+            ? returns.filter((r) => r._id === routeReturnId)
+            : returns;
+          if (displayedReturns.length === 0) {
+            return (
+              <div className="bg-white rounded-xl p-8 min-h-[300px] flex items-center justify-center shadow-sm border border-neutral-200">
+                <div className="text-center">
+                  <p className="text-3xl mb-3">📦</p>
+                  <p className="text-neutral-500 text-sm">
+                    {routeReturnId ? 'Return pickup not found' : 'No return pickups assigned to you'}
+                  </p>
+                  <p className="text-neutral-400 text-xs mt-1">
+                    {routeReturnId
+                      ? 'This return may have been reassigned or completed.'
+                      : 'Admin assigns you when a customer return needs pickup'}
+                  </p>
+                  {routeReturnId && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/delivery/orders/return')}
+                      className="mt-3 px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium"
+                    >
+                      View All Returns
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-4">
+              {displayedReturns.map((ret, idx) => {
               const returnId = ret._id || ret.returnId || '';
               const isLoading = actionLoading === returnId;
               const orderNum = ret.orderNumber || ret.order?.orderNumber || (returnId ? returnId.slice(-6).toUpperCase() : 'N/A');
@@ -365,8 +388,9 @@ export default function DeliveryReturnOrders() {
               );
             })}
 
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* OTP Modal */}
@@ -375,8 +399,13 @@ export default function DeliveryReturnOrders() {
           <div className="bg-white rounded-t-2xl p-6 w-full max-w-md">
             <h3 className="text-neutral-900 font-semibold text-lg mb-1">Enter Pickup OTP</h3>
             <p className="text-neutral-500 text-sm mb-4">
-              Ask the customer for the OTP sent to their phone.{' '}
-              <span className="text-blue-600 font-medium">Test mode: use 9999</span>
+              Ask the customer for the OTP sent to their phone.
+              {otpModal.testMode ? (
+                <>
+                  {' '}
+                  <span className="text-blue-600 font-medium">Test mode: use 9999</span>
+                </>
+              ) : null}
             </p>
             {otpMessage && (
               <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mb-3">

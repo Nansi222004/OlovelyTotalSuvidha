@@ -40,12 +40,6 @@ export default function SellerAddProduct() {
   const { activeChannel, sellerVendorType } = useSellerChannel();
   const { settings: appSettings } = useAppSettings();
 
-  // Safeguard: Compute strictly valid channel (never send HYBRID to category API)
-  const requestedChannel =
-    sellerVendorType === "HYBRID"
-      ? (activeChannel === "QUICK_COMMERCE" || activeChannel === "ECOMMERCE" ? activeChannel : undefined)
-      : (sellerVendorType === "QUICK_COMMERCE" || sellerVendorType === "ECOMMERCE" ? sellerVendorType : undefined);
-
   const [formData, setFormData] = useState({
     productName: "",
     headerCategory: "",
@@ -78,13 +72,21 @@ export default function SellerAddProduct() {
     galleryImageUrls: [] as string[],
     isShopByStoreOnly: "No",
     shopId: "",
-    productType: ((requestedChannel || activeChannel || sellerVendorType) === "ECOMMERCE" ? "ECOMMERCE" : "QUICK_COMMERCE") as "QUICK_COMMERCE" | "ECOMMERCE",
+    productType: ((activeChannel || sellerVendorType) === "ECOMMERCE" ? "ECOMMERCE" : "QUICK_COMMERCE") as "QUICK_COMMERCE" | "ECOMMERCE",
     sku: "",
     weightKg: "",
     lengthCm: "",
     widthCm: "",
     heightCm: "",
   });
+
+  // Safeguard: Compute strictly valid channel; when editing, prefer the loaded product's productType
+  const requestedChannel =
+    id && (formData.productType === "QUICK_COMMERCE" || formData.productType === "ECOMMERCE")
+      ? formData.productType
+      : sellerVendorType === "HYBRID"
+      ? (activeChannel === "QUICK_COMMERCE" || activeChannel === "ECOMMERCE" ? activeChannel : undefined)
+      : (sellerVendorType === "QUICK_COMMERCE" || sellerVendorType === "ECOMMERCE" ? sellerVendorType : undefined);
 
   const [variations, setVariations] = useState<ProductVariation[]>([]);
   const [variationForm, setVariationForm] = useState({
@@ -197,9 +199,9 @@ export default function SellerAddProduct() {
     fetchFilteredCategories();
   }, [requestedChannel]);
 
-  // Reset category selection if it becomes incompatible with newly active channel
+  // Reset category selection only when creating a new product and channel changes incompatibly
   useEffect(() => {
-    if (formData.category && requestedChannel && selectedCategory?.commerceChannels) {
+    if (!id && formData.category && requestedChannel && selectedCategory?.commerceChannels) {
       if (!selectedCategory.commerceChannels.includes(requestedChannel)) {
         setFormData((prev) => ({
           ...prev,

@@ -75,8 +75,8 @@ import {
 
 // Customer Shipping routes
 router.get("/shipping/serviceability", checkPincodeServiceability);
-router.get("/shipping/tracking/:awbNumber", getTracking);
-router.get("/shipping/track/:awbNumber", getTracking);
+router.get("/shipping/tracking/:awbNumber", authenticate, requireUserType("Customer"), getTracking);
+router.get("/shipping/track/:awbNumber", authenticate, requireUserType("Customer"), getTracking);
 
 // Get active FAQs for customer app
 router.get("/faqs", async (_req, res) => {

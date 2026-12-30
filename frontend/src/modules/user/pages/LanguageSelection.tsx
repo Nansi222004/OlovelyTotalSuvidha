@@ -266,7 +266,13 @@ export const LanguageSelection: React.FC = () => {
         <p className="text-xs sm:text-sm text-slate-400 text-center font-medium leading-relaxed px-2">
           {t("languageSelection.footerNotePrefix", "You can change your language anytime from ")}
           <span
-            onClick={() => navigate('/account')}
+            onClick={() => {
+              if (user?.preferredLanguage) {
+                navigate('/account');
+              } else {
+                setError("Please select a language and tap Continue first.");
+              }
+            }}
             className="font-bold text-emerald-600 hover:underline cursor-pointer"
           >
             {t("account.settings", "Account Settings")}

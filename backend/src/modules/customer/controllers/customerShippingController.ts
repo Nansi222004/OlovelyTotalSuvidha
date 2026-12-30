@@ -71,11 +71,35 @@ export const checkPincodeServiceability = async (req: Request, res: Response) =>
 export const getTracking = async (req: Request, res: Response) => {
   try {
     const { awbNumber } = req.params;
+    const customerId = req.user?.userId;
 
     if (!awbNumber) {
       return res.status(400).json({
         success: false,
         message: 'AWB Number is required',
+      });
+    }
+
+    if (!customerId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required',
+      });
+    }
+
+    const Order = (await import('../../../models/Order')).default;
+    const ownsShipment = await Order.exists({
+      customer: customerId,
+      $or: [
+        { 'fulfillmentGroups.shippingDetails.awbNumber': awbNumber },
+        { 'fulfillmentGroups.shippingDetails.trackingNumber': awbNumber },
+      ],
+    });
+
+    if (!ownsShipment) {
+      return res.status(404).json({
+        success: false,
+        message: 'Shipment not found for this customer',
       });
     }
 

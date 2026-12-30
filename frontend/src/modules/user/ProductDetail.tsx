@@ -1543,7 +1543,10 @@ export default function ProductDetail() {
                                     e.stopPropagation();
                                     updateQuantity(
                                       similarProduct.id || similarProduct._id,
-                                      similarInCartQty - 1
+                                      similarInCartQty - 1,
+                                      undefined,
+                                      undefined,
+                                      similarCartItem?.id
                                     );
                                   }}
                                   className="w-7 h-7 p-0"
@@ -1571,7 +1574,10 @@ export default function ProductDetail() {
                                     e.stopPropagation();
                                     updateQuantity(
                                       similarProduct.id || similarProduct._id,
-                                      similarInCartQty + 1
+                                      similarInCartQty + 1,
+                                      undefined,
+                                      undefined,
+                                      similarCartItem?.id
                                     );
                                   }}
                                   className="w-7 h-7 p-0"
@@ -1735,7 +1741,7 @@ export default function ProductDetail() {
                           if (inCartQty >= variantStock) return;
                           const productId = product.id || product._id;
                           const variantId = selectedVariant?._id;
-                          updateQuantity(productId, inCartQty + 1, variantId, variantTitle);
+                          updateQuantity(productId, inCartQty + 1, variantId, variantTitle, cartItem?.id);
                         }}
                         className={`w-6 h-6 flex items-center justify-center font-bold rounded-full transition-colors border p-0 leading-none text-base ${
                           inCartQty >= variantStock

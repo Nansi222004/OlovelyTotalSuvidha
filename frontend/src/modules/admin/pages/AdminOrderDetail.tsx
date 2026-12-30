@@ -1025,12 +1025,22 @@ export default function AdminOrderDetail() {
                     <span className="font-semibold">₹{orderTipAmount.toFixed(2)}</span>
                   </div>
                 )}
-                {Number((order as any).discount) > 0 && (
-                  <div className="flex justify-between text-neutral-700">
-                    <span>Coupon Discount:</span>
-                    <span className="font-semibold">−₹{Number((order as any).discount).toFixed(2)}</span>
-                  </div>
-                )}
+                {Number((order as any).discount) > 0 && (() => {
+                  const promoDisc = Number((order as any).promotionDiscount) || 0;
+                  const couponDisc = Number((order as any).couponDiscount) || 0;
+                  const discountLabel =
+                    promoDisc > 0 && couponDisc > 0
+                      ? 'Discount (Offer + Coupon):'
+                      : promoDisc > 0
+                        ? 'Offer Discount:'
+                        : 'Coupon Discount:';
+                  return (
+                    <div className="flex justify-between text-neutral-700">
+                      <span>{discountLabel}</span>
+                      <span className="font-semibold">−₹{Number((order as any).discount).toFixed(2)}</span>
+                    </div>
+                  );
+                })()}
                 <div className="border-t border-neutral-300 pt-1 flex justify-between font-bold text-neutral-900">
                   <span>Total Paid:</span>
                   <span>₹{(order.total || earningBreakdown.totalOrderAmount || 0).toFixed(2)}</span>
@@ -1108,8 +1118,8 @@ export default function AdminOrderDetail() {
             </div>
           )}
 
-          {/* COD Settlement action */}
-          {order.paymentMethod === 'COD' && (
+          {/* COD Settlement action (only for platform/unassigned COD orders, not rider-collected COD) */}
+          {order.paymentMethod === 'COD' && !order.deliveryBoy && (
             <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
               <h2 className="text-base font-bold text-neutral-900 mb-2">COD Settlement</h2>
               {order.codPaidToAdminAt ? (

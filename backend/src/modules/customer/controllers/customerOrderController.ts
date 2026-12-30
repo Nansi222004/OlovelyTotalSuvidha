@@ -940,7 +940,11 @@ export const createOrder = async (req: Request, res: Response) => {
     });
     if (smallCart.blocked) {
       if (session) await session.abortTransaction();
+      await releaseUnpersistedReservation(reservedPromotions);
+      reservedPromotions = [];
       await compensateDeductedStock();
+      await releaseUnpersistedReservation(reservedPromotions);
+      reservedPromotions = [];
       const minimumOrderValue = smallCart.threshold;
       const shortfall = smallCart.amountToAvoid;
       return res.status(400).json({
@@ -1458,13 +1462,13 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
     try {
       const io: SocketIOServer = req.app.get("io") as SocketIOServer;
       if (io) {
-        // Only notify sellers immediately if it's a COD order
-        // Online orders will notify after payment verification in paymentService
-        if (paymentMethod === "COD") {
+        // Only notify sellers immediately if it's a COD order or already Paid (e.g. 100% Wallet)
+        // Pending Online orders will notify after payment verification in paymentService
+        if (newOrder.paymentMethod === "COD" || newOrder.paymentStatus === "Paid") {
           // Use newOrder directly - notifySellersOfOrderUpdate will handle fetching items if needed
           notifySellersOfOrderUpdate(io, newOrder, "NEW_ORDER");
           console.log(
-            `📢 [COD] Async seller notification triggered for order ${newOrder.orderNumber}`,
+            `📢 [${newOrder.paymentMethod}] Async seller notification triggered for order ${newOrder.orderNumber}`,
           );
         } else {
           console.log(
@@ -2180,6 +2184,44 @@ export const cancelOrder = async (req: Request, res: Response) => {
       }
     }
 
+    // Atomically claim the Cancelled transition BEFORE restoring stock or issuing refunds,
+    // preventing races against concurrent delivery OTP completion or double-cancel calls.
+    const NON_CANCELLABLE_STATUSES = [
+      "Delivered",
+      "Cancelled",
+      "Returned",
+      "Rejected",
+      "Picked up",
+      "Out for Delivery",
+      "Shipped",
+    ];
+    if (order.fulfillmentGroups) {
+      for (const group of order.fulfillmentGroups) {
+        group.status = "Cancelled";
+      }
+    }
+    const cancelSet: Record<string, unknown> = {
+      status: "Cancelled",
+      ...(order.fulfillmentGroups ? { fulfillmentGroups: order.fulfillmentGroups } : {}),
+      ...(order.deliveryBoy ? { deliveryBoyStatus: "Failed" } : {}),
+    };
+    const claimedCancelledOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: { $nin: NON_CANCELLABLE_STATUSES } },
+      { $set: cancelSet },
+      { ...(session ? { session } : {}), new: true }
+    );
+    if (!claimedCancelledOrder) {
+      if (session) await session.abortTransaction();
+      return res.status(400).json({
+        success: false,
+        message: "Order cannot be cancelled because its status changed concurrently.",
+      });
+    }
+    order.status = "Cancelled";
+    if (order.deliveryBoy) {
+      order.deliveryBoyStatus = "Failed";
+    }
+
     // Restore stock — use mutateStock for atomicity and variation isolation
     for (const item of order.items) {
       const orderItem = session
@@ -2187,13 +2229,10 @@ export const cancelOrder = async (req: Request, res: Response) => {
         : await OrderItem.findById(item);
 
       if (orderItem) {
-        // Determine which variationId to restore to
-        // Prefer orderItem.variationId (ObjectId), fall back to string match
         let resolvedVariationId: string | null = null;
         if ((orderItem as any).variationId) {
           resolvedVariationId = (orderItem as any).variationId.toString();
         } else if (orderItem.variation && orderItem.product) {
-          // Try to resolve by string value — load product to find the _id
           const prodForLookup = await Product.findById(orderItem.product).select('variations').lean();
           if (prodForLookup?.variations?.length) {
             const matchedVar: any = prodForLookup.variations.find((v: any) =>
@@ -2203,39 +2242,22 @@ export const cancelOrder = async (req: Request, res: Response) => {
           }
         }
 
-        // Only restore finite stock (stock === 0 means unlimited — no decrement happened)
         const prodForStockCheck = await Product.findById(orderItem.product).select('stock variations').lean();
         if (prodForStockCheck) {
-          let hadFiniteStock = false;
-          if (resolvedVariationId) {
-            const matchedVar: any = prodForStockCheck.variations?.find(
-              (v: any) => v._id?.toString() === resolvedVariationId
-            );
-            // If the variation exists and has stock tracking (could be 0 or more after restoration)
-            // We restore if it was a tracked variation. Safe heuristic: always restore variation stock.
-            hadFiniteStock = true;
-          } else {
-            // Simple product — restore if stock was tracked
-            hadFiniteStock = true; // We restored stock on purchase, so we must restore on cancel
-          }
-
-          if (hadFiniteStock) {
-            try {
-              await mutateStock({
-                productId: orderItem.product.toString(),
-                variationId: resolvedVariationId,
-                quantity: +orderItem.quantity, // positive = stock restore
-                type: 'RETURN',
-                referenceType: 'RETURN',
-                referenceId: orderItem.order.toString(),
-                orderItemId: orderItem._id.toString(),
-                performedByRole: 'SYSTEM',
-                note: 'Order cancellation stock restore',
-              });
-            } catch (stockRestoreErr: any) {
-              // Log but don't fail the cancellation
-              console.warn(`[CancelOrder] Failed to restore stock for product ${orderItem.product}:`, stockRestoreErr.message);
-            }
+          try {
+            await mutateStock({
+              productId: orderItem.product.toString(),
+              variationId: resolvedVariationId,
+              quantity: +orderItem.quantity,
+              type: 'RETURN',
+              referenceType: 'RETURN',
+              referenceId: orderItem.order.toString(),
+              orderItemId: orderItem._id.toString(),
+              performedByRole: 'SYSTEM',
+              note: 'Order cancellation stock restore',
+            });
+          } catch (stockRestoreErr: any) {
+            console.warn(`[CancelOrder] Failed to restore stock for product ${orderItem.product}:`, stockRestoreErr.message);
           }
         }
 
@@ -2248,22 +2270,8 @@ export const cancelOrder = async (req: Request, res: Response) => {
       }
     }
 
-    order.status = "Cancelled";
-    if (order.fulfillmentGroups) {
-      for (const group of order.fulfillmentGroups) {
-        group.status = "Cancelled";
-      }
-    }
-    // So delivery boy is no longer "busy" and can take next order
-    if (order.deliveryBoy) {
-      order.deliveryBoyStatus = "Failed";
-    }
-
     if (session) {
-      await order.save({ session });
       await session.commitTransaction();
-    } else {
-      await order.save();
     }
 
     // Release first-order free shipping claim so customer retains future eligibility

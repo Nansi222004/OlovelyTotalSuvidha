@@ -126,16 +126,52 @@ export const initializeSocket = (httpServer: HttpServer) => {
     });
 
     // Authentication middleware
-    io.use((socket, next) => {
+    io.use(async (socket, next) => {
         const token = socket.handshake.auth.token;
 
         if (!token) {
-            // Allow connection but mark as unauthenticated
             return next();
         }
 
         try {
-            const decoded = jwt.verify(token, process.env.JWT_SECRET as string);
+            const decoded: any = jwt.verify(token, process.env.JWT_SECRET as string);
+            if (!decoded?.userId || !mongoose.Types.ObjectId.isValid(String(decoded.userId))) {
+                return next(new Error('Authentication error'));
+            }
+
+            let resolvedTokenVersion: number | undefined;
+            if (decoded.userType === 'Customer') {
+                const Customer = (await import('../models/Customer')).default;
+                const c = await Customer.findById(decoded.userId).select('status tokenVersion').lean();
+                resolvedTokenVersion = c ? Number((c as any).tokenVersion ?? 0) : undefined;
+                if (!c || c.status === 'Inactive') return next(new Error('Authentication error'));
+            } else if (decoded.userType === 'Delivery') {
+                const Delivery = (await import('../models/Delivery')).default;
+                const d = await Delivery.findById(decoded.userId).select('status tokenVersion').lean();
+                resolvedTokenVersion = d ? Number((d as any).tokenVersion ?? 0) : undefined;
+                if (!d) return next(new Error('Authentication error'));
+            } else if (decoded.userType === 'Seller') {
+                const Seller = (await import('../models/Seller')).default;
+                const s = await Seller.findById(decoded.userId).select('status tokenVersion').lean();
+                resolvedTokenVersion = s ? Number((s as any).tokenVersion ?? 0) : undefined;
+                if (!s) return next(new Error('Authentication error'));
+            } else if (decoded.userType === 'Admin') {
+                const Admin = (await import('../models/Admin')).default;
+                const a = await Admin.findById(decoded.userId).select('role tokenVersion').lean();
+                resolvedTokenVersion = a ? Number((a as any).tokenVersion ?? 0) : undefined;
+                if (!a || (decoded.role && a.role !== decoded.role)) {
+                    return next(new Error('Authentication error'));
+                }
+            }
+
+            if (
+                resolvedTokenVersion !== undefined &&
+                ((typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== resolvedTokenVersion) ||
+                    (typeof decoded.tokenVersion !== 'number' && resolvedTokenVersion > 0))
+            ) {
+                return next(new Error('Authentication error'));
+            }
+
             (socket as any).user = decoded;
             next();
         } catch (error) {
@@ -163,6 +199,10 @@ export const initializeSocket = (httpServer: HttpServer) => {
             if (!user) {
                 console.warn(`⚠️ Unauthenticated socket tried to track order: ${orderId}`);
                 socket.emit('tracking-error', { message: 'Authentication required' });
+                return;
+            }
+            if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+                socket.emit('tracking-error', { message: 'Invalid order ID' });
                 return;
             }
 
@@ -365,8 +405,20 @@ export const initializeSocket = (httpServer: HttpServer) => {
             if (!data || typeof data !== 'object') return;
             const { orderId, latitude, longitude } = data;
             const deliveryBoyId = (socket as any).user?.userId;
+            const latNum = latitude === null || (latitude as unknown) === '' ? NaN : Number(latitude);
+            const lngNum = longitude === null || (longitude as unknown) === '' ? NaN : Number(longitude);
 
-            if (!deliveryBoyId || !orderId || !latitude || !longitude) return;
+            if (
+                !deliveryBoyId ||
+                !orderId ||
+                !mongoose.Types.ObjectId.isValid(orderId) ||
+                !Number.isFinite(latNum) ||
+                !Number.isFinite(lngNum) ||
+                latNum < -90 ||
+                latNum > 90 ||
+                lngNum < -180 ||
+                lngNum > 180
+            ) return;
 
             try {
                 // 1. Verify Delivery Boy is assigned to this order

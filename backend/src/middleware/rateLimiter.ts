@@ -61,3 +61,23 @@ export const loginRateLimiter = buildLimiter(
   envInt('LOGIN_RATE_LIMIT_MAX', 10),
   'Too many login attempts for this number. Please try again after 15 minutes.',
 );
+
+/** General API safety-net limiter (300 req/min/IP; skips webhooks and health checks). */
+export const apiRateLimiter: RequestHandler = rateLimit({
+  windowMs: 60 * 1000,
+  limit: envInt('API_RATE_LIMIT_MAX', 300),
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) =>
+    req.method === 'OPTIONS' ||
+    process.env.NODE_ENV === 'test' ||
+    req.originalUrl.includes('/webhook') ||
+    req.path === '/health',
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Please slow down and try again shortly.',
+    });
+  },
+});

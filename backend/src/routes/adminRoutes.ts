@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireUserType } from "../middleware/auth";
+import { authenticate, authorize, requireUserType } from "../middleware/auth";
 
 // Dashboard Controllers
 import * as dashboardController from "../modules/admin/controllers/adminDashboardController";
@@ -359,9 +359,9 @@ router.delete("/shop-by-stores/:id", deleteShop);
 // ==================== System User Routes ====================
 router.get("/system-users", systemUserController.getAllSystemUsers);
 router.get("/system-users/:id", systemUserController.getSystemUserById);
-router.post("/system-users", systemUserController.createSystemUser);
-router.put("/system-users/:id", systemUserController.updateSystemUser);
-router.delete("/system-users/:id", systemUserController.deleteSystemUser);
+router.post("/system-users", authorize("Super Admin"), systemUserController.createSystemUser);
+router.put("/system-users/:id", authorize("Super Admin"), systemUserController.updateSystemUser);
+router.delete("/system-users/:id", authorize("Super Admin"), systemUserController.deleteSystemUser);
 
 // ==================== Home Section Routes ====================
 router.get("/home-sections", homeSectionController.getHomeSections);

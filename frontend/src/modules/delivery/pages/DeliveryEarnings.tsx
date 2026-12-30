@@ -7,6 +7,7 @@ import ConfirmationModal from "../../../components/ConfirmationModal";
 import {
   getDashboardStats,
   getEarningsHistory,
+  getDeliveryProfile,
   DeliveryDashboardStats,
 } from "../../../services/api/delivery/deliveryService";
 import { requestDeliveryWithdrawal } from "../../../services/api/deliveryWalletService";
@@ -21,18 +22,23 @@ export default function DeliveryEarnings() {
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState<string>("");
   const [withdrawMethod, setWithdrawMethod] = useState<"Bank Transfer" | "UPI">("Bank Transfer");
+  const [profileUpiId, setProfileUpiId] = useState<string>("");
   const [error, setError] = useState("");
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsData, historyData] = await Promise.all([
+        const [statsData, historyData, profileData] = await Promise.all([
           getDashboardStats(),
           getEarningsHistory(),
+          getDeliveryProfile().catch(() => null),
         ]);
         setStats(statsData);
         setEarningsHistory(Array.isArray(historyData) ? historyData : []);
+        if (profileData?.upiId) {
+          setProfileUpiId(profileData.upiId);
+        }
       } catch (err: any) {
         setError(err?.response?.data?.message || err.message || "Failed to load earnings data");
       } finally {
@@ -81,6 +87,11 @@ export default function DeliveryEarnings() {
       return;
     }
 
+    if (withdrawMethod === "UPI" && !profileUpiId.trim()) {
+      showToast("Please add your UPI ID in Profile before withdrawing via UPI", "error");
+      return;
+    }
+
     setShowWithdrawModal(true);
   };
 
@@ -93,8 +104,12 @@ export default function DeliveryEarnings() {
       setWithdrawAmount("");
       setShowWithdrawModal(false);
       // Refresh data
-      const statsData = await getDashboardStats();
+      const [statsData, historyData] = await Promise.all([
+        getDashboardStats(),
+        getEarningsHistory(),
+      ]);
       setStats(statsData);
+      setEarningsHistory(Array.isArray(historyData) ? historyData : []);
     } catch (err: any) {
       showToast(err.message || "Failed to request withdrawal", "error");
     } finally {

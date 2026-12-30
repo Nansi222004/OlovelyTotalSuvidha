@@ -156,29 +156,7 @@ export const debitWallet = async (
 
     const balanceAfter = currentBalance - amount;
 
-    // Create transaction record
-    const transactionData: any = {
-      userId,
-      userType,
-      category,
-      amount,
-      balanceBefore: currentBalance,
-      balanceAfter,
-      type: "Debit",
-      description,
-      status: "Completed",
-      reference,
-      relatedOrder: relatedOrderId,
-    };
-
-    const transaction = new WalletTransaction(transactionData);
-    if (session) {
-      await transaction.save({ session });
-    } else {
-      await transaction.save();
-    }
-
-    // Atomic update user balance with $gte check to guarantee no negative balances under race conditions
+    // Atomic update user balance with $gte check FIRST so concurrent failures never leave orphaned WalletTransactions
     if (userType === "CUSTOMER") {
       const updatedCust = session
         ? await Customer.findOneAndUpdate(
@@ -212,6 +190,27 @@ export const debitWallet = async (
       if (!updatedUser) {
         throw new Error("Insufficient wallet balance for debit");
       }
+    }
+
+    const transactionData: any = {
+      userId,
+      userType,
+      category,
+      amount,
+      balanceBefore: currentBalance,
+      balanceAfter,
+      type: "Debit",
+      description,
+      status: "Completed",
+      reference,
+      relatedOrder: relatedOrderId,
+    };
+
+    const transaction = new WalletTransaction(transactionData);
+    if (session) {
+      await transaction.save({ session });
+    } else {
+      await transaction.save();
     }
 
     return {

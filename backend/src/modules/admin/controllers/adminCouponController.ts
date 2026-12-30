@@ -171,8 +171,8 @@ export const getCoupons = asyncHandler(async (req: Request, res: Response) => {
     message: "Coupons fetched successfully",
     data,
     pagination: {
-      page: parseInt(page as string),
-      limit: parseInt(limit as string),
+      page: pageNum,
+      limit: limitNum,
       total,
       pages: Math.ceil(total / parseInt(limit as string)),
     },
@@ -266,6 +266,30 @@ export const updateCoupon = asyncHandler(
     }
     if (updateData.endDate) {
       updateData.endDate = new Date(updateData.endDate);
+    }
+
+    if (updateData.discountValue !== undefined) {
+      const dv = Number(updateData.discountValue);
+      if (!Number.isFinite(dv) || dv <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Discount value must be greater than 0",
+        });
+      }
+      if ((updateData.discountType || current.discountType) === "Percentage" && dv > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "Percentage discount cannot exceed 100%",
+        });
+      }
+    }
+    const effectiveStart = updateData.startDate ? new Date(updateData.startDate) : current.startDate;
+    const effectiveEnd = updateData.endDate ? new Date(updateData.endDate) : current.endDate;
+    if (effectiveStart && effectiveEnd && effectiveStart > effectiveEnd) {
+      return res.status(400).json({
+        success: false,
+        message: "Start date must be before or equal to end date",
+      });
     }
 
     const coupon = await Coupon.findByIdAndUpdate(id, updateData, {

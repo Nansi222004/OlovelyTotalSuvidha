@@ -109,6 +109,13 @@ export const getSystemUserById = asyncHandler(
  */
 export const createSystemUser = asyncHandler(
   async (req: Request, res: Response) => {
+    if (req.user?.role !== "Super Admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Only Super Admin can create system users",
+      });
+    }
+
     const { firstName, lastName, mobile, email, password, role } = req.body;
 
     // Validation
@@ -195,6 +202,13 @@ export const createSystemUser = asyncHandler(
  */
 export const updateSystemUser = asyncHandler(
   async (req: Request, res: Response) => {
+    if (req.user?.role !== "Super Admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Only Super Admin can update system users",
+      });
+    }
+
     const { id } = req.params;
     const { firstName, lastName, mobile, email, password, role } = req.body;
 
@@ -214,6 +228,24 @@ export const updateSystemUser = asyncHandler(
         success: false,
         message: "Role must be either 'Admin' or 'Super Admin'",
       });
+    }
+
+    const currentUserId = req.user?.userId;
+    if (id === currentUserId && role && role !== admin.role) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot change your own role",
+      });
+    }
+
+    if (admin.role === "Super Admin" && role === "Admin") {
+      const superAdminCount = await Admin.countDocuments({ role: "Super Admin" });
+      if (superAdminCount <= 1) {
+        return res.status(400).json({
+          success: false,
+          message: "Cannot demote the last Super Admin",
+        });
+      }
     }
 
     // Check if email is being changed and if it's already in use
@@ -274,6 +306,7 @@ export const updateSystemUser = asyncHandler(
         });
       }
       admin.password = password; // Will be hashed by pre-save hook
+      admin.tokenVersion = Number(admin.tokenVersion ?? 0) + 1; // Revoke existing JWTs on password rotation
     }
 
     await admin.save();
@@ -302,10 +335,17 @@ export const updateSystemUser = asyncHandler(
  */
 export const deleteSystemUser = asyncHandler(
   async (req: Request, res: Response) => {
+    if (req.user?.role !== "Super Admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Only Super Admin can delete system users",
+      });
+    }
+
     const { id } = req.params;
 
     // Prevent deleting yourself
-    const currentUserId = (req as any).user?.userId;
+    const currentUserId = req.user?.userId;
     if (id === currentUserId) {
       return res.status(400).json({
         success: false,
@@ -325,7 +365,7 @@ export const deleteSystemUser = asyncHandler(
     // Prevent deleting the last Super Admin
     if (admin.role === "Super Admin") {
       const superAdminCount = await Admin.countDocuments({ role: "Super Admin" });
-      if (superAdminCount === 1) {
+      if (superAdminCount <= 1) {
         return res.status(400).json({
           success: false,
           message: "Cannot delete the last Super Admin",

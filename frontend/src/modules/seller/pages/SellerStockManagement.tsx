@@ -577,7 +577,7 @@ export default function SellerStockManagement() {
                                             <input
                                                 type="number"
                                                 min="0"
-                                                key={`${item.variationId}-${item.stock}`}
+                                                key={item.variationId}
                                                 defaultValue={typeof item.stock === 'number' ? item.stock : ''}
                                                 placeholder={item.stock === 'Unlimited' ? 'Fixed qty' : '0'}
                                                 className="w-20 px-2 py-1 border border-neutral-300 rounded text-xs focus:ring-1 focus:ring-teal-500 outline-none"
