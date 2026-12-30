@@ -4,6 +4,7 @@ import OrderItem from "../../../models/OrderItem";
 import { applySellerItemChannelFilter } from "../../../utils/sellerChannelItemFilter";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { resolveAuthorizedSellerChannel } from "../../../utils/sellerChannelHelper";
+import { NON_QUALIFYING_STATUSES, parseIstDateRange } from "../../../services/financeKpiService";
 
 /**
  * Get seller's sales report with filters, sorting, and pagination
@@ -43,14 +44,25 @@ export const getSalesReport = asyncHandler(
         const candidateOrderIds = await OrderItem.find(baseSellerFilter).distinct("order");
         const qualifyingOrderQuery: any = {
             _id: { $in: candidateOrderIds },
-            status: { $nin: ["Pending", "Cancelled", "Rejected"] },
+            status: { $nin: NON_QUALIFYING_STATUSES },
         };
+        if (fromDate || toDate) {
+            const istRange = parseIstDateRange(
+                fromDate ? String(fromDate).slice(0, 10) : undefined,
+                toDate ? String(toDate).slice(0, 10) : undefined
+            );
+            const dateFilter: Record<string, Date> = {};
+            if (istRange.from) dateFilter.$gte = istRange.from;
+            if (istRange.to) dateFilter.$lt = istRange.to;
+            if (Object.keys(dateFilter).length > 0) {
+                qualifyingOrderQuery.orderDate = dateFilter;
+            }
+        }
         if (search) {
             const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             const [matchingOrderIds] = await Promise.all([
                 Order.find({
-                    _id: { $in: candidateOrderIds },
-                    status: { $nin: ["Pending", "Cancelled", "Rejected"] },
+                    ...qualifyingOrderQuery,
                     orderNumber: { $regex: escaped, $options: "i" },
                 }).distinct("_id"),
             ]);
@@ -66,27 +78,6 @@ export const getSalesReport = asyncHandler(
         }
         baseSellerFilter.status = { $nin: ["Cancelled", "Returned"] };
         const query: any = baseSellerFilter;
-
-        // Date range filter (validate parsed dates)
-        if (fromDate || toDate) {
-            const createdFilter: Record<string, Date> = {};
-            if (fromDate) {
-                const startDay = new Date(String(fromDate));
-                if (!isNaN(startDay.getTime())) createdFilter.$gte = startDay;
-            }
-            if (toDate) {
-                const endDay = new Date(String(toDate));
-                if (!isNaN(endDay.getTime())) {
-                    if (!/T\d{2}:/.test(String(toDate))) {
-                        endDay.setHours(23, 59, 59, 999);
-                    }
-                    createdFilter.$lte = endDay;
-                }
-            }
-            if (Object.keys(createdFilter).length > 0) {
-                query.createdAt = createdFilter;
-            }
-        }
 
         // Pagination (clamped safely against NaN or non-positive values)
         const pageNum = Math.max(1, parseInt(String(page || "1"), 10) || 1);

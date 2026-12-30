@@ -287,7 +287,7 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
       orderTotal: order.total,
       customerName: (order.customer as any)?.name || order.customerName || "",
       customerPhone: (order.customer as any)?.phone || order.customerPhone || "",
-      deliveryBoyName: sellerHasQc ? ((order.deliveryBoy as any)?.name || (order.deliveryPreference === 'Self' ? 'Self Assign' : "")) : "",
+      deliveryBoyName: sellerHasQc ? ((order.deliveryBoy as any)?.name || (order.deliveryPreference === 'Self' ? 'Legacy Self Assign' : "")) : "",
       deliveryBoyPhone: sellerHasQc ? ((order.deliveryBoy as any)?.mobile || "") : "",
       deliveryPreference: sellerHasQc ? order.deliveryPreference : undefined,
       paymentMethod: order.paymentMethod,
@@ -749,7 +749,7 @@ export const getOrderById = asyncHandler(
       deliveryBoyName: sellerHasQc
         ? ((order.deliveryBoy as any)?.name || 
            (sellerScopedGroups.find((g: any) => g.fulfillmentType === 'LOCAL_DELIVERY')?.deliveryBoy as any)?.name || 
-           (order.deliveryPreference === 'Self' ? 'Self Assign' : ''))
+           (order.deliveryPreference === 'Self' ? 'Legacy Self Assign' : ''))
         : '',
       deliveryBoyPhone: sellerHasQc
         ? ((order.deliveryBoy as any)?.mobile || 
@@ -966,6 +966,13 @@ export const updateOrderStatus = asyncHandler(
       }
     }
 
+    if (deliveryPreference === "Self") {
+      return res.status(400).json({
+        success: false,
+        message: "Self-delivery is not supported. Please assign an Olovely delivery partner or let Admin assign.",
+      });
+    }
+
     // Allow same status only when updating deliveryPreference or in multi-seller acceptance phase
     if (order.status === status && !deliveryPreference && status !== "Accepted" && status !== "Rejected") {
       return res.status(400).json({
@@ -1103,10 +1110,7 @@ export const updateOrderStatus = asyncHandler(
         if (order.deliveryOption === "Instant" && deliveryPreference === "Admin") {
           order.deliveryPreference = undefined;
         } else {
-          order.deliveryPreference = deliveryPreference as "Self" | "Admin";
-        }
-        if (deliveryPreference === "Self") {
-          order.deliveryBoy = undefined;
+          order.deliveryPreference = "Admin";
         }
       }
 
@@ -1270,10 +1274,7 @@ export const updateOrderStatus = asyncHandler(
           if (order.deliveryOption === "Instant" && deliveryPreference === "Admin") {
             order.deliveryPreference = undefined;
           } else {
-            order.deliveryPreference = deliveryPreference as "Self" | "Admin";
-          }
-          if (deliveryPreference === "Self") {
-            order.deliveryBoy = undefined;
+            order.deliveryPreference = "Admin";
           }
         }
 

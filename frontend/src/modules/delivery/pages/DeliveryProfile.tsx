@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { useDeliveryUser } from '../context/DeliveryUserContext';
 import { useDeliveryStatus } from '../context/DeliveryStatusContext';
 import { getDeliveryProfile, updateProfile } from '../../../services/api/delivery/deliveryService';
@@ -48,8 +47,8 @@ export default function DeliveryProfile() {
           vehicleNumber: data.vehicleNumber || '',
           vehicleType: data.vehicleType || 'Bike',
           joinDate: new Date(data.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-          totalDeliveries: data.totalDeliveredCount || 0, // Assuming backend sends this or we need to fetch dashboard stats
-          rating: 4.8, // Mock for now
+          totalDeliveries: data.totalDeliveredCount || 0,
+          rating: typeof data.rating === 'number' ? data.rating : 0,
           accountName: data.accountName || '',
           bankName: data.bankName || '',
           accountNumber: data.accountNumber || '',
@@ -191,8 +190,9 @@ export default function DeliveryProfile() {
                 <input
                   type="tel"
                   value={profileData.phone}
-                  onChange={(e) => handleInputChange('phone', e.target.value)}
-                  className="w-full text-center text-neutral-600 text-sm px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  disabled
+                  title="Phone number cannot be changed here"
+                  className="w-full text-center text-neutral-500 bg-neutral-50 text-sm px-3 py-2 border border-neutral-200 rounded-lg cursor-not-allowed"
                 />
               </div>
             ) : (
@@ -419,7 +419,6 @@ export default function DeliveryProfile() {
 
       </div>
 
-      <DeliveryBottomNav />
     </div>
   );
 }

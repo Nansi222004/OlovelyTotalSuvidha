@@ -6,6 +6,9 @@ import Order from "../models/Order";
 import {
   getFinanceKpis,
   getDailyNetSales,
+  getGroupedNetSales,
+  getSalesByLocationKpis,
+  getTopSellersKpis,
   istDayRange,
   istStartOfDay,
   istStartOfMonth,
@@ -114,8 +117,11 @@ export const getDashboardStats = async (): Promise<DashboardStats> => {
     // return refunds) of qualifying orders. Previously Σ order.total of Delivered+Paid orders,
     // which mixed in fees/shipping/tips and ignored returns.
     void revenueData;
-    const totalRevenue = (await getFinanceKpis()).netSales;
-    const avgCompletedOrderValue = avgOrderValue[0]?.avg || 0;
+    void avgOrderValue;
+    const kpis = await getFinanceKpis();
+    const totalRevenue = kpis.netSales;
+    const avgCompletedOrderValue =
+      kpis.orders > 0 ? Math.round((kpis.netSales / kpis.orders) * 100) / 100 : 0;
 
     return {
       totalUser: totalUser || 0,
@@ -175,40 +181,10 @@ export const getSalesAnalytics = async (
         break;
       }
     }
-    const netMerch = { $subtract: [{ $ifNull: ["$subtotal", 0] }, { $ifNull: ["$discount", 0] }] };
-
-    const [thisPeriodData, lastPeriodData] = await Promise.all([
-      Order.aggregate([
-        { $match: qualifyingOrderMatch({ from: startDate }) },
-        {
-          $group: {
-            _id: { $dateToString: { format: groupFormat, date: "$orderDate", timezone: IST_TZ } },
-            total: { $sum: netMerch },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]).catch(() => []),
-      Order.aggregate([
-        { $match: qualifyingOrderMatch({ from: lastPeriodStart, to: startDate }) },
-        {
-          $group: {
-            _id: { $dateToString: { format: groupFormat, date: "$orderDate", timezone: IST_TZ } },
-            total: { $sum: netMerch },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]).catch(() => []),
+    const [thisPeriod, lastPeriod] = await Promise.all([
+      getGroupedNetSales(startDate, undefined, groupFormat).catch(() => []),
+      getGroupedNetSales(lastPeriodStart, startDate, groupFormat).catch(() => []),
     ]);
-
-    const thisPeriod = (thisPeriodData || []).map((item) => ({
-      date: item._id || "",
-      value: item.total || 0,
-    }));
-
-    const lastPeriod = (lastPeriodData || []).map((item) => ({
-      date: item._id || "",
-      value: item.total || 0,
-    }));
 
     return { thisPeriod, lastPeriod };
   } catch (error) {
@@ -383,78 +359,7 @@ export const getTopSellers = async (
   limit: number = 10
 ): Promise<TopSeller[]> => {
   try {
-    const topSellers = await Order.aggregate([
-      {
-        $match: {
-          status: "Delivered",
-          paymentStatus: "Paid",
-        },
-      },
-      {
-        $unwind: "$items",
-      },
-      {
-        $lookup: {
-          from: "orderitems",
-          localField: "items",
-          foreignField: "_id",
-          as: "orderItem",
-        },
-      },
-      {
-        $unwind: {
-          path: "$orderItem",
-          preserveNullAndEmptyArrays: false,
-        },
-      },
-      {
-        $group: {
-          _id: {
-            seller: "$orderItem.seller",
-            orderId: "$_id",
-          },
-          totalRevenue: { $sum: "$orderItem.total" },
-        },
-      },
-      {
-        $group: {
-          _id: "$_id.seller",
-          totalRevenue: { $sum: "$totalRevenue" },
-          totalOrders: { $sum: 1 },
-        },
-      },
-      {
-        $sort: { totalRevenue: -1 },
-      },
-      {
-        $limit: limit,
-      },
-      {
-        $lookup: {
-          from: "sellers",
-          localField: "_id",
-          foreignField: "_id",
-          as: "seller",
-        },
-      },
-      {
-        $unwind: {
-          path: "$seller",
-          preserveNullAndEmptyArrays: false,
-        },
-      },
-      {
-        $project: {
-          sellerId: { $toString: "$_id" },
-          sellerName: "$seller.sellerName",
-          storeName: "$seller.storeName",
-          totalRevenue: { $ifNull: ["$totalRevenue", 0] },
-          totalOrders: { $ifNull: ["$totalOrders", 0] },
-        },
-      },
-    ]);
-
-    return topSellers || [];
+    return await getTopSellersKpis(limit);
   } catch (error) {
     console.error("Error fetching top sellers:", error);
     return [];
@@ -498,31 +403,7 @@ export const getRecentOrders = async (limit: number = 10) => {
  */
 export const getSalesByLocation = async () => {
   try {
-    const salesByLocation = await Order.aggregate([
-      {
-        $match: {
-          status: "Delivered",
-          paymentStatus: "Paid",
-        },
-      },
-      {
-        $group: {
-          _id: "$deliveryAddress.city",
-          amount: { $sum: { $ifNull: ["$total", 0] } },
-        },
-      },
-      {
-        $sort: { amount: -1 },
-      },
-      {
-        $project: {
-          location: { $ifNull: ["$_id", "Unknown"] },
-          amount: { $ifNull: ["$amount", 0] },
-        },
-      },
-    ]);
-
-    return salesByLocation || [];
+    return await getSalesByLocationKpis();
   } catch (error) {
     console.error("Error fetching sales by location:", error);
     return [];

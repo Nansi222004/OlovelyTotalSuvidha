@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { getDeliveryProfile } from '../../../services/api/delivery/deliveryService';
 import { useLanguage } from '../../../context/LanguageContext';
 import deliveryLogo from '@assets/delivery_logo.jpg';
@@ -157,7 +156,6 @@ export default function DeliveryAbout() {
           <p className="text-neutral-400 text-xs">© 2026 Olovely Total Suvidha. All rights reserved.</p>
         </div>
       </div>
-      <DeliveryBottomNav />
     </div>
   );
 }

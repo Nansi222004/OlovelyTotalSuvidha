@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import useRouteLoader from '../../hooks/useRouteLoader';
 
 /**
@@ -7,6 +8,12 @@ import useRouteLoader from '../../hooks/useRouteLoader';
  */
 const RouteLoaderTrigger: React.FC = () => {
   useRouteLoader();
+  const location = useLocation();
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('olovely:route-change', { detail: location.pathname }));
+  }, [location.pathname]);
+
   return null;
 };
 

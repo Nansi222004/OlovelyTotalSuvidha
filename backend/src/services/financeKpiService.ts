@@ -349,28 +349,178 @@ export const getFinanceKpis = async (range: { from?: Date; to?: Date } = {}): Pr
   };
 };
 
-/** Sales (net merchandise of qualifying orders) per IST day for [start, end). */
-export const getDailyNetSales = async (start: Date, end: Date) => {
-  const rows = await Order.aggregate([
-    { $match: qualifyingOrderMatch({ from: start, to: end }) },
-    { $lookup: { from: "orderitems", localField: "_id", foreignField: "order", as: "it" } },
-    {
-      $project: {
-        day: { $dateToString: { format: "%Y-%m-%d", date: "$orderDate", timezone: IST_TZ } },
-        merch: {
-          $sum: {
-            $map: {
-              input: { $filter: { input: "$it", as: "i", cond: { $ne: ["$$i.status", "Cancelled"] } } },
-              as: "i",
-              in: { $ifNull: ["$$i.total", 0] },
+/** Sales (net merchandise of qualifying orders minus completed return product refunds) per IST bucket. */
+export const getGroupedNetSales = async (
+  start: Date,
+  end: Date | undefined,
+  groupFormat: string = "%Y-%m-%d"
+): Promise<Array<{ date: string; value: number }>> => {
+  const orderMatch = qualifyingOrderMatch({ from: start, to: end });
+  const [grossRows, returnRows] = await Promise.all([
+    Order.aggregate([
+      { $match: orderMatch },
+      { $lookup: { from: "orderitems", localField: "_id", foreignField: "order", as: "it" } },
+      {
+        $project: {
+          bucket: { $dateToString: { format: groupFormat, date: "$orderDate", timezone: IST_TZ } },
+          merch: {
+            $sum: {
+              $map: {
+                input: { $filter: { input: "$it", as: "i", cond: { $ne: ["$$i.status", "Cancelled"] } } },
+                as: "i",
+                in: { $ifNull: ["$$i.total", 0] },
+              },
             },
           },
+          discount: { $ifNull: ["$discount", 0] },
         },
-        discount: { $ifNull: ["$discount", 0] },
+      },
+      { $group: { _id: "$bucket", value: { $sum: { $subtract: ["$merch", "$discount"] } } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Return.aggregate([
+      { $match: { status: "Completed" } },
+      { $lookup: { from: "orders", localField: "order", foreignField: "_id", as: "o" } },
+      { $unwind: "$o" },
+      { $match: Object.fromEntries(Object.entries(orderMatch).map(([k, v]) => [`o.${k}`, v])) },
+      {
+        $project: {
+          bucket: { $dateToString: { format: groupFormat, date: "$o.orderDate", timezone: IST_TZ } },
+          refund: { $ifNull: ["$refundAmount", 0] },
+        },
+      },
+      { $group: { _id: "$bucket", refund: { $sum: "$refund" } } },
+    ]),
+  ]);
+
+  const refundByBucket = new Map<string, number>();
+  for (const r of returnRows) {
+    if (r._id) refundByBucket.set(r._id, Number(r.refund) || 0);
+  }
+
+  return grossRows.map((r) => {
+    const net = (Number(r.value) || 0) - (refundByBucket.get(r._id) || 0);
+    return { date: r._id || "", value: round2(Math.max(0, net)) };
+  });
+};
+
+/** Sales (net merchandise of qualifying orders) per IST day for [start, end). */
+export const getDailyNetSales = async (start: Date, end: Date) => {
+  return getGroupedNetSales(start, end, "%Y-%m-%d");
+};
+
+/** Top sellers ranked by net qualifying merchandise (excluding cancelled items & seller-funded promo discounts). */
+export const getTopSellersKpis = async (limit: number = 10) => {
+  const rows = await Order.aggregate([
+    { $match: qualifyingOrderMatch() },
+    { $unwind: "$items" },
+    { $lookup: { from: "orderitems", localField: "items", foreignField: "_id", as: "orderItem" } },
+    { $unwind: { path: "$orderItem", preserveNullAndEmptyArrays: false } },
+    { $match: { "orderItem.status": { $ne: "Cancelled" } } },
+    {
+      $project: {
+        seller: "$orderItem.seller",
+        orderId: "$_id",
+        itemNet: {
+          $max: [
+            0,
+            {
+              $subtract: [
+                { $ifNull: ["$orderItem.total", 0] },
+                { $ifNull: ["$orderItem.promotion.sellerFundedDiscount", 0] },
+              ],
+            },
+          ],
+        },
       },
     },
-    { $group: { _id: "$day", value: { $sum: { $subtract: ["$merch", "$discount"] } } } },
-    { $sort: { _id: 1 } },
+    {
+      $group: {
+        _id: { seller: "$seller", orderId: "$orderId" },
+        totalRevenue: { $sum: "$itemNet" },
+      },
+    },
+    {
+      $group: {
+        _id: "$_id.seller",
+        totalRevenue: { $sum: "$totalRevenue" },
+        totalOrders: { $sum: 1 },
+      },
+    },
+    { $sort: { totalRevenue: -1 } },
+    { $limit: limit },
+    { $lookup: { from: "sellers", localField: "_id", foreignField: "_id", as: "seller" } },
+    { $unwind: { path: "$seller", preserveNullAndEmptyArrays: false } },
+    {
+      $project: {
+        sellerId: { $toString: "$_id" },
+        sellerName: "$seller.sellerName",
+        storeName: "$seller.storeName",
+        totalRevenue: { $round: [{ $ifNull: ["$totalRevenue", 0] }, 2] },
+        totalOrders: { $ifNull: ["$totalOrders", 0] },
+      },
+    },
   ]);
-  return rows.map((r) => ({ date: r._id, value: round2(r.value) }));
+  return rows || [];
+};
+
+/** Sales by delivery city using qualifying net sales (GMV - platform coupons - completed return refunds). */
+export const getSalesByLocationKpis = async () => {
+  const orderMatch = qualifyingOrderMatch();
+  const [grossRows, returnRows] = await Promise.all([
+    Order.aggregate([
+      { $match: orderMatch },
+      { $lookup: { from: "orderitems", localField: "_id", foreignField: "order", as: "it" } },
+      {
+        $project: {
+          city: { $ifNull: ["$deliveryAddress.city", "Unknown"] },
+          merch: {
+            $sum: {
+              $map: {
+                input: { $filter: { input: "$it", as: "i", cond: { $ne: ["$$i.status", "Cancelled"] } } },
+                as: "i",
+                in: { $ifNull: ["$$i.total", 0] },
+              },
+            },
+          },
+          discount: { $ifNull: ["$discount", 0] },
+        },
+      },
+      {
+        $group: {
+          _id: "$city",
+          amount: { $sum: { $max: [0, { $subtract: ["$merch", "$discount"] }] } },
+        },
+      },
+    ]),
+    Return.aggregate([
+      { $match: { status: "Completed" } },
+      { $lookup: { from: "orders", localField: "order", foreignField: "_id", as: "o" } },
+      { $unwind: "$o" },
+      { $match: Object.fromEntries(Object.entries(orderMatch).map(([k, v]) => [`o.${k}`, v])) },
+      {
+        $project: {
+          city: { $ifNull: ["$o.deliveryAddress.city", "Unknown"] },
+          refund: { $ifNull: ["$refundAmount", 0] },
+        },
+      },
+      { $group: { _id: "$city", refund: { $sum: "$refund" } } },
+    ]),
+  ]);
+
+  const refundByCity = new Map<string, number>();
+  for (const r of returnRows || []) {
+    if (r._id) refundByCity.set(r._id, Number(r.refund) || 0);
+  }
+
+  return (grossRows || [])
+    .map((r) => {
+      const city = r._id || "Unknown";
+      const net = (Number(r.amount) || 0) - (refundByCity.get(city) || 0);
+      return {
+        location: city,
+        amount: round2(Math.max(0, net)),
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
 };

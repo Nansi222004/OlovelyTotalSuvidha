@@ -16,15 +16,18 @@ export default function DeliveryHelp() {
   const [faqs, setFaqs] = useState<any[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchHelp = async () => {
       try {
+        setError(null);
         const data = await getHelpSupport();
         setFaqs(data.faqs || []);
         setContacts(data.contact || []);
-      } catch (error) {
-        console.error('Failed to load help data', error);
+      } catch (err) {
+        console.error('Failed to load help data', err);
+        setError('Failed to load help & support information. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -82,6 +85,10 @@ export default function DeliveryHelp() {
           <div className="rounded-2xl border border-neutral-200 bg-white py-20 text-center shadow-sm">
             <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-orange-100 border-b-orange-500" />
             <p className="text-sm text-neutral-500">{t('common.loading', 'Loading help content...')}</p>
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center shadow-sm">
+            <p className="text-sm font-medium text-red-600">{error}</p>
           </div>
         ) : (
           <>

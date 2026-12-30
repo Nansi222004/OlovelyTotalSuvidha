@@ -36,7 +36,7 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
   const [loading, setLoading] = useState(false);
   const [showAssignPopup, setShowAssignPopup] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
-  const [deliveryPreference, setDeliveryPreference] = useState<'Self' | 'Admin' | 'Auto'>('Admin');
+  const [deliveryPreference, setDeliveryPreference] = useState<'SellerRider' | 'Admin' | 'Auto'>('Admin');
 
   const requiresLocalDelivery = Boolean(
     notification?.requiresLocalDelivery !== undefined
@@ -48,14 +48,14 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
            notification?.items?.some((it: any) => it.fulfillmentType === 'LOCAL_DELIVERY' || it.productType === 'FOOD' || it.productType === 'GROCERY'))
   );
 
-  const handleStatusUpdate = async (status: string, pref?: 'Self' | 'Admin' | 'Auto') => {
+  const handleStatusUpdate = async (status: string, pref?: 'SellerRider' | 'Admin' | 'Auto') => {
     if (!notification) return;
     setLoading(true);
     try {
       const payload: any = { status: status as any };
-      // For Instant, only send Self when chosen; 'Auto' means don't send preference (backend auto-notifies delivery)
+      // 'Auto' omits preference so backend auto-notifies delivery; otherwise Admin coordinates rider assignment
       if (pref && pref !== 'Auto') {
-        payload.deliveryPreference = pref;
+        payload.deliveryPreference = pref === 'SellerRider' ? 'Admin' : pref;
       }
       await updateOrderStatus(notification.orderId, payload);
       if (onResolved) {
@@ -287,15 +287,15 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
             <div className="space-y-3 mb-6 flex flex-col items-stretch">
               <label
                 className={`flex items-start p-4 border rounded-xl cursor-pointer transition-all ${
-                  deliveryPreference === 'Self' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-neutral-200 hover:bg-neutral-50'
+                  deliveryPreference === 'SellerRider' || deliveryPreference === 'Auto' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-neutral-200 hover:bg-neutral-50'
                 }`}
               >
                 <input
                   type="radio"
                   name="delivery_preference_alert"
-                  value="Self"
-                  checked={deliveryPreference === 'Self'}
-                  onChange={() => setDeliveryPreference('Self')}
+                  value="SellerRider"
+                  checked={deliveryPreference === 'SellerRider' || deliveryPreference === 'Auto'}
+                  onChange={() => setDeliveryPreference('SellerRider')}
                   className="w-4 h-4 mt-0.5 text-teal-600 border-neutral-300 focus:ring-teal-500"
                 />
                 <div className="ml-3 text-left">
@@ -339,12 +339,12 @@ const SellerNotificationAlert: React.FC<SellerNotificationAlertProps> = ({ notif
               <button
                 onClick={() => {
                   setShowAssignPopup(false);
-                  handleStatusUpdate('Accepted', deliveryPreference);
+                  handleStatusUpdate('Accepted', deliveryPreference === 'SellerRider' ? 'Admin' : deliveryPreference);
                 }}
                 className="px-5 py-2 text-sm font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
                 disabled={loading}
               >
-                {deliveryPreference === 'Self' ? 'Accept & Open Order' : 'Confirm & Accept'}
+                {deliveryPreference === 'SellerRider' || deliveryPreference === 'Auto' ? 'Accept & Open Order' : 'Confirm & Accept'}
               </button>
             </div>
           </div>

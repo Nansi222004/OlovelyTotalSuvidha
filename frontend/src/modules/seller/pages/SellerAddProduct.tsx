@@ -722,8 +722,12 @@ export default function SellerAddProduct() {
         setErrorAndScroll("Wholesale price must be greater than 0 when wholesale is enabled.");
         return;
       }
-      if (minRetailPrice > 0 && wp >= minRetailPrice) {
-        setErrorAndScroll(`Wholesale price (₹${wp}) must be strictly less than the lowest retail price (₹${minRetailPrice}).`);
+      const effectiveMinRetailPrice = currentVariations.reduce((min, v) => {
+        const p = v.discPrice > 0 ? v.discPrice : v.price;
+        return p > 0 && (min === 0 || p < min) ? p : min;
+      }, 0);
+      if (effectiveMinRetailPrice > 0 && wp >= effectiveMinRetailPrice) {
+        setErrorAndScroll(`Wholesale price (₹${wp}) must be strictly less than the lowest retail price (₹${effectiveMinRetailPrice}).`);
         return;
       }
       if (!moq || moq < 1) {

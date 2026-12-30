@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   getProducts,
   deleteProduct,
@@ -333,7 +333,7 @@ export default function SellerProductList() {
           Product List
         </h1>
         <div className="text-sm text-blue-500">
-          <span className="cursor-pointer hover:underline">Home</span>{" "}
+          <Link to="/seller" className="cursor-pointer hover:underline">Home</Link>{" "}
           <span className="text-neutral-400">/</span>{" "}
           <span className="text-neutral-600">Dashboard</span>
         </div>

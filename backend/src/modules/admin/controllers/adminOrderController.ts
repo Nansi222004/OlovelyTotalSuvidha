@@ -232,7 +232,7 @@ export const getSettlementOrders = asyncHandler(
                 ([sellerId, amount]) => ({ sellerId, amount }),
               ),
               note: codBreakdown.isSelfAssign
-                ? "Self Assign: Delivery boy has no share. Delivery charge goes to seller(s)."
+                ? "Legacy Self-Assign (historical): Delivery boy has no share; delivery fee belongs to platform."
                 : undefined,
             };
           } catch {
@@ -276,7 +276,7 @@ export const getOrderCODBreakdown = asyncHandler(
         ...breakdown,
         sellerEarningsList,
         note: breakdown.isSelfAssign
-          ? "Self Assign: Delivery boy has no share. Delivery charge goes to seller(s)."
+          ? "Legacy Self-Assign (historical): Delivery boy has no share; delivery fee belongs to platform."
           : undefined,
       },
     });
@@ -515,11 +515,15 @@ export const updateOrderStatus = asyncHandler(
           $set: { sellerStatus: "Accepted" },
         });
 
+        if (deliveryPreference === "Self") {
+          return res.status(400).json({
+            success: false,
+            message: "Self-delivery is not supported. Please assign an Olovely delivery partner.",
+          });
+        }
+
         if (deliveryPreference) {
-          existingOrder.deliveryPreference = deliveryPreference as "Self" | "Admin";
-          if (deliveryPreference === "Self") {
-            existingOrder.deliveryBoy = undefined;
-          }
+          existingOrder.deliveryPreference = "Admin";
           await existingOrder.save();
         }
       } else {
@@ -799,7 +803,7 @@ export const assignDeliveryBoy = asyncHandler(
 export const getOrdersByStatus = asyncHandler(
   async (req: Request, res: Response) => {
     const { status } = req.params;
-    const { page = 1, limit = 10, search, dateFrom, dateTo } = req.query;
+    const { page = 1, limit = 10, search, dateFrom, dateTo, seller } = req.query;
     const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
     const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
 
@@ -837,6 +841,13 @@ export const getOrdersByStatus = asyncHandler(
       : matchedStatus;
 
     const query: any = { status: statusQuery };
+    if (seller && seller !== "all" && seller !== "All Sellers") {
+      if (!mongoose.Types.ObjectId.isValid(seller as string)) {
+        return res.status(400).json({ success: false, message: "Invalid seller id" });
+      }
+      const sellerOrderIds = await OrderItem.find({ seller }).distinct("order");
+      query._id = { $in: sellerOrderIds };
+    }
     if (dateFrom || dateTo) {
       query.orderDate = {};
       if (dateFrom) {
@@ -1144,13 +1155,19 @@ export const processReturnRequest = asyncHandler(
 export const exportOrders = asyncHandler(
   async (req: Request, res: Response) => {
     const { status, dateFrom, dateTo } = req.query;
+    const { IST_TZ, parseIstDateRange } = await import("../../../services/financeKpiService");
 
     const query: any = {};
     if (status) query.status = status;
     if (dateFrom || dateTo) {
+      const istRange = parseIstDateRange(
+        dateFrom ? String(dateFrom).slice(0, 10) : undefined,
+        dateTo ? String(dateTo).slice(0, 10) : undefined
+      );
       query.orderDate = {};
-      if (dateFrom) query.orderDate.$gte = new Date(dateFrom as string);
-      if (dateTo) query.orderDate.$lte = new Date(dateTo as string);
+      if (istRange.from) query.orderDate.$gte = istRange.from;
+      if (istRange.to) query.orderDate.$lt = istRange.to;
+      if (Object.keys(query.orderDate).length === 0) delete query.orderDate;
     }
 
     const orders = await Order.find(query)
@@ -1178,14 +1195,14 @@ export const exportOrders = asyncHandler(
       order.customerName || "",
       order.customerEmail || "",
       order.customerPhone || "",
-      order.orderDate ? new Date(order.orderDate).toISOString() : "",
+      order.orderDate ? new Date(order.orderDate).toLocaleString("en-IN", { timeZone: IST_TZ }) : "",
       order.status || "",
       order.paymentStatus || "",
       (order.total ?? 0).toString(),
       order.deliveryAddress
         ? `${order.deliveryAddress.address || ""}, ${order.deliveryAddress.city || ""} - ${order.deliveryAddress.pincode || ""}`
         : "",
-      order.deliveryPreference === 'Self' ? 'Self Assigned' : (order.deliveryBoy ? (order.deliveryBoy as any).name : "Not Assigned"),
+      order.deliveryPreference === 'Self' ? 'Legacy Self Assigned' : (order.deliveryBoy ? (order.deliveryBoy as any).name : "Not Assigned"),
     ]);
 
     const csvContent = [

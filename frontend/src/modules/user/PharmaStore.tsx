@@ -20,7 +20,11 @@ export default function PharmaStore() {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        const response = await getProducts({ category: 'health-pharma' });
+        const response = await getProducts({
+          category: 'health-pharma',
+          latitude: userLocation?.latitude,
+          longitude: userLocation?.longitude,
+        });
         setProducts(response.data as unknown as Product[]);
       } catch (error) {
         console.error('Failed to fetch pharma products:', error);
@@ -30,7 +34,19 @@ export default function PharmaStore() {
     };
 
     fetchProducts();
-  }, []);
+  }, [userLocation?.latitude, userLocation?.longitude]);
+
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Pharma Store - Olovely', url: window.location.href });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(window.location.href);
+      }
+    } catch {
+      // ignore cancelled share
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white">
@@ -77,6 +93,7 @@ export default function PharmaStore() {
                 </svg>
               </button>
               <button
+                onClick={handleShare}
                 className="w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-lg bg-white/70 shadow-sm hover:bg-white/80 transition-colors border border-white/20"
                 aria-label="Share"
               >

@@ -71,6 +71,8 @@ export const removePanelSession = (
 ): void => {
   storage.removeItem(`${panel}_authToken`);
   storage.removeItem(`${panel}_userData`);
-  storage.removeItem("authToken");
-  storage.removeItem("userData");
+  if (panel === "customer") {
+    storage.removeItem("authToken");
+    storage.removeItem("userData");
+  }
 };

@@ -28,8 +28,11 @@ export default function SpiritualStore() {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        // Assuming 'spiritual' is the correct category ID in your database
-        const response = await getProducts({ category: 'spiritual' });
+        const response = await getProducts({
+          category: 'spiritual',
+          latitude: userLocation?.latitude,
+          longitude: userLocation?.longitude,
+        });
         // Correctly casting or mapping the response data
         setProducts(response.data as unknown as Product[]);
       } catch (error) {
@@ -40,7 +43,19 @@ export default function SpiritualStore() {
     };
 
     fetchProducts();
-  }, []);
+  }, [userLocation?.latitude, userLocation?.longitude]);
+
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Spiritual Store - Olovely', url: window.location.href });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(window.location.href);
+      }
+    } catch {
+      // ignore cancelled share
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white">
@@ -87,6 +102,7 @@ export default function SpiritualStore() {
                 </svg>
               </button>
               <button
+                onClick={handleShare}
                 className="w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-lg bg-white/70 shadow-sm hover:bg-white/80 transition-colors border border-white/20"
                 aria-label="Share"
               >

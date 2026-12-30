@@ -7,6 +7,7 @@ import OrderItem from "../../../models/OrderItem";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { resolveAuthorizedSellerChannel } from "../../../utils/sellerChannelHelper";
 import mongoose from "mongoose";
+import { IST_TZ, NON_QUALIFYING_STATUSES } from "../../../services/financeKpiService";
 
 /**
  * Get seller's dashboard statistics
@@ -33,7 +34,7 @@ export const getDashboardStats = asyncHandler(
             productFilter.productType = activeChannel;
         }
 
-        const relevantProducts = await Product.find(productFilter).select("_id variations subcategory");
+        const relevantProducts = await Product.find(productFilter).select("_id variations subcategory stock").lean();
         const relevantProductIds = relevantProducts.map(p => p._id);
 
         // Channel by the item's checkout snapshot, so orders for deleted/changed products still count
@@ -67,12 +68,11 @@ export const getDashboardStats = asyncHandler(
         ]);
 
         // 2. Alert Metrics (Low Stock < 10, same as the stock page filter)
-        // Check Product model usage with active channel filter
-        const products = await Product.find(productFilter);
+        // Reuse relevantProducts fetched above
         let soldOutProducts = 0;
         let lowStockProducts = 0;
 
-        products.forEach(product => {
+        relevantProducts.forEach((product: any) => {
             let isSoldOut = true;
             let isLowStock = false;
 
@@ -113,23 +113,27 @@ export const getDashboardStats = asyncHandler(
             amount: sellerTotalByOrder.get(order._id.toString()) ?? 0,
         }));
 
-        // 4. Chart Data (Last 12 months)
-        const currentYear = new Date().getFullYear();
+        // 4. Chart Data (Last 12 months in IST)
+        const IST_OFFSET_MS = 330 * 60 * 1000;
+        const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+        const currentYear = nowIst.getUTCFullYear();
+        const yearStartIst = new Date(Date.UTC(currentYear, 0, 1) - IST_OFFSET_MS);
+        const yearEndIst = new Date(Date.UTC(currentYear + 1, 0, 1) - IST_OFFSET_MS);
+
         const monthlyStats = await Order.aggregate([
             {
                 $match: {
                     _id: { $in: sellerOrderIds.map(id => new mongoose.Types.ObjectId(id)) },
-                    status: { $ne: "Pending" },
+                    status: { $nin: NON_QUALIFYING_STATUSES },
                     orderDate: {
-                        $gte: new Date(currentYear, 0, 1),
-                        // exclusive upper bound: `$lte 12-31T00:00Z` dropped 31 December
-                        $lt: new Date(currentYear + 1, 0, 1)
+                        $gte: yearStartIst,
+                        $lt: yearEndIst
                     }
                 }
             },
             {
                 $group: {
-                    _id: { $month: "$orderDate" },
+                    _id: { $month: { date: "$orderDate", timezone: IST_TZ } },
                     count: { $sum: 1 }
                 }
             },
@@ -142,30 +146,31 @@ export const getDashboardStats = asyncHandler(
             return { date: month, value: monthStat ? monthStat.count : 0 };
         });
 
-        // 5. Daily Chart Data (Current Month)
-        const currentMonth = new Date().getMonth();
+        // 5. Daily Chart Data (Current Month in IST)
+        const currentMonth = nowIst.getUTCMonth();
+        const monthStartIst = new Date(Date.UTC(currentYear, currentMonth, 1) - IST_OFFSET_MS);
+        const monthEndIst = new Date(Date.UTC(currentYear, currentMonth + 1, 1) - IST_OFFSET_MS);
         const dailyStats = await Order.aggregate([
             {
                 $match: {
                     _id: { $in: sellerOrderIds.map(id => new mongoose.Types.ObjectId(id)) },
-                    status: { $ne: "Pending" },
+                    status: { $nin: NON_QUALIFYING_STATUSES },
                     orderDate: {
-                        $gte: new Date(currentYear, currentMonth, 1),
-                        // exclusive upper bound: previously `$lte last-day 00:00` dropped the last day's orders
-                        $lt: new Date(currentYear, currentMonth + 1, 1)
+                        $gte: monthStartIst,
+                        $lt: monthEndIst
                     }
                 }
             },
             {
                 $group: {
-                    _id: { $dayOfMonth: "$orderDate" },
+                    _id: { $dayOfMonth: { date: "$orderDate", timezone: IST_TZ } },
                     count: { $sum: 1 }
                 }
             },
             { $sort: { "_id": 1 } }
         ]);
 
-        const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+        const daysInMonth = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).getUTCDate();
         const dailyOrderData = Array.from({ length: daysInMonth }, (_, i) => {
             const day = i + 1;
             const dayStat = dailyStats.find(s => s._id === day);

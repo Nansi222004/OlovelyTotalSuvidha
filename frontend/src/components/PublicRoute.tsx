@@ -12,11 +12,12 @@ export default function PublicRoute({ children, userType: allowedUserType }: Pub
     if (isAuthenticated && user) {
         // Redirect authenticated users to their respective dashboards
         const currentUserType = (user as any).userType || (user as any).role;
+        const normalizedUserType = currentUserType === 'Super Admin' ? 'Admin' : currentUserType;
 
         // If an allowedUserType is specified (e.g., 'Seller' for SellerLogin),
         // ONLY redirect if the logged-in user matches that type.
         // This allows a logged-in 'Customer' to see the 'Seller' login page.
-        if (allowedUserType && currentUserType !== allowedUserType) {
+        if (allowedUserType && normalizedUserType !== allowedUserType) {
             return children ? <>{children}</> : <Outlet />;
         }
 

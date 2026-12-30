@@ -37,9 +37,10 @@ let smsCalls = 0;
 
 import Otp from "../models/Otp";
 import Customer from "../models/Customer";
+import Admin from "../models/Admin";
 import { sendSmsOtp, sendOTP, verifySmsOtp } from "../services/otpService";
 import { generateToken, shouldRenewToken, verifyToken } from "../services/jwtService";
-import { authenticate, REFRESHED_TOKEN_HEADER } from "../middleware/auth";
+import { authenticate, requireUserType, REFRESHED_TOKEN_HEADER } from "../middleware/auth";
 import { otpRateLimiter } from "../middleware/rateLimiter";
 import { shouldTerminatePartnerSession, shouldTerminateCustomerSession } from "../../../frontend/src/services/api/authSessionPolicy";
 
@@ -224,9 +225,41 @@ async function main() {
       const fresh = await runAuth(generateToken(String(cust._id), "Customer"));
       expectTrue("fresh allowed", fresh.nextCalled);
       expectTrue("no header for fresh token", !fresh.res.headers[REFRESHED_TOKEN_HEADER.toLowerCase()]);
-      const admin = await runAuth(oldToken({ userId: new mongoose.Types.ObjectId().toString(), userType: "Admin", role: "Admin" }, 3 * 86400, 7 * 86400));
+      const adm = await Admin.create({
+        firstName: "A",
+        lastName: "One",
+        mobile: "9876500099",
+        email: `a${Date.now()}@t.test`,
+        role: "Admin",
+        password: "Password123!",
+      });
+      const admin = await runAuth(oldToken({ userId: String(adm._id), userType: "Admin", role: "Admin" }, 3 * 86400, 7 * 86400));
       expectTrue("admin allowed", admin.nextCalled);
       expectTrue("no header for admin", !admin.res.headers[REFRESHED_TOKEN_HEADER.toLowerCase()]);
+
+      // Deleted admin must be rejected
+      await Admin.deleteOne({ _id: adm._id });
+      const deletedAdmin = await runAuth(oldToken({ userId: String(adm._id), userType: "Admin", role: "Admin" }, 3 * 86400, 7 * 86400));
+      expectTrue("deleted admin blocked", !deletedAdmin.nextCalled);
+      expectEq("deleted admin status", deletedAdmin.res.statusCode, 401);
+
+      // Inactive customer must be rejected
+      await Customer.updateOne({ _id: cust._id }, { $set: { status: "Inactive" } });
+      const inactiveCust = await runAuth(generateToken(String(cust._id), "Customer"));
+      expectTrue("inactive customer blocked", !inactiveCust.nextCalled);
+      expectEq("inactive customer status", inactiveCust.res.statusCode, 403);
+
+      // Cross-role guard: Seller token rejected by requireUserType('Customer') & requireUserType('Delivery')
+      const sellerReq: any = { user: { userId: "s1", userType: "Seller" } };
+      let custGuardStatus = 0;
+      let custGuardNext = false;
+      requireUserType("Customer")(sellerReq, { status: (c: number) => { custGuardStatus = c; return { json: () => {} }; } } as any, () => { custGuardNext = true; });
+      expectTrue("seller blocked on Customer route", !custGuardNext && custGuardStatus === 403);
+
+      let delivGuardStatus = 0;
+      let delivGuardNext = false;
+      requireUserType("Delivery")(sellerReq, { status: (c: number) => { delivGuardStatus = c; return { json: () => {} }; } } as any, () => { delivGuardNext = true; });
+      expectTrue("seller blocked on Delivery route", !delivGuardNext && delivGuardStatus === 403);
     });
 
     await check("Expired token still rejected with TOKEN_EXPIRED (no renewal of dead sessions)", async () => {

@@ -381,7 +381,17 @@ const SellerAccountSettings = () => {
                         <motion.button
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
-                            onClick={() => setIsEditing(!isEditing)}
+                            onClick={() => {
+                                if (isEditing) {
+                                    if (savedSellerSnapshot) {
+                                        setSellerData(savedSellerSnapshot);
+                                    }
+                                    setError('');
+                                    setIsEditing(false);
+                                } else {
+                                    setIsEditing(true);
+                                }
+                            }}
                             className={`px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-200 shadow-sm flex items-center gap-2 ${isEditing
                                 ? 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-200'
                                 : 'bg-teal-600 text-white hover:bg-teal-700 hover:shadow-md'

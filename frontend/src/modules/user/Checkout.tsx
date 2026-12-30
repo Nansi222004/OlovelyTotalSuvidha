@@ -95,16 +95,10 @@ export default function Checkout() {
     ecommerce: "Courier",
   });
   const [addressUnavailableItems, setAddressUnavailableItems] = useState<any[]>([]);
-  const hasSkippedInitialCartRefreshRef = useRef(false);
 
   // Refresh cart delivery fee & pincode serviceability when selected address changes
   useEffect(() => {
     if (selectedAddress?.latitude && selectedAddress?.longitude) {
-      if (!hasSkippedInitialCartRefreshRef.current) {
-        hasSkippedInitialCartRefreshRef.current = true;
-        return;
-      }
-
       refreshCart(
         selectedAddress.latitude,
         selectedAddress.longitude,

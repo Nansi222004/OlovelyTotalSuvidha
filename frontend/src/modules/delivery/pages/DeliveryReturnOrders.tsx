@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { useToast } from '../../../context/ToastContext';
 import {
   getAssignedReturns,
@@ -98,10 +97,11 @@ export default function DeliveryReturnOrders() {
     try {
       const res = await generateReturnPickupOtp(returnId);
       if (res.success) {
-        setOtpMessage(res.message || 'OTP sent to customer. Use 9999 in test mode.');
+        setOtpMessage(res.message || 'OTP sent to customer.');
         setOtpModal({ returnId, mode: 'verify' });
       } else {
         setOtpError(res.message || 'Failed to generate OTP');
+        setOtpModal({ returnId, mode: 'verify' });
       }
     } catch (err: any) {
       setOtpError(err.message || 'Failed to generate OTP');
@@ -172,7 +172,6 @@ export default function DeliveryReturnOrders() {
       <div className="min-h-screen bg-neutral-100 flex flex-col items-center justify-center pb-20">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-3" />
         <p className="text-neutral-500 text-sm">Loading return pickups...</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -184,7 +183,6 @@ export default function DeliveryReturnOrders() {
         <button onClick={fetchReturns} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">
           Retry
         </button>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -397,7 +395,7 @@ export default function DeliveryReturnOrders() {
               maxLength={6}
               value={otpInput}
               onChange={e => setOtpInput(e.target.value.replace(/\D/g, ''))}
-              placeholder="Enter OTP (e.g. 9999)"
+              placeholder="Enter OTP"
               className="w-full border-2 border-neutral-300 focus:border-blue-500 rounded-xl px-4 py-3 text-lg text-center tracking-widest font-mono outline-none mb-4"
               autoFocus
             />
@@ -421,7 +419,6 @@ export default function DeliveryReturnOrders() {
         </div>
       )}
 
-      <DeliveryBottomNav />
     </div>
   );
 }

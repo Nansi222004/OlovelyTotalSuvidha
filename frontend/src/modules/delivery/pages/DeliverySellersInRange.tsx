@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { getSellersInRadius } from '../../../services/api/delivery/deliveryService';
 import { useDeliveryStatus } from '../context/DeliveryStatusContext';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -37,7 +36,6 @@ export default function DeliverySellersInRange() {
             {t("delivery.goToDashboard", "Go to Dashboard")}
           </button>
         </div>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -136,7 +134,6 @@ export default function DeliverySellersInRange() {
         )}
       </div>
 
-      <DeliveryBottomNav />
     </div>
   );
 }

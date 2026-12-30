@@ -65,8 +65,12 @@ export interface RegisterResponse {
 
 // Send SMS OTP
 export const sendOTP = async (mobile: string): Promise<SendOTPResponse> => {
-  const response = await api.post('/auth/delivery/send-sms-otp', { mobile });
-  return response.data;
+  try {
+    const response = await api.post('/auth/delivery/send-sms-otp', { mobile });
+    return response.data;
+  } catch (error) {
+    return handleApiError(error);
+  }
 };
 
 // Verify SMS OTP
@@ -75,29 +79,37 @@ export const verifyOTP = async (
   otp: string,
   sessionId?: string
 ): Promise<VerifyOTPResponse> => {
-  const response = await api.post('/auth/delivery/verify-sms-otp', {
-    mobile,
-    otp,
-    sessionId,
-  });
+  try {
+    const response = await api.post('/auth/delivery/verify-sms-otp', {
+      mobile,
+      otp,
+      sessionId,
+    });
 
-  if (response.data.success && response.data.data?.token) {
-    const userData = {
-      ...response.data.data.user,
-      userType: 'Delivery' as const,
-    };
-    setAuthToken(response.data.data.token, 'Delivery', userData);
+    if (response.data.success && response.data.data?.token) {
+      const userData = {
+        ...response.data.data.user,
+        userType: 'Delivery' as const,
+      };
+      setAuthToken(response.data.data.token, 'Delivery', userData);
+    }
+
+    return response.data;
+  } catch (error) {
+    return handleApiError(error);
   }
-
-  return response.data;
 };
 
 /**
  * Register new delivery partner
  */
 export const register = async (data: RegisterData): Promise<RegisterResponse> => {
-  const response = await api.post<RegisterResponse>('/auth/delivery/register', data);
-  return response.data;
+  try {
+    const response = await api.post<RegisterResponse>('/auth/delivery/register', data);
+    return response.data;
+  } catch (error) {
+    return handleApiError(error);
+  }
 };
 
 /**

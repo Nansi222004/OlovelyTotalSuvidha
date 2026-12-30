@@ -53,7 +53,7 @@ interface CartContextType {
     sourceElement?: HTMLElement | null,
     initialQuantity?: number,
     isWholesale?: boolean
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   removeFromCart: (productId: string, cartItemId?: string) => Promise<void>;
   updateQuantity: (
     productId: string,
@@ -288,10 +288,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Load cart on auth change
+  // Load cart on auth change (skip duplicate initial fetch while syncLocalCartToBackend runs)
   useEffect(() => {
     if (isAuthenticated && user?.userType === 'Customer') {
-      fetchCart();
+      if (hasSyncedRef.current) {
+        fetchCart();
+      }
     } else {
       // Guest cart is already in 'items' from localStorage if it existed
       setLoading(false);
@@ -406,11 +408,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     sourceElement?: HTMLElement | null,
     initialQuantity?: number,
     isWholesale?: boolean
-  ) => {
+  ): Promise<boolean> => {
     if (!isAuthenticated) {
       showToast("Please login first to add items to cart", "info");
       window.location.href = "/login";
-      return;
+      return false;
     }
 
     // Get consistent product ID - MongoDB returns _id, frontend expects id
@@ -426,7 +428,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     // Prevent concurrent operations on the same product+variant+channel
     if (pendingOperationsRef.current.has(operationKey)) {
-      return;
+      return false;
     }
     pendingOperationsRef.current.add(operationKey);
     const moq = isWholesaleMode ? (product.wholesaleMinimumQuantity || 1) : 1;
@@ -567,12 +569,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
         } else {
           console.warn('Response missing data or items:', response);
         }
+        return true;
       } catch (error: any) {
         console.error("Add to cart failed", error);
         // Show error toast
-        showToast(error.response?.data?.message || "Failed to add to cart", 'error');
+        showToast(error.response?.data?.message || "Failed to add cart", 'error');
         // Revert on error
         setItems(previousItems);
+        return false;
       } finally {
         // Remove from pending operations
         pendingOperationsRef.current.delete(operationKey);
@@ -581,6 +585,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // For unregistered users, the optimistic update is already saved to localStorage
       // Remove from pending operations immediately
       pendingOperationsRef.current.delete(operationKey);
+      return true;
     }
   };
 
@@ -662,7 +667,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   ) => {
     const intQty = Math.floor(quantity);
     if (intQty < 1) {
-      return;
+      return removeFromCart(productId, cartItemId);
     }
 
     if (!isAuthenticated) {

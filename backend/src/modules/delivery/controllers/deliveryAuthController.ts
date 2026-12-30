@@ -173,6 +173,33 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   });
 
   if (existingDelivery) {
+    // Allow updating an unfinished/unverified Inactive signup with matching mobile (e.g., user went Back from OTP)
+    if (existingDelivery.status === "Inactive" && existingDelivery.mobile === mobile && !(existingDelivery as any).mobileVerified) {
+      await Delivery.updateOne(
+        { _id: existingDelivery._id },
+        {
+          $set: {
+            name,
+            email,
+            dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
+            address,
+            city,
+            pincode,
+            drivingLicense,
+            nationalIdentityCard,
+            accountName,
+            bankName,
+            accountNumber,
+            ifscCode,
+            bonusType,
+          },
+        }
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Delivery partner registration updated.",
+      });
+    }
     return res.status(409).json({
       success: false,
       message: "Delivery partner already exists with this mobile or email",
@@ -234,8 +261,17 @@ export const getProfile = asyncHandler(async (req: Request, res: Response) => {
     });
   }
 
+  const Order = (await import("../../../models/Order")).default;
+  const totalDeliveredCount = await Order.countDocuments({
+    deliveryBoy: userId,
+    status: "Delivered",
+  });
+
   return res.status(200).json({
     success: true,
-    data: delivery,
+    data: {
+      ...delivery.toObject(),
+      totalDeliveredCount,
+    },
   });
 });

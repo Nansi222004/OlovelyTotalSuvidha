@@ -46,7 +46,7 @@ export const getSocketBaseURL = (): string => {
 export const getPanelFromContext = (hint?: string, url?: string): UserPanel => {
   if (hint) {
     const norm = hint.toLowerCase();
-    if (norm === 'admin') return 'admin';
+    if (norm === 'admin' || norm === 'super admin') return 'admin';
     if (norm === 'seller') return 'seller';
     if (norm === 'delivery') return 'delivery';
     if (norm === 'customer') return 'customer';

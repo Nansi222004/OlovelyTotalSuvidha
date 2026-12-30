@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DeliveryHeader from "../components/DeliveryHeader";
-import DeliveryBottomNav from "../components/DeliveryBottomNav";
 import { clearDeliverySession } from "../../../services/api/config";
 import { useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
@@ -375,7 +374,6 @@ export default function DeliveryMenu() {
         onCancel={() => !isDeleting && setIsDeleteModalOpen(false)}
       />
 
-      <DeliveryBottomNav />
     </div>
   );
 }

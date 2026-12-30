@@ -237,6 +237,8 @@ export default function CategoryPage() {
       result = result.filter((p: any) => p.productType === 'QUICK_COMMERCE');
     } else if (channelFilter === 'ECOMMERCE') {
       result = result.filter((p: any) => p.productType === 'ECOMMERCE');
+    } else if (channelFilter === 'WHOLESALE') {
+      result = result.filter((p: any) => Boolean(p.wholesaleEnabled && (p.wholesalePrice || 0) > 0));
     }
 
     // 0. Search query filter
@@ -294,7 +296,7 @@ export default function CategoryPage() {
     }
 
     return result;
-  }, [products, searchQuery, appliedFilters, sortBy, commonTypes, appliedPriceRange, getTranslatedField]);
+  }, [products, searchQuery, appliedFilters, sortBy, commonTypes, appliedPriceRange, getTranslatedField, channelFilter]);
 
   // Handle Subcategory Click with auto-scroll into view
   const handleSubcategoryClick = (subId: string) => {

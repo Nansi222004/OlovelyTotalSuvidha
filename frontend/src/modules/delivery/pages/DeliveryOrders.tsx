@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { getTodayOrders } from '../../../services/api/delivery/deliveryService';
 
 export default function DeliveryOrders() {
@@ -49,7 +48,6 @@ export default function DeliveryOrders() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-neutral-500">Loading orders...</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -58,7 +56,6 @@ export default function DeliveryOrders() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-red-500">{error}</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -138,7 +135,6 @@ export default function DeliveryOrders() {
           </div>
         )}
       </div>
-      <DeliveryBottomNav />
     </div>
   );
 }

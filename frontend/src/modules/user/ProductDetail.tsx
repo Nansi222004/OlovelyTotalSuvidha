@@ -321,6 +321,7 @@ export default function ProductDetail() {
         const productId = String(product.id || product._id);
 
         if (itemProductId !== productId) return false;
+        if (Boolean(item.isWholesale) !== isWholesaleActive) return false;
 
         // Normalize titles for comparison (remove whitespace, lowercase)
         const normalize = (s: any) => String(s || "").toLowerCase().trim().replace(/\s+/g, "");
@@ -463,7 +464,8 @@ export default function ProductDetail() {
       wholesaleEnabled: product?.wholesaleEnabled,
     };
     if (inCartQty === 0) {
-      await addToCart(productWithVariant, addButtonRef.current, initialQty, isWholesaleActive);
+      const added = await addToCart(productWithVariant, addButtonRef.current, initialQty, isWholesaleActive);
+      if (!added) return;
     }
     navigate('/checkout');
   };
@@ -1540,7 +1542,7 @@ export default function ProductDetail() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     updateQuantity(
-                                      similarProduct.id,
+                                      similarProduct.id || similarProduct._id,
                                       similarInCartQty - 1
                                     );
                                   }}
@@ -1568,7 +1570,7 @@ export default function ProductDetail() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     updateQuantity(
-                                      similarProduct.id,
+                                      similarProduct.id || similarProduct._id,
                                       similarInCartQty + 1
                                     );
                                   }}
@@ -1707,7 +1709,7 @@ export default function ProductDetail() {
                           if (isWholesaleActive && inCartQty <= wholesaleMoq) return;
                           const productId = product.id || product._id;
                           const variantId = selectedVariant?._id;
-                          updateQuantity(productId, inCartQty - 1, variantId, variantTitle);
+                          updateQuantity(productId, inCartQty - 1, variantId, variantTitle, cartItem?.id);
                         }}
                         className={`w-6 h-6 flex items-center justify-center font-bold rounded-full transition-colors border p-0 leading-none text-base ${
                           isWholesaleActive && inCartQty <= wholesaleMoq

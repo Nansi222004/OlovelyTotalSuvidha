@@ -289,9 +289,14 @@ export const buildSellerOrderEarning = async (orderId: string, sellerId: string)
         status.cancelled = round2(status.cancelled + net);
         continue;
       }
+      const basis = {
+        ...item.toObject(),
+        total: c.orderAmount,
+        taxAmount: Number(c.orderAmount) < Number(item.total) ? undefined : item.taxAmount,
+      };
       itemsTotal += c.orderAmount;
-      gstIncluded += itemIncludedGst({ ...item.toObject(), total: c.orderAmount } as any);
-      taxableValue += itemTaxableValue({ ...item.toObject(), total: c.orderAmount } as any);
+      gstIncluded += itemIncludedGst(basis as any);
+      taxableValue += itemTaxableValue(basis as any);
       commission += c.commissionAmount;
       earning += net;
       if (c.status === "Pending") status.pending = round2(status.pending + net);

@@ -16,7 +16,7 @@ router.post("/verify-sms-otp", loginRateLimiter, deliveryAuthController.verifySm
 router.post("/register", deliveryAuthController.register);
 
 // Profile route (authenticated, does not require approval)
-router.get("/profile", authenticate, deliveryAuthController.getProfile);
+router.get("/profile", authenticate, requireUserType("Delivery"), deliveryAuthController.getProfile);
 
 // Self-service delete delivery partner account (authenticated, delivery only)
 router.delete("/account", authenticate, requireUserType("Delivery"), deleteAccount);

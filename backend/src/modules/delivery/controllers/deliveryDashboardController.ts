@@ -46,6 +46,7 @@ export const getDashboardStats = asyncHandler(
       {
         $match: {
           deliveryBoy: objectId,
+          orderType: { $ne: "ECOMMERCE" },
           // We consider orders active or touching today
         },
       },

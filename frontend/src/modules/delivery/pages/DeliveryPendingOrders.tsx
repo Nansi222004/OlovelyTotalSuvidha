@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { getPendingOrders } from '../../../services/api/delivery/deliveryService';
 
 export default function DeliveryPendingOrders() {
@@ -45,7 +44,6 @@ export default function DeliveryPendingOrders() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-neutral-500">Loading pending orders...</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -54,7 +52,6 @@ export default function DeliveryPendingOrders() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-red-500">{error}</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -134,7 +131,6 @@ export default function DeliveryPendingOrders() {
           </div>
         )}
       </div>
-      <DeliveryBottomNav />
     </div>
   );
 }

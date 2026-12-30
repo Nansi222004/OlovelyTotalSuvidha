@@ -161,7 +161,7 @@ export default function BestsellerSection({
           {displayTitle}
         </h2>
         <Link
-          to="/category/all"
+          to="/categories"
           className="text-xs sm:text-sm font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition-colors group focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-md px-1"
           aria-label={`${t("common.seeAll", "See all")} ${displayTitle}`}
         >

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getOrdersByStatus, type Order } from '../../../services/api/admin/adminOrderService';
+import { getSellers, type Seller } from '../../../services/api/admin/adminProductService';
 import { useAuth } from '../../../context/AuthContext';
 
 type SortField = 'orderId' | 'customerDetails' | 'address' | 'deliveryDate' | 'orderDate' | 'status' | 'deliveryBoyStatus' | 'amount';
@@ -12,6 +13,7 @@ export default function AdminCancelledOrders() {
   const [totalEntries, setTotalEntries] = useState(0);
   const [dateRange, setDateRange] = useState('');
   const [seller, setSeller] = useState('All Sellers');
+  const [sellers, setSellers] = useState<Seller[]>([]);
   const [status, setStatus] = useState('Cancelled');
   const [entriesPerPage, setEntriesPerPage] = useState('10');
   const [searchQuery, setSearchQuery] = useState('');
@@ -21,6 +23,13 @@ export default function AdminCancelledOrders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !token) return;
+    getSellers().then((res) => {
+      if (res.success && Array.isArray(res.data)) setSellers(res.data);
+    }).catch(() => {});
+  }, [isAuthenticated, token]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -40,6 +49,9 @@ export default function AdminCancelledOrders() {
 
         if (searchQuery) {
           params.search = searchQuery;
+        }
+        if (seller && seller !== 'All Sellers') {
+          params.seller = seller;
         }
 
         if (dateRange && dateRange.includes(' - ')) {
@@ -76,7 +88,7 @@ export default function AdminCancelledOrders() {
     };
 
     fetchOrders();
-  }, [isAuthenticated, token, currentPage, entriesPerPage, searchQuery, dateRange]);
+  }, [isAuthenticated, token, currentPage, entriesPerPage, searchQuery, dateRange, seller]);
 
   const handleClearDate = () => {
     setDateRange('');
@@ -371,7 +383,7 @@ export default function AdminCancelledOrders() {
               }}
               className="px-3 py-2 text-xs bg-white border border-neutral-300/80 rounded-xl text-neutral-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 cursor-pointer"
             >
-              <option value="All Sellers">All Sellers</option>
+              <option value="All Sellers">All Sellers</option>{sellers.map((s) => (<option key={s._id} value={s._id}>{s.storeName || s.sellerName}</option>))}
             </select>
 
             {/* Status Filter */}
@@ -667,3 +679,5 @@ export default function AdminCancelledOrders() {
     </div>
   );
 }
+
+

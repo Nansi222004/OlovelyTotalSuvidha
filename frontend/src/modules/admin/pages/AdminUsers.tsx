@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { getUsers, updateUserStatus, type User as UserType } from '../../../services/api/admin/adminMiscService';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
@@ -188,7 +189,7 @@ export default function AdminUsers() {
             <div className="flex justify-between items-center">
                 <h1 className="text-xl sm:text-2xl font-semibold text-teal-800">User List</h1>
                 <div className="text-sm text-blue-500">
-                    <span className="text-blue-500 hover:underline cursor-pointer">Home</span>{' '}
+                    <Link to="/admin" className="text-blue-500 hover:underline cursor-pointer">Home</Link>{' '}
                     <span className="text-neutral-400">/</span> User List
                 </div>
             </div>
@@ -215,6 +216,41 @@ export default function AdminUsers() {
                             </select>
                             <span className="text-sm">entries</span>
                         </div>
+                    </div>
+
+                    {/* Filters & Export Toolbar */}
+                    <div className="p-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3 bg-neutral-50/60">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <input
+                                type="text"
+                                value={searchTerm}
+                                onChange={(e) => {
+                                    setSearchTerm(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="Search name, email, or phone..."
+                                className="px-3 py-1.5 border border-neutral-300 rounded text-sm text-neutral-800 bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 w-64"
+                            />
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => {
+                                    setStatusFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="px-3 py-1.5 border border-neutral-300 rounded text-sm text-neutral-800 bg-white focus:outline-none focus:ring-1 focus:ring-teal-500"
+                            >
+                                <option value="All">All Status</option>
+                                <option value="Active">Active</option>
+                                <option value="Inactive">Inactive</option>
+                            </select>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleExport}
+                            className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium rounded transition-colors cursor-pointer"
+                        >
+                            Export CSV
+                        </button>
                     </div>
 
                     {/* Table */}
@@ -284,7 +320,7 @@ export default function AdminUsers() {
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={10} className="p-8 text-center">
+                                        <td colSpan={9} className="p-8 text-center">
                                             <div className="flex items-center justify-center">
                                                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-teal-600 mr-2"></div>
                                                 Loading users...
@@ -293,13 +329,13 @@ export default function AdminUsers() {
                                     </tr>
                                 ) : error ? (
                                     <tr>
-                                        <td colSpan={10} className="p-8 text-center text-red-600">
+                                        <td colSpan={9} className="p-8 text-center text-red-600">
                                             {error}
                                         </td>
                                     </tr>
                                 ) : displayedUsers.length === 0 ? (
                                     <tr>
-                                        <td colSpan={10} className="p-8 text-center text-neutral-400">
+                                        <td colSpan={9} className="p-8 text-center text-neutral-400">
                                             No users found.
                                         </td>
                                     </tr>

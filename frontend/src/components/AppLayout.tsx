@@ -95,8 +95,20 @@ export default function AppLayout({ children }: AppLayoutProps) {
       '/delivery/support',
       '/delivery/help',
     ];
-    // Don't require location on login/signup/public informational pages
-    if (publicRoutes.includes(location.pathname)) {
+    // Don't require location on login/signup/public informational pages or nationwide/account routes
+    if (
+      publicRoutes.includes(location.pathname) ||
+      location.pathname.startsWith('/shop/ecommerce') ||
+      location.pathname.startsWith('/shop/wholesale') ||
+      location.pathname.startsWith('/orders') ||
+      location.pathname.startsWith('/account') ||
+      location.pathname.startsWith('/wishlist') ||
+      location.pathname.startsWith('/addresses') ||
+      location.pathname.startsWith('/address-book') ||
+      location.pathname.startsWith('/notifications') ||
+      location.pathname.startsWith('/invoice') ||
+      location.pathname.startsWith('/support')
+    ) {
       return false;
     }
     // Require location for ALL other routes (not just authenticated users)
@@ -507,9 +519,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           {/* Sticky Header - Show on search page and other non-hero pages */}
           {showHeader && (
             <header
-              // md:top-[60px] leaves room for the desktop top menu; pages without that menu
-              // (product detail) must stick at 0, otherwise a blank 60px band appears above.
-              className={`sticky top-0 z-50 shadow-sm md:shadow-md ${showFooter ? 'md:top-[60px]' : 'md:top-0'} transition-colors duration-300`}
+              className="relative z-30 shadow-sm md:shadow-md transition-colors duration-300"
               style={{
                 background: `linear-gradient(to right, ${currentTheme.primary[0]}, ${currentTheme.primary[1]})`,
                 borderBottom: `1px solid ${currentTheme.primary[0]}`

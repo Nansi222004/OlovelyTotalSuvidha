@@ -58,7 +58,7 @@ export default function ProductCard({
   // Single ref to track any cart operation in progress for this product
   const isOperationPendingRef = useRef(false);
 
-  const isWholesaleActive = Boolean((forceWholesale || isWholesale || isAll) && product.wholesaleEnabled && (product.wholesalePrice || 0) > 0);
+  const isWholesaleActive = Boolean((forceWholesale || isWholesale) && product.wholesaleEnabled && (product.wholesalePrice || 0) > 0);
   const wholesaleMoq = product.wholesaleMinimumQuantity || settings.wholesaleSettings?.defaultWholesaleMinimumQuantity || 1;
 
   // Stabilize IDs
@@ -68,10 +68,11 @@ export default function ProductCard({
   const cartItem = useMemo(() => {
     return cart.items.find((item) => {
       if (!item?.product) return false;
+      if (Boolean(item.isWholesale) !== isWholesaleActive) return false;
       const itemProdId = String(item.product.id || item.product._id);
       return itemProdId === productId;
     });
-  }, [cart.items, productId]);
+  }, [cart.items, productId, isWholesaleActive]);
 
   const inCartQty = cartItem?.quantity || 0;
 
@@ -174,10 +175,10 @@ export default function ProductCard({
     isOperationPendingRef.current = true;
 
     try {
-      if (isWholesaleActive && inCartQty <= wholesaleMoq) {
+      if ((isWholesaleActive && inCartQty <= wholesaleMoq) || (!isWholesaleActive && inCartQty <= 1)) {
         await removeFromCart(productId, cartItem?.id);
       } else {
-        await updateQuantity(productId, inCartQty - 1);
+        await updateQuantity(productId, inCartQty - 1, undefined, undefined, cartItem?.id);
       }
     } finally {
       isOperationPendingRef.current = false;
@@ -334,15 +335,6 @@ export default function ProductCard({
         {product.foodType && (
           <div className="absolute bottom-1.5 right-2 z-10 pointer-events-none">
             <FoodTypeMark foodType={product.foodType} size={compact ? 12 : 14} />
-          </div>
-        )}
-
-        {/* Out of Stock Overlay */}
-        {isOutOfStock && (
-          <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center z-20 pointer-events-none">
-            <span className="bg-neutral-900/90 text-white text-[10px] sm:text-xs font-black uppercase px-2.5 py-1 rounded shadow-md tracking-wider">
-              Out of Stock
-            </span>
           </div>
         )}
       </div>

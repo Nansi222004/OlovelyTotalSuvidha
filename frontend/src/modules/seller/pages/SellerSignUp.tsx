@@ -337,6 +337,7 @@ export default function SellerSignUp() {
           city: response.data.user.city,
           vendorType: (response.data.user as any).vendorType,
           shippingConfig: (response.data.user as any).shippingConfig,
+          wholesaleEnabled: response.data.user.wholesaleEnabled,
         });
         // Navigate to seller dashboard
         navigate('/seller', { replace: true });

@@ -15,6 +15,8 @@ export default function SellerUnderReview() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isRejected, setIsRejected] = useState(user?.status === 'Rejected');
   const isMountedRef = useRef(true);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   const checkStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -31,7 +33,7 @@ export default function SellerUnderReview() {
       if (updatedStatus === 'Approved') {
         // Update user state in auth context
         const updatedUser = {
-          ...user,
+          ...userRef.current,
           ...res.data,
           status: 'Approved',
           userType: 'Seller',
@@ -42,9 +44,9 @@ export default function SellerUnderReview() {
         return;
       } else if (updatedStatus === 'Rejected') {
         setIsRejected(true);
-        if (user?.status !== 'Rejected') {
+        if (userRef.current?.status !== 'Rejected') {
           updateUser({
-            ...user,
+            ...userRef.current,
             ...res.data,
             status: 'Rejected',
             userType: 'Seller',

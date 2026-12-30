@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { updateSettings, getDeliveryProfile, deleteDeliveryAccount } from '../../../services/api/delivery/deliveryService';
 import { clearDeliverySession } from '../../../services/api/config';
 import { useAuth } from '../../../context/AuthContext';
@@ -41,6 +40,13 @@ export default function DeliverySettings() {
   }, []);
 
   const handleSettingChange = async (key: string, value: boolean) => {
+    const prevValue =
+      key === 'notifications'
+        ? notificationsEnabled
+        : key === 'location'
+        ? locationEnabled
+        : soundEnabled;
+
     // Optimistic update
     if (key === 'notifications') setNotificationsEnabled(value);
     if (key === 'location') setLocationEnabled(value);
@@ -48,8 +54,13 @@ export default function DeliverySettings() {
 
     try {
       await updateSettings({ [key]: value });
+      showToast('Settings updated', 'success');
     } catch (error) {
       console.error("Failed to update settings", error);
+      if (key === 'notifications') setNotificationsEnabled(prevValue);
+      if (key === 'location') setLocationEnabled(prevValue);
+      if (key === 'sound') setSoundEnabled(prevValue);
+      showToast('Failed to update settings. Please try again.', 'error');
     }
   };
 
@@ -258,7 +269,6 @@ export default function DeliverySettings() {
         onCancel={() => !isDeleting && setIsDeleteModalOpen(false)}
       />
 
-      <DeliveryBottomNav />
     </div>
   );
 }

@@ -228,7 +228,7 @@ export const ThermalShippingLabel4x6 = React.forwardRef<HTMLDivElement, ThermalS
             <div>
               <strong>Rider:</strong>{' '}
               <span className="font-semibold">
-                {label.deliveryBoy?.name ? label.deliveryBoy.name : 'Store Self Assign'}
+                {label.deliveryBoy?.name ? label.deliveryBoy.name : 'Pending Rider Assignment'}
               </span>
             </div>
             {label.deliveryBoy?.mobile && (

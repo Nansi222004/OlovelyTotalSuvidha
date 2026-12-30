@@ -46,6 +46,8 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [sellersEntriesPerPage, setSellersEntriesPerPage] = useState(10);
+  const [sellersCurrentPage, setSellersCurrentPage] = useState(1);
   const [financeStats, setFinanceStats] = useState<WalletStats | null>(null);
 
   // Fetch dashboard data on component mount
@@ -408,9 +410,9 @@ export default function AdminDashboard() {
     endIndexNewOrders
   );
 
-  const totalPagesTopSellers = Math.ceil(topSellers.length / entriesPerPage);
-  const startIndexTopSellers = (currentPage - 1) * entriesPerPage;
-  const endIndexTopSellers = startIndexTopSellers + entriesPerPage;
+  const totalPagesTopSellers = Math.max(1, Math.ceil(topSellers.length / sellersEntriesPerPage));
+  const startIndexTopSellers = (sellersCurrentPage - 1) * sellersEntriesPerPage;
+  const endIndexTopSellers = startIndexTopSellers + sellersEntriesPerPage;
   const displayedTopSellers = topSellers.slice(
     startIndexTopSellers,
     endIndexTopSellers
@@ -505,7 +507,7 @@ export default function AdminDashboard() {
           title={t("admin.totalSubcategory", "Total Subcategory")}
           value={stats.totalSubcategory ?? 0}
           accentColor="#ec4899"
-          to="/admin/category"
+          to="/admin/subcategory"
         />
         <DashboardCard
           icon={productIcon}
@@ -667,7 +669,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <ErrorBoundary fallback={<div className="text-sm text-red-600 p-4">Chart failed to load</div>}>
           <OrderChart
-            title="Order - Dec 2025"
+            title={`Order - ${new Date().toLocaleString("en-US", { month: "short", year: "numeric" })}`}
             data={orderDataDec2025}
             maxValue={3}
             height={400}
@@ -675,7 +677,7 @@ export default function AdminDashboard() {
         </ErrorBoundary>
         <ErrorBoundary fallback={<div className="text-sm text-red-600 p-4">Chart failed to load</div>}>
           <OrderChart
-            title="Order - 2025"
+            title={`Order - ${new Date().getFullYear()}`}
             data={orderData2025}
             maxValue={80}
             height={400}
@@ -698,11 +700,11 @@ export default function AdminDashboard() {
               <span className="text-sm text-neutral-700">Show</span>
               <input
                 type="number"
-                value={entriesPerPage}
+                value={sellersEntriesPerPage}
                 onChange={(e) => {
                   const value = parseInt(e.target.value) || 10;
-                  setEntriesPerPage(Math.max(1, Math.min(100, value)));
-                  setCurrentPage(1);
+                  setSellersEntriesPerPage(Math.max(1, Math.min(100, value)));
+                  setSellersCurrentPage(1);
                 }}
                 className="w-16 px-2 py-1 border border-neutral-300 rounded text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500"
                 min="1"
@@ -724,7 +726,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -746,7 +748,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -765,7 +767,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -784,7 +786,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -869,7 +871,7 @@ export default function AdminDashboard() {
 
           <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
             <div className="text-xs sm:text-sm text-neutral-700">
-              Showing {startIndexNewOrders + 1} to{" "}
+              Showing {newOrders.length === 0 ? 0 : startIndexNewOrders + 1} to{" "}
               {Math.min(endIndexNewOrders, newOrders.length)} of{" "}
               {newOrders.length} entries
             </div>
@@ -941,11 +943,11 @@ export default function AdminDashboard() {
               <span className="text-sm text-neutral-700">Show</span>
               <input
                 type="number"
-                value={entriesPerPage}
+                value={sellersEntriesPerPage}
                 onChange={(e) => {
                   const value = parseInt(e.target.value) || 10;
-                  setEntriesPerPage(Math.max(1, Math.min(100, value)));
-                  setCurrentPage(1);
+                  setSellersEntriesPerPage(Math.max(1, Math.min(100, value)));
+                  setSellersCurrentPage(1);
                 }}
                 className="w-16 px-2 py-1 border border-neutral-300 rounded text-sm text-neutral-900 bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500"
                 min="1"
@@ -967,7 +969,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -992,7 +994,7 @@ export default function AdminDashboard() {
                         height="12"
                         viewBox="0 0 24 24"
                         fill="none"
-                        className="text-neutral-400 cursor-pointer">
+                        className="text-neutral-400">
                         <path
                           d="M7 10L12 5L17 10M7 14L12 19L17 14"
                           stroke="currentColor"
@@ -1072,15 +1074,15 @@ export default function AdminDashboard() {
 
           <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
             <div className="text-xs sm:text-sm text-neutral-700">
-              Showing {startIndexTopSellers + 1} to{" "}
+              Showing {topSellers.length === 0 ? 0 : startIndexTopSellers + 1} to{" "}
               {Math.min(endIndexTopSellers, topSellers.length)} of{" "}
               {topSellers.length} entries
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-                disabled={currentPage === 1}
-                className={`p-2 border border-neutral-300 rounded ${currentPage === 1
+                onClick={() => setSellersCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={sellersCurrentPage === 1}
+                className={`p-2 border border-neutral-300 rounded ${sellersCurrentPage === 1
                   ? "text-neutral-400 cursor-not-allowed bg-neutral-50"
                   : "text-neutral-700 hover:bg-neutral-50"
                   }`}
@@ -1101,16 +1103,16 @@ export default function AdminDashboard() {
                 </svg>
               </button>
               <span className="px-3 py-2 border border-neutral-300 rounded text-sm text-neutral-700 bg-white">
-                {currentPage}
+                {sellersCurrentPage}
               </span>
               <button
                 onClick={() =>
-                  setCurrentPage((prev) =>
+                  setSellersCurrentPage((prev) =>
                     Math.min(totalPagesTopSellers, prev + 1)
                   )
                 }
-                disabled={currentPage === totalPagesTopSellers}
-                className={`p-2 border border-neutral-300 rounded ${currentPage === totalPagesTopSellers
+                disabled={sellersCurrentPage === totalPagesTopSellers}
+                className={`p-2 border border-neutral-300 rounded ${sellersCurrentPage === totalPagesTopSellers
                   ? "text-neutral-400 cursor-not-allowed bg-neutral-50"
                   : "text-neutral-700 hover:bg-neutral-50"
                   }`}

@@ -166,30 +166,31 @@ export default function DeliverySignUp() {
 
       if (drivingLicenseFile || nationalIdentityCardFile) {
         setUploadingDocs(true);
+        try {
+          if (drivingLicenseFile) {
+            const fileToUpload = drivingLicenseFile.type.startsWith('image/')
+              ? await compressImage(drivingLicenseFile)
+              : drivingLicenseFile;
+            const drivingLicenseResult = await uploadDocument(
+              fileToUpload,
+              "olovely/delivery/documents"
+            );
+            drivingLicenseUrl = drivingLicenseResult.secureUrl;
+          }
 
-        if (drivingLicenseFile) {
-          const fileToUpload = drivingLicenseFile.type.startsWith('image/')
-            ? await compressImage(drivingLicenseFile)
-            : drivingLicenseFile;
-          const drivingLicenseResult = await uploadDocument(
-            fileToUpload,
-            "olovely/delivery/documents"
-          );
-          drivingLicenseUrl = drivingLicenseResult.secureUrl;
+          if (nationalIdentityCardFile) {
+            const fileToUpload = nationalIdentityCardFile.type.startsWith('image/')
+              ? await compressImage(nationalIdentityCardFile)
+              : nationalIdentityCardFile;
+            const nationalIdResult = await uploadDocument(
+              fileToUpload,
+              "olovely/delivery/documents"
+            );
+            nationalIdentityCardUrl = nationalIdResult.secureUrl;
+          }
+        } finally {
+          setUploadingDocs(false);
         }
-
-        if (nationalIdentityCardFile) {
-          const fileToUpload = nationalIdentityCardFile.type.startsWith('image/')
-            ? await compressImage(nationalIdentityCardFile)
-            : nationalIdentityCardFile;
-          const nationalIdResult = await uploadDocument(
-            fileToUpload,
-            "olovely/delivery/documents"
-          );
-          nationalIdentityCardUrl = nationalIdResult.secureUrl;
-        }
-
-        setUploadingDocs(false);
       }
 
       const response = await register({
@@ -628,6 +629,7 @@ export default function DeliverySignUp() {
               <div className="flex gap-2">
                 <button
                   onClick={() => {
+                    otpGuard.reset();
                     setShowOTP(false);
                     setError("");
                   }}

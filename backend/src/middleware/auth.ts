@@ -53,12 +53,20 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         }
 
         const Customer = (await import('../models/Customer')).default;
-        const customerExists = await Customer.exists({ _id: decoded.userId });
-        if (!customerExists) {
+        const customer = await Customer.findById(decoded.userId).select('status').lean();
+        if (!customer) {
           res.status(401).json({
             success: false,
             code: 'CUSTOMER_DELETED',
             message: 'Customer account is no longer available. Please log in again.',
+          });
+          return;
+        }
+        if (customer.status === 'Inactive') {
+          res.status(403).json({
+            success: false,
+            code: 'CUSTOMER_INACTIVE',
+            message: 'Your account has been deactivated. Please contact support.',
           });
           return;
         }
@@ -111,6 +119,29 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
             success: false,
             code: 'SELLER_DELETED',
             message: 'Seller account is no longer available. Please log in again.',
+          });
+          return;
+        }
+      }
+
+      // Admin session validation:
+      if (decoded.userType === 'Admin' && decoded.userId) {
+        if (!mongoose.Types.ObjectId.isValid(decoded.userId)) {
+          res.status(401).json({
+            success: false,
+            code: 'ADMIN_DELETED',
+            message: 'Admin account is no longer available. Please log in again.',
+          });
+          return;
+        }
+
+        const Admin = (await import('../models/Admin')).default;
+        const adminExists = await Admin.exists({ _id: decoded.userId });
+        if (!adminExists) {
+          res.status(401).json({
+            success: false,
+            code: 'ADMIN_DELETED',
+            message: 'Admin account is no longer available. Please log in again.',
           });
           return;
         }

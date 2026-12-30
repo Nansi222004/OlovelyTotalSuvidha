@@ -91,6 +91,14 @@ export const verifySmsOtp = asyncHandler(
     let customer = await Customer.findOne({ phone: mobile });
     let isNewUser = false;
 
+    if (customer && customer.status === "Inactive") {
+      return res.status(403).json({
+        success: false,
+        code: "CUSTOMER_INACTIVE",
+        message: "Your account has been deactivated. Please contact support.",
+      });
+    }
+
     if (!customer) {
       // Auto-create new customer with placeholder data
       customer = await Customer.create({

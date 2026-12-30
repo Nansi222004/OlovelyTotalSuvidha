@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { getCategories, Category } from '../../../services/api/categoryService';
 import { useSellerChannel } from '../../../context/SellerChannelContext';
 
@@ -97,7 +98,7 @@ export default function SellerCategory() {
             <div className="flex justify-between items-center mb-6">
                 <h1 className="text-2xl font-semibold text-neutral-800">Category</h1>
                 <div className="text-sm text-blue-500">
-                    <span className="cursor-pointer hover:underline">Home</span> <span className="text-neutral-400">/</span> <span className="text-neutral-600">Dashboard</span>
+                    <Link to="/seller" className="cursor-pointer hover:underline">Home</Link> <span className="text-neutral-400">/</span> <span className="text-neutral-600">Dashboard</span>
                 </div>
             </div>
 

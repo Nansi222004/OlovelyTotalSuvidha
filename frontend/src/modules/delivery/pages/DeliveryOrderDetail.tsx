@@ -602,23 +602,22 @@ export default function DeliveryOrderDetail() {
         }
     }, [id, hasDeliveryLocation, sellerLocations, order?.status]);
 
-    // Check proximity to customer (runs periodically)
+    // Check proximity to customer (runs periodically; also checks testMode even if GPS is unavailable)
     useEffect(() => {
         const checkCustomerProx = async () => {
             const loc = deliveryBoyLocationRef.current;
             if (!id) return;
             if (order?.status !== 'Out for Delivery') return;
-            if (loc?.lat == null || loc?.lng == null) return;
 
             try {
-                const lat = loc.lat;
-                const lng = loc.lng;
+                const lat = loc?.lat ?? 0;
+                const lng = loc?.lng ?? 0;
                 const response = await checkCustomerProximity(id, lat, lng);
                 if (response.success && response.data) {
                     if (response.data.testMode) {
                         setIsTestMode(true);
                         setGetOtpEnabled(true);
-                    } else {
+                    } else if (loc?.lat != null && loc?.lng != null) {
                         setIsTestMode(false);
                         setCustomerProximity({
                             withinRange: response.data.withinRange,
@@ -632,7 +631,7 @@ export default function DeliveryOrderDetail() {
             }
         };
 
-        if (order?.status === 'Out for Delivery' && hasDeliveryLocation) {
+        if (order?.status === 'Out for Delivery') {
             checkCustomerProx();
             const interval = setInterval(checkCustomerProx, 4000); // Check every 4 seconds
             return () => clearInterval(interval);

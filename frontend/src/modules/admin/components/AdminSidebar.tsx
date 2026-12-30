@@ -1201,13 +1201,23 @@ export default function AdminSidebar({ onClose }: AdminSidebarProps) {
     );
   };
 
-  // Filter menu items based on search query
+  // Filter menu items based on search query (including submenu items)
+  const normalizedQuery = String(searchQuery || "").trim().toLowerCase();
   const filteredSections = menuSections
     .map((section) => ({
       ...section,
-      items: (section.items || []).filter((item) =>
-        String(item?.label || "").toLowerCase().includes(String(searchQuery || "").toLowerCase())
-      ),
+      items: (section.items || [])
+        .map((item) => {
+          if (!normalizedQuery) return item;
+          const labelMatches = String(item?.label || "").toLowerCase().includes(normalizedQuery);
+          const matchingSub = (item.submenuItems || []).filter((sub) =>
+            String(sub?.label || "").toLowerCase().includes(normalizedQuery)
+          );
+          if (labelMatches) return item;
+          if (matchingSub.length > 0) return { ...item, submenuItems: matchingSub };
+          return null;
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null),
     }))
     .filter((section) => section.items && section.items.length > 0);
 

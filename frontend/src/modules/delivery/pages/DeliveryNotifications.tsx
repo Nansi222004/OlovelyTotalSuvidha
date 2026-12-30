@@ -5,6 +5,7 @@ import { getNotifications, markNotificationRead } from '../../../services/api/de
 export default function DeliveryNotifications() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchNotifications();
@@ -12,10 +13,12 @@ export default function DeliveryNotifications() {
 
   const fetchNotifications = async () => {
     try {
+      setError(null);
       const data = await getNotifications();
       setNotifications(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Failed to fetch notifications", error);
+    } catch (err) {
+      console.error("Failed to fetch notifications", err);
+      setError("Failed to load notifications. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -83,6 +86,16 @@ export default function DeliveryNotifications() {
         <h2 className="text-neutral-900 text-xl font-semibold mb-4">Notifications</h2>
         {loading ? (
           <p className="text-center text-neutral-500">Loading...</p>
+        ) : error ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+            <p className="text-red-600 text-sm mb-3">{error}</p>
+            <button
+              onClick={fetchNotifications}
+              className="px-4 py-1.5 bg-red-600 text-white text-xs font-medium rounded-lg hover:bg-red-700"
+            >
+              Retry
+            </button>
+          </div>
         ) : notifications.length > 0 ? (
           <div className="space-y-3">
             {notifications.map((notification) => (

@@ -1,16 +1,15 @@
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import DeliveryHeader from "../components/DeliveryHeader";
-import DeliveryBottomNav from "../components/DeliveryBottomNav";
 import { useToast } from "../../../context/ToastContext";
 import { useLanguage } from "../../../context/LanguageContext";
 import ConfirmationModal from "../../../components/ConfirmationModal";
 import {
   getDashboardStats,
   getEarningsHistory,
-  requestWithdrawal,
   DeliveryDashboardStats,
 } from "../../../services/api/delivery/deliveryService";
+import { requestDeliveryWithdrawal } from "../../../services/api/deliveryWalletService";
 
 export default function DeliveryEarnings() {
   const navigate = useNavigate();
@@ -21,6 +20,7 @@ export default function DeliveryEarnings() {
   const [loading, setLoading] = useState(true);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState<string>("");
+  const [withdrawMethod, setWithdrawMethod] = useState<"Bank Transfer" | "UPI">("Bank Transfer");
   const [error, setError] = useState("");
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
 
@@ -47,7 +47,6 @@ export default function DeliveryEarnings() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-neutral-500">Loading earnings...</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -56,7 +55,6 @@ export default function DeliveryEarnings() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-red-500">{error}</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -90,7 +88,7 @@ export default function DeliveryEarnings() {
     try {
       const amount = parseFloat(withdrawAmount);
       setIsWithdrawing(true);
-      await requestWithdrawal(amount);
+      await requestDeliveryWithdrawal(amount, withdrawMethod);
       showToast("Withdrawal request submitted successfully", "success");
       setWithdrawAmount("");
       setShowWithdrawModal(false);
@@ -245,6 +243,19 @@ export default function DeliveryEarnings() {
           </h3>
           <div className="mb-3">
             <label className="block text-sm text-neutral-600 mb-1">
+              Payment Method
+            </label>
+            <select
+              value={withdrawMethod}
+              onChange={(e) => setWithdrawMethod(e.target.value as "Bank Transfer" | "UPI")}
+              className="w-full border border-gray-300 rounded-lg px-4 py-2 bg-white focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
+            >
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="UPI">UPI</option>
+            </select>
+          </div>
+          <div className="mb-3">
+            <label className="block text-sm text-neutral-600 mb-1">
               {t("common.price", "Amount to Withdraw")}
             </label>
             <input
@@ -274,7 +285,6 @@ export default function DeliveryEarnings() {
         onCancel={() => setShowWithdrawModal(false)}
       />
 
-      <DeliveryBottomNav />
     </div>
   );
 }

@@ -35,7 +35,7 @@ export default function SellerOrderDetail() {
   const [showRiderModal, setShowRiderModal] = useState(false);
   const [showLiveTrackingModal, setShowLiveTrackingModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
-  const [deliveryPreference, setDeliveryPreference] = useState<'Self' | 'Admin'>('Self');
+  const [deliveryPreference, setDeliveryPreference] = useState<'SellerRider' | 'Admin'>('SellerRider');
   const [earningBreakdown, setEarningBreakdown] = useState<SellerEarningBreakdown | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
@@ -70,10 +70,10 @@ export default function SellerOrderDetail() {
     fetchOrderDetail();
   }, [id]);
 
-  // Default delivery preference when assign popup opens: Instant → Auto, Standard → Admin
+  // Default delivery preference when assign popup opens
   useEffect(() => {
     if (showAssignPopup && orderDetail) {
-      setDeliveryPreference('Self');
+      setDeliveryPreference('SellerRider');
     }
   }, [showAssignPopup, orderDetail?.id]);
 
@@ -92,13 +92,15 @@ export default function SellerOrderDetail() {
   }, [id, orderDetail]);
 
   // Handle status update (for Instant, 'Auto' = don't send preference → backend auto-notifies delivery)
-  const handleStatusUpdate = async (newStatus: string, pref?: 'Self' | 'Admin' | 'Auto') => {
+  const handleStatusUpdate = async (newStatus: string, pref?: 'SellerRider' | 'Admin' | 'Auto') => {
     if (!orderDetail) return;
 
     try {
       const payload: any = { status: newStatus as any };
-      if (pref && pref !== 'Auto') {
-        payload.deliveryPreference = pref;
+      if (pref === 'Admin') {
+        payload.deliveryPreference = 'Admin';
+      } else if (pref === 'SellerRider') {
+        payload.deliveryPreference = 'Admin';
       }
       const response = await updateOrderStatus(orderDetail.id, payload);
       if (response.success) {
@@ -373,8 +375,8 @@ export default function SellerOrderDetail() {
               ) : (
                 <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                   <select
-                    // The API shows "On the way" as "Out For Delivery"; the dropdown option is "On the way"
-                    value={orderStatus === 'Out For Delivery' ? 'On the way' : orderStatus}
+                    // The API shows "On the way" as "Out For Delivery" / "Out for Delivery"; the dropdown option is "On the way"
+                    value={orderStatus === 'Out For Delivery' || orderStatus === 'Out for Delivery' ? 'On the way' : orderStatus}
                     onChange={(e) => handleStatusUpdate(e.target.value)}
                     className="h-10 w-full sm:w-56 px-3.5 border border-neutral-300 rounded-lg text-sm font-medium text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
                     disabled={['Rejected', 'Cancelled', 'Delivered', 'Returned'].includes(orderStatus)}
@@ -399,7 +401,7 @@ export default function SellerOrderDetail() {
                       </>
                     ) : (
                       <>
-                        {orderStatus === 'Processed' && <option value="Processed">Processed (Packed)</option>}
+                        {(orderStatus === 'Accepted' || orderStatus === 'Processed') && <option value="Processed">Processed (Packed)</option>}
                         <option value="On the way">On the way</option>
                         <option value="Delivered">Delivered</option>
                         <option value="Cancelled">Cancelled</option>
@@ -1198,15 +1200,15 @@ export default function SellerOrderDetail() {
 
               <div className="space-y-3 mb-6">
                 <label
-                  className={`flex items-start p-4 border rounded-xl cursor-pointer transition-all ${deliveryPreference === 'Self' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-neutral-200 hover:bg-neutral-50'
+                  className={`flex items-start p-4 border rounded-xl cursor-pointer transition-all ${deliveryPreference === 'SellerRider' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-neutral-200 hover:bg-neutral-50'
                     }`}
                 >
                   <input
                     type="radio"
                     name="delivery_preference"
-                    value="Self"
-                    checked={deliveryPreference === 'Self'}
-                    onChange={() => setDeliveryPreference('Self')}
+                    value="SellerRider"
+                    checked={deliveryPreference === 'SellerRider'}
+                    onChange={() => setDeliveryPreference('SellerRider')}
                     className="w-4 h-4 mt-0.5 text-teal-600 border-neutral-300 focus:ring-teal-500"
                   />
                   <div className="ml-3">
@@ -1252,8 +1254,8 @@ export default function SellerOrderDetail() {
                 <button
                   onClick={async () => {
                     setShowAssignPopup(false);
-                    if (deliveryPreference === 'Self') {
-                      await handleStatusUpdate('Accepted', 'Self');
+                    if (deliveryPreference === 'SellerRider') {
+                      await handleStatusUpdate('Accepted', 'SellerRider');
                       setShowRiderModal(true);
                     } else {
                       await handleStatusUpdate('Accepted', 'Admin');
@@ -1261,7 +1263,7 @@ export default function SellerOrderDetail() {
                   }}
                   className="px-5 py-2 text-sm font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
                 >
-                  {deliveryPreference === 'Self' ? 'Accept & Select Rider' : 'Confirm & Accept'}
+                  {deliveryPreference === 'SellerRider' ? 'Accept & Select Rider' : 'Confirm & Accept'}
                 </button>
               </div>
             </div>
@@ -1294,7 +1296,9 @@ export default function SellerOrderDetail() {
                   }
                   : null
               );
-              setOrderStatus('Processed');
+              setOrderStatus((prevStatus) =>
+                ['Received', 'Accepted'].includes(prevStatus) ? 'Processed' : prevStatus
+              );
             }}
           />
         )}

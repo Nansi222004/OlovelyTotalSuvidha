@@ -77,7 +77,30 @@ const inferLegacyUserType = (
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const currentPanel = getPanelFromContext(undefined, typeof window !== "undefined" ? window.location.pathname : "");
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== "undefined" ? window.location.pathname : ""
+  );
+
+  useEffect(() => {
+    const syncPath = (nextPath?: string) => {
+      const resolved = typeof nextPath === "string" ? nextPath : window.location.pathname;
+      setPathname((prev) => (prev === resolved ? prev : resolved));
+    };
+    const handleRouteChange = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      syncPath(customEvent.detail);
+    };
+    const handlePopState = () => syncPath();
+
+    window.addEventListener("olovely:route-change", handleRouteChange);
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("olovely:route-change", handleRouteChange);
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  const currentPanel = getPanelFromContext(undefined, pathname);
 
   // Initialize state synchronously from role-isolated localStorage
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -106,11 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // routes can use this flag to avoid starting requests during initialization.
   const isAuthReady = true;
 
-  // Effect to sync state if localStorage changes externally or on mount validation
+  // Effect to sync state if localStorage changes externally, on mount, or on SPA panel switch
   useEffect(() => {
-    const panel = getPanelFromContext(user?.userType, window.location.pathname);
-    const storedToken = getAuthToken(panel);
-    const storedUser = getStoredUserData(panel);
+    const storedToken = getAuthToken(currentPanel);
+    const storedUser = getStoredUserData(currentPanel);
 
     if (storedToken && storedUser) {
       const inferredUserType = inferLegacyUserType(storedUser);
@@ -128,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       import("../services/pushNotificationService").then(({ registerFCMToken }) => {
         registerFCMToken(true).catch(() => {});
       });
-    } else if (isAuthenticated && !storedToken) {
+    } else if (isAuthenticated || token || user) {
       setToken(null);
       setUser(null);
       setIsAuthenticated(false);

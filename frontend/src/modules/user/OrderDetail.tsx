@@ -826,9 +826,10 @@ export default function OrderDetail() {
       showToast("Order cancelled successfully", "success");
       // Refresh order to get updated status
       handleRefresh();
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("Error cancelling order:", error);
-      showToast("Failed to cancel order", "error");
+      const axiosErr = error as { response?: { data?: { message?: string } }; message?: string };
+      showToast(axiosErr?.response?.data?.message || axiosErr?.message || "Failed to cancel order", "error");
     }
   };
 

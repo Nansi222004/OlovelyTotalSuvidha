@@ -29,26 +29,26 @@ router.get("/app-settings", async (_req, res) => {
 });
 
 // Get customer profile (protected route)
-router.get("/profile", authenticate, customerController.getProfile);
+router.get("/profile", authenticate, requireUserType("Customer"), customerController.getProfile);
 
 // Update customer profile (protected route)
-router.put("/profile", authenticate, customerController.updateProfile);
+router.put("/profile", authenticate, requireUserType("Customer"), customerController.updateProfile);
 
 // Self-service delete customer account (protected route, customer only)
 router.delete("/account", authenticate, requireUserType("Customer"), customerController.deleteAccount);
 
 // Update customer location (protected route)
-router.post("/location", authenticate, customerController.updateLocation);
+router.post("/location", authenticate, requireUserType("Customer"), customerController.updateLocation);
 
 // Update customer language preference (protected route)
-router.put("/language", authenticate, customerController.updateLanguagePreference);
+router.put("/language", authenticate, requireUserType("Customer"), customerController.updateLanguagePreference);
 
 import * as walletController from "../modules/customer/controllers/customerWalletController";
 import * as supportController from "../modules/customer/controllers/customerSupportController";
 
 // Customer Wallet routes (protected)
-router.get("/wallet/balance", authenticate, walletController.getCustomerWalletBalance);
-router.get("/wallet/transactions", authenticate, walletController.getCustomerWalletTransactions);
+router.get("/wallet/balance", authenticate, requireUserType("Customer"), walletController.getCustomerWalletBalance);
+router.get("/wallet/transactions", authenticate, requireUserType("Customer"), walletController.getCustomerWalletTransactions);
 
 // Customer Support Contact route (optional authentication)
 const optionalAuthenticate = (req: any, res: any, next: any) => {

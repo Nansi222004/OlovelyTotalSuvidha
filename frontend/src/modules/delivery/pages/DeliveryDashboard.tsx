@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import DeliveryHeader from "../components/DeliveryHeader";
 import SummaryBar from "../components/SummaryBar";
 import DashboardCard from "../components/DashboardCard";
-import DeliveryBottomNav from "../components/DeliveryBottomNav";
 import { getDashboardStats } from "../../../services/api/delivery/deliveryService";
 import { useDeliveryStatus } from "../context/DeliveryStatusContext";
 import { useLanguage } from "../../../context/LanguageContext";
@@ -264,7 +263,6 @@ export default function DeliveryDashboard() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-neutral-500">Loading dashboard...</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -273,7 +271,6 @@ export default function DeliveryDashboard() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-red-500">{error}</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -497,7 +494,6 @@ export default function DeliveryDashboard() {
       </div>
 
       {/* Bottom Navigation */}
-      <DeliveryBottomNav />
     </div>
   );
 }

@@ -42,6 +42,7 @@ export default function AdminFAQ() {
   const [searchTerm, setSearchTerm] = useState("");
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [editingFAQ, setEditingFAQ] = useState<FAQ | null>(null);
@@ -71,6 +72,7 @@ export default function AdminFAQ() {
 
         if (response.success) {
           setFaqs(response.data);
+          setTotalPages(Math.max(1, response.pagination?.pages ?? Math.ceil(response.data.length / rowsPerPage)));
         } else {
           setError("Failed to load FAQs");
         }
@@ -100,8 +102,6 @@ export default function AdminFAQ() {
   // Note: Filtering is done server-side, so we just use the faqs as is
   const displayedFAQs = faqs;
 
-  // For pagination display (simplified - in real app, this would come from API)
-  const totalPages = Math.ceil(displayedFAQs.length / rowsPerPage);
   const startIndex = (currentPage - 1) * rowsPerPage;
   const endIndex = startIndex + rowsPerPage;
 

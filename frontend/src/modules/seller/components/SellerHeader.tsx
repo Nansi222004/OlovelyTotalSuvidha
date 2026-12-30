@@ -274,7 +274,7 @@ export default function SellerHeader({ onMenuClick, isSidebarOpen }: SellerHeade
           </button>
           <button
             onClick={() => navigate('/seller/return-order')}
-            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${isActive('/seller/return-order') ? 'text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
+            className={`px-3 lg:px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${(isActive('/seller/return-order') || isActive('/seller/return')) ? 'text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
               }`}
           >
             {t("seller.returnOrder", "Return Order")}

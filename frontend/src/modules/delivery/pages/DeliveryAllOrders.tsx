@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import DeliveryHeader from '../components/DeliveryHeader';
-import DeliveryBottomNav from '../components/DeliveryBottomNav';
 import { getAllOrdersHistory } from '../../../services/api/delivery/deliveryService';
 import { useLanguage } from '../../../context/LanguageContext';
 import { getTranslatedDeliveryStatus } from '../utils/deliveryStatusHelper';
@@ -51,7 +50,6 @@ export default function DeliveryAllOrders() {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center pb-20">
         <p className="text-neutral-500">{t("common.loading", "Loading...")}</p>
-        <DeliveryBottomNav />
       </div>
     );
   }
@@ -136,7 +134,6 @@ export default function DeliveryAllOrders() {
           </div>
         )}
       </div>
-      <DeliveryBottomNav />
     </div>
   );
 }
