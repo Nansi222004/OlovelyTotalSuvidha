@@ -61,7 +61,7 @@ export const getDashboardStats = asyncHandler(
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Delivered" }),
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Received" }),
             Order.countDocuments({ _id: { $in: sellerOrderIds }, status: "Cancelled" }),
-            Product.countDocuments(productFilter),
+            Promise.resolve(relevantProducts.length),
             Promise.resolve(sellingCategoriesCount),
             Product.distinct("subcategory", productFilter).then(ids => ids.length),
             Order.distinct("customer", { _id: { $in: sellerOrderIds }, status: { $ne: "Pending" } }).then(ids => ids.length),

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../../context/LanguageContext';
 import api from '../../../services/api/config';
+import { sanitizeHtml } from '../../../utils/sanitizeHtml';
 
 export default function DeliveryPolicy() {
   const navigate = useNavigate();
@@ -98,7 +99,7 @@ export default function DeliveryPolicy() {
               </div>
               <div
                 className="prose max-w-none whitespace-pre-line text-sm leading-relaxed text-neutral-700"
-                dangerouslySetInnerHTML={{ __html: policyData.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(policyData.content) }}
               />
               {policyData.updatedAt && (
                 <p className="mt-6 border-t border-neutral-100 pt-4 text-xs text-neutral-400">

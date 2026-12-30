@@ -108,7 +108,7 @@ export default function DeliveryProfile() {
       showToast("Please enter a valid email address", "error");
       return;
     }
-    if (profileData.upiId.trim() && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(profileData.upiId.trim())) {
+    if (profileData.upiId.trim() && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(profileData.upiId.trim())) {
       showToast("Please enter a valid UPI ID (e.g. name@upi)", "error");
       return;
     }

@@ -47,7 +47,7 @@ function parsePolicyContent(content: string): PolicyBlock[] {
     }
 
     // Numbered heading match: e.g. "1. Account Registration", "1) Account Registration", "Section 1: ..."
-    const sectionMatch = trimmed.match(/^(?:section|article|clause)?\s*(\d+(?:\.\d+)*)[\.\):\-\s]\s*(.+)$/i);
+    const sectionMatch = trimmed.match(/^(?:section|article|clause)?\s*(\d+(?:\.\d+)*)[.):\s-]\s*(.+)$/i);
     // Bullet match: e.g. "- item", "* item", "• item", "– item"
     const bulletMatch = rawLine.match(/^\s*[-•*–—]\s+(.+)$/);
     const isContact =

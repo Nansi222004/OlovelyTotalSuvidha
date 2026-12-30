@@ -121,7 +121,6 @@ export default function AdminManageDeliveryBoy() {
         }, searchTerm ? 500 : 0); // Immediate fetch if search is empty, debounce if typing
 
         return () => clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, token, currentPage, rowsPerPage, searchTerm, statusFilter, availabilityFilter, sortColumn, sortDirection]);
 
     const handleSort = (column: string) => {

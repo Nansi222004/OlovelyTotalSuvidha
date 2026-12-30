@@ -131,7 +131,7 @@ export function useVoiceSearch(options: UseVoiceSearchOptions = {}): UseVoiceSea
       } catch (_) {
         try {
           recognition.abort();
-        } catch (_) {}
+        } catch (_) { /* ignore abort errors */ }
       }
       if (recognitionRef.current === recognition) {
         recognitionRef.current = null;
@@ -296,7 +296,7 @@ export function useVoiceSearch(options: UseVoiceSearchOptions = {}): UseVoiceSea
         recognition.onend = null;
         try {
           recognition.abort();
-        } catch (_) {}
+        } catch (_) { /* ignore abort errors */ }
         recognitionRef.current = null;
       }
     };

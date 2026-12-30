@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-// @ts-ignore - socket.io-client types may not be available
 import { io, Socket } from 'socket.io-client'
 import { getSocketBaseURL, getAuthToken, getPanelFromContext } from '../services/api/config'
 

@@ -198,13 +198,13 @@ function runTests() {
     let latestRequestId = 0;
     let finalAppliedLocation = '';
 
-    function simulateGeocode(reqId: number, locationName: string) {
+    const simulateGeocode = (reqId: number, locationName: string) => {
       // If a newer request was issued after this one, drop it
       if (reqId !== latestRequestId) {
         return; // Stale!
       }
       finalAppliedLocation = locationName;
-    }
+    };
 
     // Request 1 issued (e.g. initial GPS)
     const req1 = ++latestRequestId;

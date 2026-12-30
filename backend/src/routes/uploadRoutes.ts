@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { authenticate, requireUserType } from "../middleware/auth";
+import { authenticate, optionalAuthenticate, requireUserType } from "../middleware/auth";
 import {
   uploadSingleImage,
   uploadMultipleImages,
@@ -95,8 +95,7 @@ router.post(
  */
 router.post(
   "/document",
-  authenticate,
-  requireUserType("Admin", "Seller", "Delivery"),
+  optionalAuthenticate,
   uploadDocument.single("document"),
   handleUploadError,
   asyncHandler(async (req: Request, res: Response) => {
@@ -112,20 +111,36 @@ router.post(
     const user = (req as any).user;
 
     if (user) {
+      if (!["Admin", "Seller", "Delivery"].includes(user.userType)) {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied. Required user type: Admin or Seller or Delivery",
+        });
+      }
       if (user.userType === "Delivery") {
         folder = CLOUDINARY_FOLDERS.DELIVERY_DOCUMENTS;
       } else if (user.userType === "Seller") {
         folder = CLOUDINARY_FOLDERS.SELLER_DOCUMENTS;
+      } else {
+        const bodyFolder = req.body.folder;
+        if (bodyFolder && Object.values(CLOUDINARY_FOLDERS).includes(bodyFolder)) {
+          folder = bodyFolder;
+        }
       }
     } else {
-      // Allow valid folders from body if not authenticated (for registration)
+      // Unauthenticated registration only allows seller/delivery document folders
       const bodyFolder = req.body.folder;
-      if (
-        bodyFolder &&
-        Object.values(CLOUDINARY_FOLDERS).includes(bodyFolder)
-      ) {
-        folder = bodyFolder;
+      const allowedPublicFolders: string[] = [
+        CLOUDINARY_FOLDERS.SELLER_DOCUMENTS,
+        CLOUDINARY_FOLDERS.DELIVERY_DOCUMENTS,
+      ];
+      if (!bodyFolder || !allowedPublicFolders.includes(bodyFolder)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid document upload folder for registration",
+        });
       }
+      folder = bodyFolder;
     }
 
     // Check if it's an image or PDF
@@ -150,8 +165,7 @@ router.post(
  */
 router.post(
   "/documents",
-  authenticate,
-  requireUserType("Admin", "Seller", "Delivery"),
+  optionalAuthenticate,
   uploadMultipleDocuments.array("documents", 5), // Max 5 documents
   handleUploadError,
   asyncHandler(async (req: Request, res: Response) => {
@@ -167,20 +181,36 @@ router.post(
     const user = (req as any).user;
 
     if (user) {
+      if (!["Admin", "Seller", "Delivery"].includes(user.userType)) {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied. Required user type: Admin or Seller or Delivery",
+        });
+      }
       if (user.userType === "Delivery") {
         folder = CLOUDINARY_FOLDERS.DELIVERY_DOCUMENTS;
       } else if (user.userType === "Seller") {
         folder = CLOUDINARY_FOLDERS.SELLER_DOCUMENTS;
+      } else {
+        const bodyFolder = req.body.folder;
+        if (bodyFolder && Object.values(CLOUDINARY_FOLDERS).includes(bodyFolder)) {
+          folder = bodyFolder;
+        }
       }
     } else {
-      // Allow valid folders from body if not authenticated (for registration)
+      // Unauthenticated registration only allows seller/delivery document folders
       const bodyFolder = req.body.folder;
-      if (
-        bodyFolder &&
-        Object.values(CLOUDINARY_FOLDERS).includes(bodyFolder)
-      ) {
-        folder = bodyFolder;
+      const allowedPublicFolders: string[] = [
+        CLOUDINARY_FOLDERS.SELLER_DOCUMENTS,
+        CLOUDINARY_FOLDERS.DELIVERY_DOCUMENTS,
+      ];
+      if (!bodyFolder || !allowedPublicFolders.includes(bodyFolder)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid document upload folder for registration",
+        });
       }
+      folder = bodyFolder;
     }
 
     const files = (req as any).files as any[];

@@ -27,6 +27,9 @@ export default function AdminCourierCod() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<CourierCodSettlementRow | null>(null);
+  const [cancelNote, setCancelNote] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const [form, setForm] = useState({
     reference: "",
     remittanceDate: new Date().toISOString().slice(0, 10),
@@ -103,17 +106,34 @@ export default function AdminCourierCod() {
     }
   };
 
-  const cancel = async (orderId: string) => {
-    const note = window.prompt("Reason / RTO reference (required):");
-    if (!note) return;
+  const openCancelModal = (row: CourierCodSettlementRow) => {
+    setCancelTarget(row);
+    setCancelNote("");
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
+    const note = cancelNote.trim();
+    if (!note) {
+      showToast("Reason / RTO reference is required", "error");
+      return;
+    }
+    setCancelling(true);
     try {
-      const res = await cancelCourierCodSettlement(orderId, note);
+      const res = await cancelCourierCodSettlement(cancelTarget.order, note);
       if (res.success) {
         showToast("Settlement cancelled", "success");
+        setCancelTarget(null);
+        setCancelNote("");
         load();
-      } else showToast(res.message || "Cancel failed", "error");
-    } catch (e: any) {
-      showToast(e?.response?.data?.message || "Cancel failed", "error");
+      } else {
+        showToast(res.message || "Cancel failed", "error");
+      }
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      showToast(err?.response?.data?.message || "Cancel failed", "error");
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -241,7 +261,7 @@ export default function AdminCourierCod() {
                     {tab === "REMITTED"
                       ? `${r.remittance?.reference || ""} (${fmtDate(r.remittedAt)})`
                       : tab === "PENDING_REMITTANCE"
-                        ? <button onClick={() => cancel(r.order)} className="text-red-600 hover:underline">Cancel (RTO)</button>
+                        ? <button onClick={() => openCancelModal(r)} className="text-red-600 hover:underline">Cancel (RTO)</button>
                         : r.history?.[r.history.length - 1]?.note || "—"}
                   </td>
                 </tr>
@@ -251,6 +271,62 @@ export default function AdminCourierCod() {
           </table>
         )}
       </div>
+
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-neutral-900">
+                Cancel Courier COD (RTO)
+              </h2>
+              <p className="text-xs text-neutral-600">
+                Order <span className="font-semibold">{cancelTarget.orderNumber}</span> · COD{" "}
+                <span className="font-semibold">{inr(cancelTarget.codAmount)}</span>
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong>Warning:</strong> This action cannot be undone. Only cancel if Shiprocket never collected or remitted this COD (e.g., RTO or lost shipment). Linked pending seller commissions will also be cancelled.
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1">
+                Reason / RTO reference <span className="text-red-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={cancelNote}
+                onChange={(e) => setCancelNote(e.target.value)}
+                placeholder="e.g. RTO confirmed on Shiprocket AWB"
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+                autoFocus
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelTarget(null);
+                  setCancelNote("");
+                }}
+                className="px-4 py-2 text-sm rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+              >
+                Keep Pending
+              </button>
+              <button
+                type="button"
+                disabled={cancelling || !cancelNote.trim()}
+                onClick={confirmCancel}
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {cancelling ? "Cancelling..." : "Confirm Cancel (RTO)"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
