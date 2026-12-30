@@ -275,16 +275,51 @@ export const getAdminEarnings = asyncHandler(
  */
 export const getWalletTransactions = asyncHandler(
   async (req: Request, res: Response) => {
-    const { page = 1, limit = 20, type, userType, search: _search, userId } = req.query;
+    const { page = 1, limit = 20, type, userType, search, userId, fromDate, toDate } = req.query;
 
     const query: any = {};
     if (type) query.type = type;
     if (userType) query.userType = userType;
     if (userId) query.userId = userId;
 
-    // Search handling not fully implemented for cross-collection ref
+    if (fromDate || toDate) {
+      query.createdAt = {};
+      if (fromDate) {
+        const from = new Date(String(fromDate));
+        if (!Number.isNaN(from.getTime())) query.createdAt.$gte = from;
+      }
+      if (toDate) {
+        const to = new Date(String(toDate));
+        if (!Number.isNaN(to.getTime())) {
+          if (!/T\d{2}:/.test(String(toDate))) to.setHours(23, 59, 59, 999);
+          query.createdAt.$lte = to;
+        }
+      }
+    }
 
-    const skip = (Math.max(1, Number(page) || 1) - 1) * Math.max(1, Number(limit) || 20);
+    if (search && String(search).trim()) {
+      const safeSearch = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = { $regex: safeSearch, $options: "i" };
+      const [matchingSellers, matchingDelivery, matchingOrders] = await Promise.all([
+        Seller.find({ $or: [{ storeName: regex }, { sellerName: regex }] }).select("_id").lean(),
+        Delivery.find({ $or: [{ name: regex }, { mobile: regex }] }).select("_id").lean(),
+        (await import("../../../models/Order")).default.find({ orderNumber: regex }).select("_id").lean(),
+      ]);
+      const matchingUserIds = [
+        ...matchingSellers.map((s: any) => s._id),
+        ...matchingDelivery.map((d: any) => d._id),
+      ];
+      query.$or = [
+        { description: regex },
+        { reference: regex },
+        ...(matchingUserIds.length > 0 ? [{ userId: { $in: matchingUserIds } }] : []),
+        ...(matchingOrders.length > 0 ? [{ relatedOrder: { $in: matchingOrders.map((o: any) => o._id) } }] : []),
+      ];
+    }
+
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(1000, Math.max(1, parseInt(String(limit), 10) || 20));
+    const skip = (pageNum - 1) * limitNum;
 
     const transactions = await WalletTransaction.find(query)
       .populate({
@@ -294,7 +329,7 @@ export const getWalletTransactions = asyncHandler(
       .populate("relatedOrder", "orderNumber")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit));
+      .limit(limitNum);
 
     const total = await WalletTransaction.countDocuments(query);
 

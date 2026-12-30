@@ -146,16 +146,19 @@ export const getOrders = asyncHandler(async (req: Request, res: Response) => {
   // Search filter
   if (search) {
     const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    query.$or = [
-      { orderNumber: { $regex: escaped, $options: "i" } },
-      { invoiceNumber: { $regex: escaped, $options: "i" } },
-      { trackingNumber: { $regex: escaped, $options: "i" } },
-      { "fulfillmentGroups.shippingDetails.awbNumber": { $regex: escaped, $options: "i" } },
-      { "fulfillmentGroups.shippingDetails.trackingNumber": { $regex: escaped, $options: "i" } },
-      { "fulfillmentGroups.thirdPartyOrderDetails.externalOrderId": { $regex: escaped, $options: "i" } },
-      { "deliveryAddress.name": { $regex: escaped, $options: "i" } },
-      { "deliveryAddress.phone": { $regex: escaped, $options: "i" } },
-    ];
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { orderNumber: { $regex: escaped, $options: "i" } },
+        { invoiceNumber: { $regex: escaped, $options: "i" } },
+        { trackingNumber: { $regex: escaped, $options: "i" } },
+        { "fulfillmentGroups.shippingDetails.awbNumber": { $regex: escaped, $options: "i" } },
+        { "fulfillmentGroups.shippingDetails.trackingNumber": { $regex: escaped, $options: "i" } },
+        { "fulfillmentGroups.thirdPartyOrderDetails.externalOrderId": { $regex: escaped, $options: "i" } },
+        { "deliveryAddress.name": { $regex: escaped, $options: "i" } },
+        { "deliveryAddress.phone": { $regex: escaped, $options: "i" } },
+      ],
+    });
   }
 
   // Pagination (clamp safely against NaN or non-positive values)

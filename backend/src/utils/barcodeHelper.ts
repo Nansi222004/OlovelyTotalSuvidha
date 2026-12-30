@@ -157,6 +157,7 @@ export interface BarcodeLookupResult {
     productName: string;
     mainImage?: string;
     price: number;
+    discPrice?: number;
     stock: number;
     seller: string;
     productType: string;
@@ -178,6 +179,7 @@ export interface BarcodeLookupResult {
     name: string;
     value: string;
     price: number;
+    discPrice?: number;
     stock: number;
     sku?: string;
     barcode?: string;
@@ -335,6 +337,9 @@ export async function lookupByBarcode(
     // Top-level barcode matched.
     // If the product contains variations and no specific variation matched,
     // selectedVariation is explicitly null, requiring explicit variant selection in POS.
+    const topDisc = Number(topLevel.discPrice);
+    const topEffectivePrice = topDisc > 0 ? topDisc : Number(topLevel.price ?? 0);
+
     return {
       found: true,
       product: {
@@ -342,7 +347,8 @@ export async function lookupByBarcode(
         productId: topLevel._id.toString(),
         productName: topLevel.productName,
         mainImage: topLevel.mainImage,
-        price: topLevel.price,
+        price: topEffectivePrice,
+        discPrice: topLevel.discPrice,
         stock: topLevel.stock,
         seller: topLevel.seller.toString(),
         productType: topLevel.productType,

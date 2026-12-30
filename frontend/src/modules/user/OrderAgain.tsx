@@ -42,31 +42,64 @@ export default function OrderAgain() {
   const [addedOrders, setAddedOrders] = useState<Set<string>>(new Set());
 
   // Handle "Order Again" - Add all items from an order to cart
-  const handleOrderAgain = (order: any, e: React.MouseEvent) => {
+  const handleOrderAgain = async (order: any, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
     // Mark this order as added
     setAddedOrders(prev => new Set(prev).add(order.id));
 
-    // Add each item from the order to the cart
-    order.items
-      .filter((item: any) => item?.product) // Filter out items with null/undefined products
-      .forEach((item: any) => {
-        const prodId = item.product.id || item.product._id;
-        // Check if product is already in cart
-        const existingCartItem = cart.items.find(
-          (cartItem) => cartItem?.product && (cartItem.product.id === prodId || (cartItem.product as any)._id === prodId)
-        );
+    // Add each item from the order to the cart sequentially, preserving variant and wholesale mode
+    const validItems = (order.items || []).filter((item: any) => item?.product);
+    for (const item of validItems) {
+      const prodId = item.product.id || item.product._id;
+      const itemVariantId =
+        item.variantId ||
+        item.variationId ||
+        item.product.variantId ||
+        (typeof item.variant === 'object' ? item.variant?._id : undefined);
+      const itemVariantTitle =
+        item.variantTitle ||
+        (typeof item.variant === 'string' ? item.variant : item.variant?.title) ||
+        item.product.variantTitle ||
+        item.product.pack;
+      const itemIsWholesale = Boolean(item.isWholesale);
 
-        if (existingCartItem) {
-          // If already in cart, add the order quantity to existing quantity
-          updateQuantity(prodId, existingCartItem.quantity + (item.quantity || 1));
-        } else {
-          // Add directly with the order item quantity
-          addToCart({ ...item.product, id: prodId }, undefined, item.quantity || 1);
-        }
+      // Check if matching product + variant + wholesale mode is already in cart
+      const existingCartItem = cart.items.find((cartItem) => {
+        if (!cartItem?.product) return false;
+        const cProdId = cartItem.product.id || (cartItem.product as any)._id;
+        if (cProdId !== prodId) return false;
+        if (Boolean(cartItem.isWholesale) !== itemIsWholesale) return false;
+        const cVarId = (cartItem.product as any).variantId || (cartItem.product as any).selectedVariant?._id;
+        const cVarTitle = (cartItem.product as any).variantTitle || (cartItem.product as any).pack;
+        if (itemVariantId && cVarId) return String(cVarId) === String(itemVariantId);
+        if (itemVariantTitle && cVarTitle) return cVarTitle === itemVariantTitle;
+        return !itemVariantId && !cVarId;
       });
+
+      if (existingCartItem) {
+        await updateQuantity(
+          prodId,
+          existingCartItem.quantity + (item.quantity || 1),
+          itemVariantId,
+          itemVariantTitle,
+          existingCartItem.id
+        );
+      } else {
+        await addToCart(
+          {
+            ...item.product,
+            id: prodId,
+            ...(itemVariantId ? { variantId: itemVariantId } : {}),
+            ...(itemVariantTitle ? { variantTitle: itemVariantTitle } : {}),
+          },
+          undefined,
+          item.quantity || 1,
+          itemIsWholesale
+        );
+      }
+    }
   };
 
   // Get bestseller products

@@ -189,7 +189,7 @@ export default function AdminManageCustomer() {
     }
 
     return filtered;
-  }, [customers, sortField, sortDirection]);
+  }, [customers, dateRange, sortField, sortDirection]);
 
   const useServerPagination = paginationPages !== null;
   const totalPages = useServerPagination

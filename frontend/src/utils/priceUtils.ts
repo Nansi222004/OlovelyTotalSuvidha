@@ -35,11 +35,16 @@ export const calculateProductPrice = (
     variation = product.variations[0];
   }
 
-  let displayPrice = (variation?.discPrice && variation.discPrice > 0)
-    ? variation.discPrice
-    : (product.discPrice && product.discPrice > 0)
-    ? product.discPrice
-    : (variation?.price || product.price || 0);
+  let displayPrice: number;
+  if (variation) {
+    displayPrice = (variation.discPrice && variation.discPrice > 0)
+      ? variation.discPrice
+      : (variation.price || product.price || 0);
+  } else {
+    displayPrice = (product.discPrice && product.discPrice > 0)
+      ? product.discPrice
+      : (product.price || 0);
+  }
 
   // Authoritative wholesale pricing overrides retail pricing when item is wholesale
   if (isWholesale) {

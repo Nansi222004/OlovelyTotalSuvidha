@@ -14,6 +14,8 @@ export default function DeliveryUnderReview() {
   const [checking, setChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const isMountedRef = useRef(true);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   const checkStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -30,7 +32,7 @@ export default function DeliveryUnderReview() {
       if (updatedStatus === 'Active') {
         // Update user state in auth context
         const updatedUser = {
-          ...user,
+          ...userRef.current,
           ...res.data,
           status: 'Active',
           userType: 'Delivery',
@@ -53,7 +55,7 @@ export default function DeliveryUnderReview() {
         setChecking(false);
       }
     }
-  }, [navigate, updateUser, user]);
+  }, [navigate, updateUser]);
 
   // Initial check on mount + FCM Token Registration + 30-second periodic background revalidation
   useEffect(() => {

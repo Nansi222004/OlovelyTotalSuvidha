@@ -192,7 +192,7 @@ export default function AdminCancelledOrders() {
 
   // Statistics calculation
   const stats = useMemo(() => {
-    const totalCount = orders.length;
+    const totalCount = totalEntries || orders.length;
     const totalAmount = orders.reduce((sum, o) => sum + (o.total || 0), 0);
     const onlineRefundedCount = orders.filter(o => o.paymentMethod === 'Online' && o.paymentStatus === 'Refunded').length;
     const avgAmount = totalCount > 0 ? totalAmount / totalCount : 0;

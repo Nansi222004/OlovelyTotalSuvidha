@@ -61,13 +61,17 @@ const calculateItemPrice = (product: any, variationSelector: any) => {
         );
     }
 
-    let finalPrice = variation?.price || product.price || 0;
+    let finalPrice: number;
 
-    // Priority: Variation Discount -> Product Discount -> Variation Price -> Product Price
-    if (variation?.discPrice && variation.discPrice > 0) {
-        finalPrice = variation.discPrice;
-    } else if (product.discPrice && product.discPrice > 0) {
-        finalPrice = product.discPrice;
+    // Priority: when a variation is selected, use its own discPrice or its own price (never fall back to variations[0]/product.discPrice)
+    if (variation) {
+        finalPrice = (variation.discPrice && variation.discPrice > 0)
+            ? variation.discPrice
+            : (variation.price || product.price || 0);
+    } else {
+        finalPrice = (product.discPrice && product.discPrice > 0)
+            ? product.discPrice
+            : (product.price || 0);
     }
 
     return finalPrice;

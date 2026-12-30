@@ -149,7 +149,7 @@ export interface GetProductsParams {
   search?: string;
   category?: string;
   status?: "published" | "unpublished" | "popular" | "dealOfDay";
-  stock?: "inStock" | "outOfStock";
+  stock?: "inStock" | "outOfStock" | "lowStock" | "unlimited";
   channel?: "QUICK_COMMERCE" | "ECOMMERCE";
   page?: number;
   limit?: number;

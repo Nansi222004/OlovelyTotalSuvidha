@@ -81,7 +81,7 @@ export const getCashCollections = asyncHandler(
                 .populate("collectedBy", "name")
                 .sort(sort)
                 .skip(skip)
-                .limit(parseInt(limit as string)),
+                .limit(limitNum),
             CashCollection.countDocuments(query),
         ]);
 
@@ -105,10 +105,10 @@ export const getCashCollections = asyncHandler(
             message: "Cash collections fetched successfully",
             data: transformedCollections,
             pagination: {
-                page: parseInt(page as string),
-                limit: parseInt(limit as string),
+                page: pageNum,
+                limit: limitNum,
                 total,
-                pages: Math.ceil(total / parseInt(limit as string)),
+                pages: Math.ceil(total / limitNum),
             },
         });
     }

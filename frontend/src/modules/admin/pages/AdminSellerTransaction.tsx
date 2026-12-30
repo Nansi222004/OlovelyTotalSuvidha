@@ -96,16 +96,15 @@ export default function AdminSellerTransaction() {
         setLoading(true);
         setError(null);
 
-        // Fetch transactions (either all sellers or specific seller)
+        // Fetch transactions (either all sellers or specific seller) for client-side filtering & pagination
         const params: any = {
           userType: "SELLER",
-          page: 1,      // Frontend holds all state memory, but we can make it dynamic if we rely fully on backend pagination. Wait, existing code buffers it on frontend. Let's fetch a chunk.
-          limit: selectedSeller === "all" ? 500 : entriesPerPage,
+          page: 1,
+          limit: 500,
         };
 
         if (selectedSeller !== "all") {
           params.userId = selectedSeller;
-          params.page = currentPage;
         }
 
         const response = await getWalletTransactions(params);
@@ -126,11 +125,9 @@ export default function AdminSellerTransaction() {
             })
           );
 
-          if (selectedSeller === "all") {
-            fetchedTx.sort(
-              (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-            );
-          }
+          fetchedTx.sort(
+            (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+          );
           setTransactions(fetchedTx);
         } else {
           setTransactions([]);

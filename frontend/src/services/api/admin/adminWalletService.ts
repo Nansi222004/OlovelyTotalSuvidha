@@ -199,8 +199,8 @@ export const getSellerTransactions = async (
   params?: { page?: number; limit?: number },
 ): Promise<ApiResponse<any[]>> => {
   const response = await api.get<ApiResponse<any[]>>(
-    `/admin/wallet/seller/${sellerId}`,
-    { params },
+    `/admin/wallet/transactions`,
+    { params: { ...params, userId: sellerId, userType: "SELLER" } },
   );
   return response.data;
 };

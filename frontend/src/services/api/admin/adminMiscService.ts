@@ -251,7 +251,7 @@ export const getHeaderCategories = async (
   params?: GetMiscParams
 ): Promise<ApiResponse<HeaderCategory[]>> => {
   const response = await api.get<ApiResponse<HeaderCategory[]>>(
-    "/admin/header-categories",
+    "/header-categories/admin",
     { params }
   );
   return response.data;
@@ -261,7 +261,7 @@ export const createHeaderCategory = async (
   data: CreateHeaderCategoryData
 ): Promise<ApiResponse<HeaderCategory>> => {
   const response = await api.post<ApiResponse<HeaderCategory>>(
-    "/admin/header-categories",
+    "/header-categories",
     data
   );
   return response.data;
@@ -272,7 +272,7 @@ export const updateHeaderCategory = async (
   data: UpdateHeaderCategoryData
 ): Promise<ApiResponse<HeaderCategory>> => {
   const response = await api.put<ApiResponse<HeaderCategory>>(
-    `/admin/header-categories/${id}`,
+    `/header-categories/${id}`,
     data
   );
   return response.data;
@@ -282,7 +282,7 @@ export const deleteHeaderCategory = async (
   id: string
 ): Promise<ApiResponse<void>> => {
   const response = await api.delete<ApiResponse<void>>(
-    `/admin/header-categories/${id}`
+    `/header-categories/${id}`
   );
   return response.data;
 };
@@ -291,7 +291,7 @@ export const updateHeaderCategoryOrder = async (
   categories: Array<{ id: string; order: number }>
 ): Promise<ApiResponse<void>> => {
   const response = await api.put<ApiResponse<void>>(
-    "/admin/header-categories/order",
+    "/header-categories/order",
     { categories }
   );
   return response.data;
@@ -301,12 +301,7 @@ export const updateHeaderCategoryOrder = async (
  * Home Section APIs
  */
 export const getHomeSections = async (): Promise<ApiResponse<MiscHomeSection[]>> => {
-  const response = await api.get('/admin/cms/home-sections');
-  return response.data;
-};
-
-export const updateHomeSections = async (sections: MiscHomeSection[]): Promise<ApiResponse<MiscHomeSection[]>> => {
-  const response = await api.put('/admin/cms/home-sections', { sections });
+  const response = await api.get('/admin/home-sections');
   return response.data;
 };
 
@@ -334,7 +329,7 @@ export const updateHomeSectionOrder = async (
   sections: Array<{ id: string; order: number }>
 ): Promise<ApiResponse<void>> => {
   const response = await api.put<ApiResponse<void>>(
-    "/admin/home-sections/order",
+    "/admin/home-sections/reorder",
     { sections }
   );
   return response.data;

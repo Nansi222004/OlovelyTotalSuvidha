@@ -41,9 +41,12 @@ export default function AdminFundTransfer() {
 
   useEffect(() => {
     if (isAuthenticated && token) {
-      fetchData();
+      const timer = setTimeout(() => {
+        fetchData();
+      }, searchTerm ? 300 : 0);
+      return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, token, currentPage, entriesPerPage, selectedUserType, fromDate, toDate]);
+  }, [isAuthenticated, token, currentPage, entriesPerPage, selectedUserType, fromDate, toDate, searchTerm]);
 
   const fetchData = async () => {
     try {

@@ -49,7 +49,7 @@ export const getAllTickets = asyncHandler(async (req: Request, res: Response) =>
   }
 
   if (search && typeof search === "string" && search.trim().length > 0) {
-    const q = search.trim();
+    const q = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     filter.$or = [
       { ticketNumber: { $regex: q, $options: "i" } },
       { name: { $regex: q, $options: "i" } },
@@ -59,8 +59,8 @@ export const getAllTickets = asyncHandler(async (req: Request, res: Response) =>
     ];
   }
 
-  const pageNum = Math.max(1, Number(page));
-  const limitNum = Math.min(100, Math.max(1, Number(limit)));
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
   const skip = (pageNum - 1) * limitNum;
 
   const [tickets, total, pendingCount, inProgressCount, resolvedCount, closedCount, unreadCount] =

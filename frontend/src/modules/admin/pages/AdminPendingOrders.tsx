@@ -223,7 +223,7 @@ export default function AdminPendingOrders() {
 
   // Statistics calculation
   const stats = useMemo(() => {
-    const totalCount = orders.length;
+    const totalCount = totalEntries || orders.length;
     const totalAmount = orders.reduce((sum, o) => sum + (o.total || 0), 0);
     const unassignedCount = orders.filter(o => o.deliveryBoyStatus !== 'Assigned').length;
     const assignedCount = orders.filter(o => o.deliveryBoyStatus === 'Assigned').length;

@@ -25,6 +25,8 @@ export default function AdminDeliveryTracking() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalEntries, setTotalEntries] = useState(0);
   const [entriesPerPage] = useState("10");
   const [sortField, setSortField] = useState<SortField>("orderId");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -44,6 +46,8 @@ export default function AdminDeliveryTracking() {
           page: currentPage,
           limit: parseInt(entriesPerPage),
           status: "Tracking", // Use the special tracking status we added to the backend
+          sortBy: sortField,
+          sortOrder: sortDirection,
         };
 
         if (searchQuery) {
@@ -53,6 +57,8 @@ export default function AdminDeliveryTracking() {
         const response = await getAllOrders(params);
         if (response.success) {
           setOrders(response.data);
+          setTotalPages(Math.max(1, response.pagination?.pages ?? 1));
+          setTotalEntries(response.pagination?.total ?? response.data.length);
         }
       } catch (err: any) {
         console.error("Error fetching tracking orders:", err);
@@ -66,7 +72,7 @@ export default function AdminDeliveryTracking() {
     };
 
     fetchTrackingOrders();
-  }, [isAuthenticated, token, currentPage, entriesPerPage, searchQuery]);
+  }, [isAuthenticated, token, currentPage, entriesPerPage, searchQuery, sortField, sortDirection]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -268,18 +274,19 @@ export default function AdminDeliveryTracking() {
 
         <div className="p-4 border-t border-gray-200 flex justify-between items-center">
           <span className="text-sm text-gray-500">
-            Showing {orders.length} active deliveries
+            Showing {orders.length} of {totalEntries} active deliveries
           </span>
           <div className="flex gap-2">
             <button
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => prev - 1)}
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
               className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50">
               Previous
             </button>
             <button
-              onClick={() => setCurrentPage((prev) => prev + 1)}
-              className="px-3 py-1 border rounded hover:bg-gray-50">
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50">
               Next
             </button>
           </div>

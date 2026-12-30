@@ -1,74 +1,70 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useToast } from '../../../context/ToastContext';
+import {
+    getCategories,
+    getSubCategories,
+    updateSubCategory,
+    type Category,
+} from '../../../services/api/admin/adminProductService';
 
-interface Subcategory {
-    id: number;
+interface SubcategoryItem {
+    id: string;
     name: string;
     order: number;
 }
 
-const CATEGORIES = [
-    'Select category',
-    'Organic & Premium',
-    'Instant Food',
-    'Masala Oil',
-    'Pet Care',
-    'Sweet Tooth',
-    'Tea Coffee',
-    'Cleaning Essentials',
-    'Personal Care',
-    'Paan Corner',
-    'Pharma And Wellness',
-    'Bakery Biscuits',
-    'Sauces Spreads',
-    'Home Office',
-];
-
-// Mock subcategories data - in real app, this would come from API based on selected category
-const SUBCATEGORIES_BY_CATEGORY: Record<string, Subcategory[]> = {
-    'Instant Food': [
-        { id: 1, name: 'Frozen Veg', order: 1 },
-        { id: 2, name: 'Energy Bar', order: 2 },
-        { id: 3, name: 'Noodles', order: 3 },
-    ],
-    'Organic & Premium': [
-        { id: 4, name: 'Organic Grains', order: 1 },
-        { id: 5, name: 'Organic Spices', order: 2 },
-        { id: 6, name: 'Organic Oils', order: 3 },
-    ],
-    'Masala Oil': [
-        { id: 7, name: 'Spices', order: 1 },
-        { id: 8, name: 'Masalas', order: 2 },
-        { id: 9, name: 'Cooking Oils', order: 3 },
-    ],
-    'Pet Care': [
-        { id: 10, name: 'Dog Food', order: 1 },
-        { id: 11, name: 'Cat Food', order: 2 },
-        { id: 12, name: 'Pet Accessories', order: 3 },
-    ],
-    'Sweet Tooth': [
-        { id: 13, name: 'Chocolates', order: 1 },
-        { id: 14, name: 'Biscuits', order: 2 },
-        { id: 15, name: 'Candies', order: 3 },
-    ],
-};
-
 export default function AdminSubcategoryOrder() {
     const { showToast } = useToast();
-    const [selectedCategory, setSelectedCategory] = useState('Select category');
-    const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [selectedCategory, setSelectedCategory] = useState('');
+    const [subcategories, setSubcategories] = useState<SubcategoryItem[]>([]);
     const [draggedItem, setDraggedItem] = useState<number | null>(null);
-    const [originalOrder, setOriginalOrder] = useState<Subcategory[]>([]);
+    const [originalOrder, setOriginalOrder] = useState<SubcategoryItem[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
 
-    const handleCategoryChange = (category: string) => {
-        setSelectedCategory(category);
-        if (category !== 'Select category' && SUBCATEGORIES_BY_CATEGORY[category]) {
-            const categorySubcategories = [...SUBCATEGORIES_BY_CATEGORY[category]];
-            setSubcategories(categorySubcategories);
-            setOriginalOrder(categorySubcategories);
-        } else {
+    useEffect(() => {
+        getCategories()
+            .then((res) => {
+                if (res.success && Array.isArray(res.data)) {
+                    setCategories(res.data);
+                }
+            })
+            .catch(() => {
+                showToast('Failed to load categories', 'error');
+            });
+    }, []);
+
+    const handleCategoryChange = async (categoryId: string) => {
+        setSelectedCategory(categoryId);
+        if (!categoryId) {
             setSubcategories([]);
             setOriginalOrder([]);
+            return;
+        }
+        setLoading(true);
+        try {
+            const res = await getSubCategories({ category: categoryId, limit: 500 } as any);
+            if (res.success && Array.isArray(res.data)) {
+                const mapped: SubcategoryItem[] = res.data
+                    .map((sub: any, idx: number) => ({
+                        id: sub._id,
+                        name: sub.name,
+                        order: typeof sub.order === 'number' ? sub.order : idx + 1,
+                    }))
+                    .sort((a, b) => a.order - b.order);
+                setSubcategories(mapped);
+                setOriginalOrder(mapped);
+            } else {
+                setSubcategories([]);
+                setOriginalOrder([]);
+            }
+        } catch {
+            showToast('Failed to load subcategories', 'error');
+            setSubcategories([]);
+            setOriginalOrder([]);
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -94,14 +90,10 @@ export default function AdminSubcategoryOrder() {
 
         const newSubcategories = [...subcategories];
         const draggedSubcategory = newSubcategories[draggedItem];
-        
-        // Remove dragged item
+
         newSubcategories.splice(draggedItem, 1);
-        
-        // Insert at new position
         newSubcategories.splice(dropIndex, 0, draggedSubcategory);
-        
-        // Update order numbers
+
         const reorderedSubcategories = newSubcategories.map((subcategory, index) => ({
             ...subcategory,
             order: index + 1,
@@ -115,23 +107,31 @@ export default function AdminSubcategoryOrder() {
         setDraggedItem(null);
     };
 
-    const handleUpdateOrder = () => {
-        if (selectedCategory === 'Select category') {
+    const handleUpdateOrder = async () => {
+        if (!selectedCategory) {
             showToast('Please select a category', 'error');
             return;
         }
-        
+
         if (subcategories.length === 0) {
             showToast('No subcategories to update', 'error');
             return;
         }
 
-        // In real app, this would make an API call to update the order
-        console.log('Updating subcategory order:', subcategories);
-        showToast('Subcategory order updated successfully!', 'success');
-        
-        // Update original order to match current order
-        setOriginalOrder([...subcategories]);
+        setSaving(true);
+        try {
+            await Promise.all(
+                subcategories.map((sub) =>
+                    updateSubCategory(sub.id, { order: sub.order } as any)
+                )
+            );
+            showToast('Subcategory order updated successfully!', 'success');
+            setOriginalOrder([...subcategories]);
+        } catch (err: any) {
+            showToast(err?.response?.data?.message || 'Failed to update subcategory order', 'error');
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleResetOrder = () => {
@@ -165,16 +165,21 @@ export default function AdminSubcategoryOrder() {
                                     onChange={(e) => handleCategoryChange(e.target.value)}
                                     className="w-full px-3 py-2 border border-neutral-300 rounded focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none"
                                 >
-                                    {CATEGORIES.map((category) => (
-                                        <option key={category} value={category}>
-                                            {category}
+                                    <option value="">Select category</option>
+                                    {categories.map((category) => (
+                                        <option key={category._id} value={category._id}>
+                                            {category.name}
                                         </option>
                                     ))}
                                 </select>
                             </div>
 
                             {/* Subcategory List */}
-                            {subcategories.length > 0 && (
+                            {loading ? (
+                                <div className="mb-6 text-center py-8 text-neutral-500">
+                                    Loading subcategories...
+                                </div>
+                            ) : subcategories.length > 0 ? (
                                 <div className="mb-6">
                                     <div className="space-y-3">
                                         {subcategories.map((subcategory, index) => (
@@ -218,26 +223,25 @@ export default function AdminSubcategoryOrder() {
                                         ))}
                                     </div>
                                 </div>
-                            )}
-
-                            {/* Empty State */}
-                            {selectedCategory !== 'Select category' && subcategories.length === 0 && (
+                            ) : selectedCategory ? (
                                 <div className="mb-6 text-center py-8 text-neutral-400">
                                     No subcategories found for this category.
                                 </div>
-                            )}
+                            ) : null}
 
                             {/* Action Buttons */}
                             <div className="bg-teal-50 px-4 py-3 rounded-lg flex gap-3">
                                 <button
                                     onClick={handleUpdateOrder}
-                                    className="flex-1 bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded font-medium transition-colors"
+                                    disabled={saving}
+                                    className="flex-1 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white px-4 py-2 rounded font-medium transition-colors"
                                 >
-                                    Update Subcategory Order
+                                    {saving ? 'Updating...' : 'Update Subcategory Order'}
                                 </button>
                                 <button
                                     onClick={handleResetOrder}
-                                    className="flex-1 bg-white border-2 border-red-500 text-red-500 hover:bg-red-50 px-4 py-2 rounded font-medium transition-colors"
+                                    disabled={saving}
+                                    className="flex-1 bg-white border-2 border-red-500 text-red-500 hover:bg-red-50 disabled:opacity-50 px-4 py-2 rounded font-medium transition-colors"
                                 >
                                     Reset Order
                                 </button>

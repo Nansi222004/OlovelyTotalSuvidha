@@ -481,12 +481,13 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 
   // Search filter
   if (search) {
+    const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     query.$and = query.$and || [];
     query.$and.push({
       $or: [
-        { productName: { $regex: search, $options: "i" } },
-        { smallDescription: { $regex: search, $options: "i" } },
-        { tags: { $in: [new RegExp(search as string, "i")] } },
+        { productName: { $regex: safeSearch, $options: "i" } },
+        { smallDescription: { $regex: safeSearch, $options: "i" } },
+        { tags: { $in: [new RegExp(safeSearch, "i")] } },
       ],
     });
   }
@@ -527,7 +528,13 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
       ],
     });
   } else if (stock === "unlimited") {
-    query["variations.unlimitedStock"] = true;
+    query.$and = query.$and || [];
+    query.$and.push({
+      $or: [
+        { "variations.unlimitedStock": true },
+        { unlimitedStock: true },
+      ],
+    });
   }
 
   // Pagination (clamp safely)

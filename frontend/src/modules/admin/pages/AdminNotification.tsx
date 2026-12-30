@@ -23,6 +23,7 @@ export default function AdminNotification() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [totalPages, setTotalPages] = useState(1);
@@ -33,6 +34,7 @@ export default function AdminNotification() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setCurrentPage(1);
+      setDebouncedSearch(searchTerm.trim());
     }, 500);
 
     return () => clearTimeout(timer);
@@ -41,7 +43,7 @@ export default function AdminNotification() {
   useEffect(() => {
     fetchNotifications();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, rowsPerPage, filterRecipientType]);
+  }, [currentPage, rowsPerPage, filterRecipientType, debouncedSearch]);
 
   const fetchNotifications = async () => {
     setLoading(true);
@@ -54,6 +56,10 @@ export default function AdminNotification() {
 
       if (filterRecipientType !== 'All') {
         params.recipientType = filterRecipientType;
+      }
+
+      if (debouncedSearch) {
+        params.search = debouncedSearch;
       }
 
       const response = await getNotifications(params);

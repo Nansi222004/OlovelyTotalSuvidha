@@ -181,8 +181,9 @@ export const getSettlementOrders = asyncHandler(
   async (req: Request, res: Response) => {
     const { page = 1, limit = 20 } = req.query;
     const match: any = { status: "Delivered", paymentMethod: "COD" };
-    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
-    const limitNum = parseInt(limit as string);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 20);
+    const skip = (pageNum - 1) * limitNum;
 
     const [orders, total] = await Promise.all([
       Order.aggregate([
@@ -969,7 +970,7 @@ export const getReturnRequests = asyncHandler(
         })
         .sort(sort)
         .skip(skip)
-        .limit(parseInt(limit as string)),
+        .limit(retLimit),
       Return.countDocuments(query),
     ]);
 

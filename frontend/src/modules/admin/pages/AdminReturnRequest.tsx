@@ -6,6 +6,7 @@ import {
   getAvailableDeliveryPartnersForReturn,
   type MiscReturnRequest as ReturnRequest,
 } from "../../../services/api/admin/adminMiscService";
+import { getSellers, type Seller } from "../../../services/api/admin/adminProductService";
 import { useAuth } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
 import PromptModal from "../../../components/PromptModal";
@@ -23,6 +24,7 @@ export default function AdminReturnRequest() {
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [sellersList, setSellersList] = useState<Seller[]>([]);
   const [paginationTotal, setPaginationTotal] = useState(0);
   const [paginationPages, setPaginationPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -39,6 +41,18 @@ export default function AdminReturnRequest() {
   const [selectedDp, setSelectedDp] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState('');
+
+  // Fetch sellers for filter dropdown
+  useEffect(() => {
+    if (!isAuthenticated || !token) return;
+    getSellers()
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          setSellersList(res.data);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, token]);
 
   // Fetch return requests on component mount
   useEffect(() => {
@@ -59,6 +73,23 @@ export default function AdminReturnRequest() {
 
         if (selectedStatus !== "all") {
           params.status = selectedStatus;
+        }
+
+        if (selectedSeller !== "all") {
+          params.seller = selectedSeller;
+        }
+
+        if (fromDate) {
+          params.dateFrom = fromDate;
+        }
+
+        if (toDate) {
+          params.dateTo = toDate;
+        }
+
+        if (sortColumn) {
+          params.sortBy = sortColumn;
+          params.sortOrder = sortDirection;
         }
 
         if (searchTerm) {
@@ -93,6 +124,11 @@ export default function AdminReturnRequest() {
     currentPage,
     entriesPerPage,
     selectedStatus,
+    selectedSeller,
+    fromDate,
+    toDate,
+    sortColumn,
+    sortDirection,
     searchTerm,
   ]);
 
@@ -121,10 +157,11 @@ export default function AdminReturnRequest() {
       });
 
       if (response.success) {
-        // Update local state
+        const nextStatus = response.data?.status || "Pickup Pending";
+        // Update local state with authoritative backend status
         setReturnRequests((requests) =>
           requests.map((req) =>
-            req._id === requestId ? { ...req, status: "Approved" } : req
+            req._id === requestId ? { ...req, status: nextStatus } : req
           )
         );
         showToast("Return request approved successfully!", "success");
@@ -187,15 +224,27 @@ export default function AdminReturnRequest() {
   };
 
   const handleExport = () => {
-    showToast("Export functionality will be implemented here", "info");
+    const headers = ["Return ID", "Order Item ID", "Customer", "Product", "Variant", "Price", "Quantity", "Total", "Status", "Requested At"];
+    const escapeCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = displayedRequests.map((r) => [
+      r._id, r.orderItemId, r.userName, r.productName, r.variant || "", r.price, r.quantity, r.total, r.status,
+      r.requestedAt ? new Date(r.requestedAt).toLocaleDateString() : ""
+    ]);
+    const csv = [headers.join(","), ...rows.map((row) => row.map(escapeCsv).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `return-requests-${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleClearDate = () => {
     setFromDate("");
     setToDate("");
+    setCurrentPage(1);
   };
-
-  const sellers = ["All Seller", "Seller 1", "Seller 2", "Seller 3"];
 
   const statuses = [
     "All Status",
@@ -336,10 +385,9 @@ export default function AdminReturnRequest() {
                       <line x1="3" y1="10" x2="21" y2="10"></line>
                     </svg>
                     <input
-                      type="text"
+                      type="date"
                       value={fromDate}
-                      onChange={(e) => setFromDate(e.target.value)}
-                      placeholder="MM/DD/YYYY"
+                      onChange={(e) => { setFromDate(e.target.value); setCurrentPage(1); }}
                       className="pl-10 pr-3 py-2 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 min-w-[140px]"
                     />
                   </div>
@@ -367,10 +415,9 @@ export default function AdminReturnRequest() {
                       <line x1="3" y1="10" x2="21" y2="10"></line>
                     </svg>
                     <input
-                      type="text"
+                      type="date"
                       value={toDate}
-                      onChange={(e) => setToDate(e.target.value)}
-                      placeholder="MM/DD/YYYY"
+                      onChange={(e) => { setToDate(e.target.value); setCurrentPage(1); }}
                       className="pl-10 pr-3 py-2 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 min-w-[140px]"
                     />
                   </div>
@@ -394,11 +441,10 @@ export default function AdminReturnRequest() {
                     setCurrentPage(1);
                   }}
                   className="px-3 py-2 border border-neutral-300 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 min-w-[130px]">
-                  {sellers.map((seller) => (
-                    <option
-                      key={seller}
-                      value={seller === "All Seller" ? "all" : seller}>
-                      {seller}
+                  <option value="all">All Seller</option>
+                  {sellersList.map((seller) => (
+                    <option key={seller._id} value={seller._id}>
+                      {seller.storeName || seller.sellerName}
                     </option>
                   ))}
                 </select>
@@ -824,9 +870,9 @@ export default function AdminReturnRequest() {
         {/* Pagination Footer */}
         <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
           <div className="text-xs sm:text-sm text-neutral-700">
-            Showing {startIndex + 1} to{" "}
-            {Math.min(endIndex, displayedRequests.length)} of{" "}
-            {displayedRequests.length} entries
+            {paginationTotal === 0
+              ? "Showing 0 entries"
+              : `Showing ${startIndex + 1} to ${endIndex} of ${paginationTotal} entries`}
           </div>
           <div className="flex items-center gap-2">
             <button

@@ -85,25 +85,28 @@ export const getAllDeliveryBoys = asyncHandler(
       query.isOnline = req.query.isOnline === "true";
     }
     if (search) {
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       query.$or = [
-        { name: { $regex: search as string, $options: "i" } },
-        { mobile: { $regex: search as string, $options: "i" } },
-        { email: { $regex: search as string, $options: "i" } },
-        { address: { $regex: search as string, $options: "i" } },
+        { name: { $regex: safeSearch, $options: "i" } },
+        { mobile: { $regex: safeSearch, $options: "i" } },
+        { email: { $regex: safeSearch, $options: "i" } },
+        { address: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+    const skip = (pageNum - 1) * limitNum;
 
     const [deliveryBoys, total] = await Promise.all([
       Delivery.find(query)
         .select("-password")
         .sort(sort)
         .skip(skip)
-        .limit(parseInt(limit as string)),
+        .limit(limitNum),
       Delivery.countDocuments(query),
     ]);
 
@@ -112,10 +115,10 @@ export const getAllDeliveryBoys = asyncHandler(
       message: "Delivery boys fetched successfully",
       data: deliveryBoys,
       pagination: {
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / parseInt(limit as string)),
+        pages: Math.ceil(total / limitNum),
       },
     });
   }

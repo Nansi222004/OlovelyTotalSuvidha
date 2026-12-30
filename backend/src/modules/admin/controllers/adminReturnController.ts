@@ -79,7 +79,7 @@ export const getAdminReturns = asyncHandler(async (req: Request, res: Response) 
       })
       .sort(sort)
       .skip(skip)
-      .limit(parseInt(limit as string)),
+      .limit(limitNum),
     Return.countDocuments(query),
   ]);
 
@@ -87,10 +87,10 @@ export const getAdminReturns = asyncHandler(async (req: Request, res: Response) 
     success: true,
     data: returns,
     pagination: {
-      page: parseInt(page as string),
-      limit: parseInt(limit as string),
+      page: pageNum,
+      limit: limitNum,
       total,
-      pages: Math.ceil(total / parseInt(limit as string)),
+      pages: Math.ceil(total / limitNum),
     },
   });
 });

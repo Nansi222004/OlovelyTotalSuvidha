@@ -415,14 +415,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     // Get consistent product ID - MongoDB returns _id, frontend expects id
     const productId = product._id || product.id;
+    const isWholesaleMode = Boolean(isWholesale);
+    const opVariantKey =
+      (product as any).variantId ||
+      (product as any).selectedVariant?._id ||
+      (product as any).variantTitle ||
+      product.pack ||
+      'default';
+    const operationKey = `${productId}_${opVariantKey}_${isWholesaleMode ? 'w' : 'r'}`;
 
-    // Prevent concurrent operations on the same product
-    if (pendingOperationsRef.current.has(productId)) {
+    // Prevent concurrent operations on the same product+variant+channel
+    if (pendingOperationsRef.current.has(operationKey)) {
       return;
     }
-    pendingOperationsRef.current.add(productId);
-
-    const isWholesaleMode = Boolean(isWholesale);
+    pendingOperationsRef.current.add(operationKey);
     const moq = isWholesaleMode ? (product.wholesaleMinimumQuantity || 1) : 1;
     const quantityToAdd = initialQuantity && initialQuantity >= moq ? initialQuantity : (isWholesaleMode ? moq : 1);
 
@@ -569,12 +575,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setItems(previousItems);
       } finally {
         // Remove from pending operations
-        pendingOperationsRef.current.delete(productId);
+        pendingOperationsRef.current.delete(operationKey);
       }
     } else {
       // For unregistered users, the optimistic update is already saved to localStorage
       // Remove from pending operations immediately
-      pendingOperationsRef.current.delete(productId);
+      pendingOperationsRef.current.delete(operationKey);
     }
   };
 

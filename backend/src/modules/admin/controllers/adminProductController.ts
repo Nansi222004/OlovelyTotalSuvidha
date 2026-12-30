@@ -196,7 +196,8 @@ export const getCategories = asyncHandler(
 
     const query: any = {};
     if (search) {
-      query.name = { $regex: search as string, $options: "i" };
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.name = { $regex: safeSearch, $options: "i" };
     }
     if (parentId !== undefined) {
       if (parentId === "null" || parentId === null || parentId === "") {
@@ -703,7 +704,8 @@ export const getSubCategories = asyncHandler(
       query.category = category;
     }
     if (search) {
-      query.name = { $regex: search as string, $options: "i" };
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.name = { $regex: safeSearch, $options: "i" };
     }
 
     const sort: any = {};
@@ -832,7 +834,8 @@ export const getBrands = asyncHandler(async (req: Request, res: Response) => {
 
   const query: any = {};
   if (search) {
-    query.name = { $regex: search as string, $options: "i" };
+    const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    query.name = { $regex: safeSearch, $options: "i" };
   }
 
   const brands = await Brand.find(query).sort({ name: 1 });
@@ -1179,9 +1182,10 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (search) {
+    const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     query.$or = [
-      { productName: { $regex: search as string, $options: "i" } },
-      { sku: { $regex: search as string, $options: "i" } },
+      { productName: { $regex: safeSearch, $options: "i" } },
+      { sku: { $regex: safeSearch, $options: "i" } },
     ];
   }
   if (category) query.category = category;
@@ -1197,7 +1201,9 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
 
   if (publish !== undefined) query.publish = publish === "true";
 
-  const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
+  const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+  const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+  const skip = (pageNum - 1) * limitNum;
 
   const [products, total] = await Promise.all([
     Product.find(query)
@@ -1207,7 +1213,7 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
       .populate("seller", "sellerName storeName")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit as string)),
+      .limit(limitNum),
     Product.countDocuments(query),
   ]);
 
@@ -1216,10 +1222,10 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
     message: "Products fetched successfully",
     data: products,
     pagination: {
-      page: parseInt(page as string),
-      limit: parseInt(limit as string),
+      page: pageNum,
+      limit: limitNum,
       total,
-      pages: Math.ceil(total / parseInt(limit as string)),
+      pages: Math.ceil(total / limitNum),
     },
   });
 });

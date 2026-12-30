@@ -636,13 +636,16 @@ export const createOrder = async (req: Request, res: Response) => {
       let itemPrice: number;
       if (authoritativeIsWholesale && authoritativeWholesalePrice !== undefined) {
         itemPrice = authoritativeWholesalePrice;
+      } else if (selectedVariation) {
+        itemPrice =
+          selectedVariation.discPrice && selectedVariation.discPrice > 0
+            ? selectedVariation.discPrice
+            : selectedVariation.price || product.price || 0;
       } else {
         itemPrice =
-          selectedVariation?.discPrice && selectedVariation.discPrice > 0
-            ? selectedVariation.discPrice
-            : product.discPrice && product.discPrice > 0
-              ? product.discPrice
-              : selectedVariation?.price || product.price || 0;
+          product.discPrice && product.discPrice > 0
+            ? product.discPrice
+            : product.price || 0;
       }
       const itemTotal = itemPrice * qty;
 
@@ -1620,7 +1623,9 @@ export const getMyOrders = async (req: Request, res: Response) => {
       query.status = status; // Note: Model field is 'status', not 'orderStatus'
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(String(limit), 10) || 10));
+    const skip = (pageNum - 1) * limitNum;
 
     const orders = await Order.find(query)
       .populate({
@@ -1633,7 +1638,7 @@ export const getMyOrders = async (req: Request, res: Response) => {
       })
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit));
+      .limit(limitNum);
 
     const total = await Order.countDocuments(query);
     const appSettingsDoc: any = await AppSettings.findOne().select("features.showSellerDetails").lean();
@@ -1693,10 +1698,10 @@ export const getMyOrders = async (req: Request, res: Response) => {
       success: true,
       data: transformedOrders,
       pagination: {
-        page: Number(page),
-        limit: Number(limit),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / Number(limit)),
+        pages: Math.ceil(total / limitNum),
       },
     });
   } catch (error: any) {

@@ -21,24 +21,27 @@ export const getAllCustomers = asyncHandler(
 
     if (status) query.status = status;
     if (search) {
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       query.$or = [
-        { name: { $regex: search as string, $options: "i" } },
-        { email: { $regex: search as string, $options: "i" } },
-        { phone: { $regex: search as string, $options: "i" } },
-        { refCode: { $regex: search as string, $options: "i" } },
+        { name: { $regex: safeSearch, $options: "i" } },
+        { email: { $regex: safeSearch, $options: "i" } },
+        { phone: { $regex: safeSearch, $options: "i" } },
+        { refCode: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
     const sort: any = {};
     sort[sortBy as string] = sortOrder === "asc" ? 1 : -1;
 
-    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+    const skip = (pageNum - 1) * limitNum;
 
     const [customers, total] = await Promise.all([
       Customer.find(query)
         .sort(sort)
         .skip(skip)
-        .limit(parseInt(limit as string)),
+        .limit(limitNum),
       Customer.countDocuments(query),
     ]);
 
@@ -47,10 +50,10 @@ export const getAllCustomers = asyncHandler(
       message: "Customers fetched successfully",
       data: customers,
       pagination: {
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / parseInt(limit as string)),
+        pages: Math.ceil(total / limitNum),
       },
     });
   }
@@ -127,7 +130,9 @@ export const getCustomerOrders = asyncHandler(
     const query: any = { customer: id };
     if (status) query.status = status;
 
-    const skip = (Math.max(1, parseInt(page as string, 10) || 1) - 1) * Math.max(1, parseInt(limit as string, 10) || 10);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit as string, 10) || 10);
+    const skip = (pageNum - 1) * limitNum;
 
     const [orders, total] = await Promise.all([
       Order.find(query)
@@ -135,7 +140,7 @@ export const getCustomerOrders = asyncHandler(
         .populate("deliveryBoy", "name mobile")
         .sort({ orderDate: -1 })
         .skip(skip)
-        .limit(parseInt(limit as string)),
+        .limit(limitNum),
       Order.countDocuments(query),
     ]);
 
@@ -144,10 +149,10 @@ export const getCustomerOrders = asyncHandler(
       message: "Customer orders fetched successfully",
       data: orders,
       pagination: {
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / parseInt(limit as string)),
+        pages: Math.ceil(total / limitNum),
       },
     });
   }

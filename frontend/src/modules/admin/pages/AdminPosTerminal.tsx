@@ -387,7 +387,13 @@ export default function AdminPosTerminal() {
 
     const productId = product.productId || product._id;
     const cartItemId = targetVariationId ? `${productId}_${targetVariationId}` : productId;
-    const retailUnitPrice = resolvedVariation?.price ?? product.price ?? 0;
+    const retailUnitPrice = resolvedVariation
+      ? (Number(resolvedVariation.discPrice) > 0
+          ? Number(resolvedVariation.discPrice)
+          : Number(resolvedVariation.price ?? product.price ?? 0))
+      : (Number(product.discPrice) > 0
+          ? Number(product.discPrice)
+          : Number(product.price ?? 0));
     const wholesaleEnabled = Boolean(
       product.wholesaleEnabled &&
       Number(product.wholesalePrice) > 0
@@ -404,8 +410,22 @@ export default function AdminPosTerminal() {
       : typeof rawTax === "object" && rawTax
         ? Number(rawTax.percentage || 0)
         : Number(String(rawTax || "").match(/(\d+(?:\.\d+)?)\s*%?$/)?.[1] || 0);
+    const hasExplicitTaxRate =
+      product.taxRate !== undefined &&
+      product.taxRate !== null &&
+      Number.isFinite(Number(product.taxRate));
+    const hasExplicitTax = Boolean(
+      product.tax &&
+      (typeof product.tax === "number" ||
+        (typeof product.tax === "object" && product.tax.percentage !== undefined) ||
+        String(product.tax).trim() !== "")
+    );
     const taxRate = businessSettings?.gstEnabled
-      ? (parsedTaxRate || Number(businessSettings.gstRate) || 0)
+      ? (hasExplicitTaxRate
+          ? Number(product.taxRate)
+          : hasExplicitTax
+            ? parsedTaxRate
+            : Number(businessSettings.gstRate) || 0)
       : 0;
 
     const sku = resolvedVariation?.sku || product.sku;
@@ -1760,7 +1780,7 @@ export default function AdminPosTerminal() {
                     </div>
                     <div className="text-right">
                       <div className="font-bold text-slate-900">
-                        ₹{v.price ?? pendingVariantProduct.price}
+                        ₹{Number(v.discPrice) > 0 ? v.discPrice : (v.price ?? pendingVariantProduct.price)}
                       </div>
                       {!isOutOfStock && (
                         <span className="text-xs text-indigo-600 font-semibold">+ Select</span>

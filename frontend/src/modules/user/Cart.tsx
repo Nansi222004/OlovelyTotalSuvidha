@@ -24,7 +24,8 @@ export default function Cart() {
     : (cart.estimatedDeliveryFee ?? (cart.total >= freeDeliveryThreshold ? 0 : appConfig.deliveryFee));
   // Buy X Get Y discount is computed by the backend cart
   const promotionDiscount = Math.max(0, Number(cart.promotionDiscount) || 0);
-  const totalAmount = cart.total - promotionDiscount + deliveryFee + platformFee;
+  const smallCartFee = Math.max(0, Number(cart.smallCartFee) || 0);
+  const totalAmount = cart.total - promotionDiscount + deliveryFee + platformFee + smallCartFee;
   const minimumOrderValue = cart.minimumOrderValue ?? 0;
   const meetsMinimumOrder = minimumOrderValue <= 0 || cart.total >= minimumOrderValue;
   const amountNeededForMinimumOrder = Math.max(0, minimumOrderValue - cart.total);
