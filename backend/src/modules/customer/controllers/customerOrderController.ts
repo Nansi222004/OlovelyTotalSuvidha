@@ -1259,7 +1259,7 @@ Final Total: ₹${computedFinalTotal.toFixed(2)}`);
           userId,
           "CUSTOMER",
           walletAmountUsed,
-          `Payment for order #${newOrder.orderNumber}`,
+          `Payment for order #${newOrder.orderNumber || newOrder._id.toString().slice(-6).toUpperCase()}`,
           newOrder._id.toString(),
           session || undefined,
           `CUSTOMER_WALLET_DEBIT_ORDER_${newOrder._id.toString()}`,

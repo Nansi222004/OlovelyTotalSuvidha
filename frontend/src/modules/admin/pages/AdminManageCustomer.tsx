@@ -115,6 +115,22 @@ export default function AdminManageCustomer() {
   const filteredAndSortedCustomers = useMemo(() => {
     let filtered = [...customers];
 
+    if (dateRange.trim()) {
+      const parts = dateRange.split("-").map((p) => p.trim());
+      if (parts.length === 2) {
+        const start = new Date(parts[0]);
+        const end = new Date(parts[1]);
+        if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+          start.setHours(0, 0, 0, 0);
+          end.setHours(23, 59, 59, 999);
+          filtered = filtered.filter((c) => {
+            const d = new Date(c.registrationDate || (c as any).createdAt || "");
+            return !Number.isNaN(d.getTime()) && d >= start && d <= end;
+          });
+        }
+      }
+    }
+
     if (sortField) {
       filtered = [...filtered].sort((a, b) => {
         let aValue: string | number;

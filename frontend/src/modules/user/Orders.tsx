@@ -105,7 +105,7 @@ export default function Orders() {
       <div className="px-4 md:px-6 lg:px-8 space-y-4 md:space-y-6">
         {orders.map((order) => {
           // Show the customer-facing order number (ORD…) used everywhere else, not the database id.
-          const shortId = (order as any).orderNumber || order.id.split('-').slice(-1)[0];
+          const shortId = (order as any).orderNumber || (order.id ? String(order.id).split('-').slice(-1)[0] : '');
           const channelBadge = getOrderChannelBadge(order);
           return (
             <Link

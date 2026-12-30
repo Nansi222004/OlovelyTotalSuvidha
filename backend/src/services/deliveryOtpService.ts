@@ -78,7 +78,10 @@ export async function verifyDeliveryOtp(
     }
 
     // 2. Expiry Check (10 minutes)
-    if (order.deliveryOtpExpiresAt && new Date() > new Date(order.deliveryOtpExpiresAt)) {
+    if (!order.deliveryOtpExpiresAt) {
+      throw new Error('Please tap "Send Delivery OTP" near the customer location before verifying.');
+    }
+    if (new Date() > new Date(order.deliveryOtpExpiresAt)) {
       throw new Error('OTP has expired. Please request a new OTP.');
     }
 

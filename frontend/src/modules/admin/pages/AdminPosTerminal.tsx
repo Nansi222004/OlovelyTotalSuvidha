@@ -1067,6 +1067,47 @@ export default function AdminPosTerminal() {
         <div className="lg:col-span-8 flex flex-col gap-4">
           {/* Top Barcode Input & Search Bar */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Billing Mode:
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
+                  <button
+                    type="button"
+                    disabled={isCartLocked}
+                    onClick={() => toggleWholesaleMode(false)}
+                    className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                      !isWholesaleMode
+                        ? "bg-emerald-600 text-white shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Retail
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isCartLocked}
+                    onClick={() => toggleWholesaleMode(true)}
+                    className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                      isWholesaleMode
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Wholesale
+                  </button>
+                </div>
+              </div>
+              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                isWholesaleMode
+                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              }`}>
+                {isWholesaleMode ? "Wholesale Pricing Active" : "Retail Pricing Active"}
+              </span>
+            </div>
+
             <form onSubmit={handleBarcodeSubmit} className="relative flex items-center gap-2">
               <div className="relative flex-1">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">
@@ -1124,7 +1165,10 @@ export default function AdminPosTerminal() {
                     barcode: prod.barcode,
                   } : undefined);
                   const stock = variation ? (variation.stock ?? 0) : (prod.stock || 0);
-                  const price = variation ? (variation.price ?? 0) : (prod.price || 0);
+                  const retailPrice = variation ? (variation.price ?? 0) : (prod.price || 0);
+                  const hasWholesale = Boolean(prod.wholesaleEnabled && Number(prod.wholesalePrice) > 0);
+                  const showWholesale = Boolean(isWholesaleMode && hasWholesale);
+                  const displayPrice = showWholesale ? Number(prod.wholesalePrice) : retailPrice;
                   const sku = variation?.sku || prod.sku;
                   const barcode = variation?.barcode || prod.barcode;
                   const variantLabel = prod.variationTitle || variation?.title || (variation as any)?.value;
@@ -1155,7 +1199,15 @@ export default function AdminPosTerminal() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold text-slate-900">₹{price}</div>
+                      <div className="flex items-center justify-end gap-1.5">
+                        {showWholesale && (
+                          <span className="text-xs text-slate-400 line-through">₹{retailPrice}</span>
+                        )}
+                        <span className="font-bold text-slate-900">₹{displayPrice}</span>
+                      </div>
+                      {showWholesale && (
+                        <div className="text-[10px] font-semibold text-indigo-600">Wholesale Rate</div>
+                      )}
                       <span className={`text-[11px] font-medium ${stock > 0 ? "text-indigo-600" : "text-rose-600"}`}>
                         {stock > 0 ? "+ Click to Add" : "Out of Stock"}
                       </span>
@@ -1178,29 +1230,6 @@ export default function AdminPosTerminal() {
               </div>
 
               <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
-                  <button
-                    type="button"
-                    disabled={isCartLocked}
-                    onClick={() => toggleWholesaleMode(false)}
-                    className={`px-2.5 py-1 rounded-md transition-colors ${
-                      !isWholesaleMode ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Retail
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCartLocked}
-                    onClick={() => toggleWholesaleMode(true)}
-                    className={`px-2.5 py-1 rounded-md transition-colors ${
-                      isWholesaleMode ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Wholesale
-                  </button>
-                </div>
-
                 {cart.length > 0 && (
                   <button
                     onClick={clearCart}

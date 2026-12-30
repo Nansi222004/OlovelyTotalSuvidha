@@ -558,10 +558,17 @@ export default function DeliveryOrderDetail() {
         }
     };
 
+    const deliveryBoyLocationRef = useRef(deliveryBoyLocation);
+    useEffect(() => {
+        deliveryBoyLocationRef.current = deliveryBoyLocation;
+    }, [deliveryBoyLocation]);
+    const hasDeliveryLocation = Boolean(deliveryBoyLocation);
+
     // Check proximity to sellers (runs periodically)
     useEffect(() => {
         const checkSellersProximity = async () => {
-            if (!id || !deliveryBoyLocation || !sellerLocations.length) return;
+            const loc = deliveryBoyLocationRef.current;
+            if (!id || !loc || !sellerLocations.length) return;
             if (order?.status === 'Out for Delivery' || order?.status === 'Delivered') return;
 
             const proximityChecks: Record<string, { withinRange: boolean; distance: number }> = {};
@@ -571,8 +578,8 @@ export default function DeliveryOrderDetail() {
                     const response = await checkSellerProximity(
                         id,
                         seller.sellerId,
-                        deliveryBoyLocation.lat,
-                        deliveryBoyLocation.lng
+                        loc.lat,
+                        loc.lng
                     );
                     if (response.success && response.data) {
                         proximityChecks[seller.sellerId] = {
@@ -588,23 +595,24 @@ export default function DeliveryOrderDetail() {
             setSellerProximity(proximityChecks);
         };
 
-        if (sellerLocations.length > 0 && deliveryBoyLocation) {
+        if (sellerLocations.length > 0 && hasDeliveryLocation) {
             checkSellersProximity();
             const interval = setInterval(checkSellersProximity, 4000); // Check every 4 seconds
             return () => clearInterval(interval);
         }
-    }, [id, deliveryBoyLocation, sellerLocations, order?.status]);
+    }, [id, hasDeliveryLocation, sellerLocations, order?.status]);
 
     // Check proximity to customer (runs periodically)
     useEffect(() => {
         const checkCustomerProx = async () => {
+            const loc = deliveryBoyLocationRef.current;
             if (!id) return;
             if (order?.status !== 'Out for Delivery') return;
-            if (deliveryBoyLocation?.lat == null || deliveryBoyLocation?.lng == null) return;
+            if (loc?.lat == null || loc?.lng == null) return;
 
             try {
-                const lat = deliveryBoyLocation.lat;
-                const lng = deliveryBoyLocation.lng;
+                const lat = loc.lat;
+                const lng = loc.lng;
                 const response = await checkCustomerProximity(id, lat, lng);
                 if (response.success && response.data) {
                     if (response.data.testMode) {
@@ -624,12 +632,12 @@ export default function DeliveryOrderDetail() {
             }
         };
 
-        if (order?.status === 'Out for Delivery') {
+        if (order?.status === 'Out for Delivery' && hasDeliveryLocation) {
             checkCustomerProx();
             const interval = setInterval(checkCustomerProx, 4000); // Check every 4 seconds
             return () => clearInterval(interval);
         }
-    }, [id, deliveryBoyLocation, order?.status]);
+    }, [id, hasDeliveryLocation, order?.status]);
 
     // Track if location permission was denied
     const locationPermissionDeniedRef = useRef<boolean>(false);
@@ -1671,7 +1679,7 @@ export default function DeliveryOrderDetail() {
             {/* Floating Glassmorphic Action Button Dock - Order Taken button or status update */}
             {/* Hide this button when order is "Out for Delivery" because OTP section is shown instead */}
             {/* "Picked up" set by admin/seller: rider continues with "Start Delivery" (-> Out for Delivery -> OTP) */}
-            {nextStatus && hasQcItems && order.status !== 'Out for Delivery' && !showOtpInput && (
+            {!isOfferPending && nextStatus && hasQcItems && order.status !== 'Out for Delivery' && !showOtpInput && (
                 <div className="fixed bottom-24 left-6 right-6 z-30">
                     <button
                         onClick={() => handleStatusChange(nextStatus)}

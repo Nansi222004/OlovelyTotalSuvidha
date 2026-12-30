@@ -4,6 +4,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useLanguage } from "../../../context/LanguageContext";
 import { getProfile, updateProfile } from "../../../services/api/customerService";
 import { addAddress, getAddresses } from "../../../services/api/customerAddressService";
+import { parseGoogleGeocodeResult } from "../../../utils/addressUtils";
 import userLogo from "@assets/user_logo.jpg";
 
 const ADDRESS_TYPES: Array<"Home" | "Work" | "Hotel" | "Other"> = ["Home", "Work", "Hotel", "Other"];
@@ -85,9 +86,73 @@ export default function CompleteProfile() {
     setLocating(true);
     setError("");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocating(false);
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCoords({ lat, lng });
+
+        const applyParsedAddress = (parsed: {
+          street?: string;
+          formattedAddress?: string;
+          city?: string;
+          state?: string;
+          pincode?: string;
+          landmark?: string;
+        }) => {
+          const streetLine = (parsed.street || parsed.formattedAddress || "").trim();
+          if (streetLine) setAddress(streetLine);
+          if (parsed.city) setCity(parsed.city.trim());
+          if (parsed.state) setStateName(parsed.state.trim());
+          if (parsed.pincode) {
+            const digits = parsed.pincode.replace(/\D/g, "").slice(0, 6);
+            if (digits) setPincode(digits);
+          }
+          if (parsed.landmark && !landmark.trim()) {
+            setLandmark(parsed.landmark.trim());
+          }
+        };
+
+        try {
+          let filled = false;
+          if (window.google?.maps?.Geocoder) {
+            const geocoder = new window.google.maps.Geocoder();
+            const googleResult = await new Promise<google.maps.GeocoderResult | null>((resolve) => {
+              geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+                if (status === "OK" && results && results[0]) resolve(results[0]);
+                else resolve(null);
+              });
+            });
+            if (googleResult) {
+              applyParsedAddress(parseGoogleGeocodeResult(googleResult));
+              filled = true;
+            }
+          }
+
+          if (!filled) {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`,
+            );
+            if (res.ok) {
+              const data = await res.json();
+              const addr = data.address || {};
+              const streetParts = [
+                addr.house_number,
+                addr.road || addr.residential || addr.pedestrian,
+                addr.suburb || addr.neighbourhood || addr.locality,
+              ].filter(Boolean);
+              applyParsedAddress({
+                street: streetParts.length > 0 ? streetParts.join(", ") : data.display_name || "",
+                city: addr.city || addr.town || addr.village || addr.county || addr.state_district || "",
+                state: addr.state || "",
+                pincode: addr.postcode || "",
+              });
+            }
+          }
+        } catch {
+          // GPS pin is still saved even if reverse geocoding fails
+        } finally {
+          setLocating(false);
+        }
       },
       () => {
         setError("Could not fetch GPS location. Please enter your address below.");

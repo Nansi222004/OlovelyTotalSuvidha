@@ -364,14 +364,12 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     seller = await Seller.create(sellerFields);
   }
 
-  // Generate token
-  const token = generateToken(seller._id.toString(), "Seller");
-
+  // Do not issue an auth JWT until the seller verifies their mobile OTP
   return res.status(unfinishedSignup ? 200 : 201).json({
     success: true,
-    message: "Seller registered successfully. Awaiting admin approval.",
+    message: "Seller registered successfully. Please verify your mobile OTP to continue.",
     data: {
-      token,
+      requiresOtpVerification: true,
       user: {
         id: seller._id,
         sellerName: seller.sellerName,

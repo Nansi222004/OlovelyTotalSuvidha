@@ -1073,6 +1073,10 @@ function App() {
                                         path="languages"
                                         element={<AdminLanguages />}
                                       />
+                                      <Route
+                                        path="*"
+                                        element={<Navigate to="/admin" replace />}
+                                      />
                                     </Routes>
                                   </AdminLayout>
                                 </Suspense>
@@ -1268,6 +1272,10 @@ function App() {
                                     <Route
                                       path="/store/hobby"
                                       element={<HobbyStore />}
+                                    />
+                                    <Route
+                                      path="*"
+                                      element={<Navigate to="/" replace />}
                                     />
                                   </Routes>
                                 </Suspense>

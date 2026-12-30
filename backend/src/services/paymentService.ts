@@ -1133,6 +1133,30 @@ const handlePaymentFailed = async (payload: any) => {
                     await releasePromotionUsageSafely(order, 'payment failure');
                 }
 
+                // Refund any wallet portion debited at order creation so the customer never loses wallet balance
+                const walletUsed = Number(order.walletAmountUsed || 0);
+                if (walletUsed > 0) {
+                    try {
+                        const { creditWallet } = await import('./walletManagementService');
+                        const custId = ((order.customer as any)?._id || order.customer)?.toString();
+                        if (custId) {
+                            await creditWallet(
+                                custId,
+                                'CUSTOMER',
+                                walletUsed,
+                                `Refund for failed online payment on order #${order.orderNumber || order._id.toString().slice(-6).toUpperCase()}`,
+                                order._id.toString(),
+                                undefined,
+                                undefined,
+                                `CUSTOMER_WALLET_REFUND_FAILED_PAYMENT_${order._id.toString()}`,
+                                'ORDER_CANCELLATION_REFUND'
+                            );
+                        }
+                    } catch (walletErr) {
+                        console.error('Error refunding wallet amount on payment failure:', walletErr);
+                    }
+                }
+
                 // Restore stock for all items — use mutateStock for atomicity and variation isolation
                 const OrderItem = (await import('../models/OrderItem')).default;
                 const Product = (await import('../models/Product')).default;

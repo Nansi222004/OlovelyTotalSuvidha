@@ -462,7 +462,7 @@ export default function SellerWallet() {
                   disabled={
                     isSubmitting ||
                     (paymentMethod === 'UPI' && !sellerProfile?.upiId) ||
-                    (paymentMethod === 'Bank Transfer' && (!sellerProfile?.accountNumber || !sellerProfile?.ifsc))
+                    (paymentMethod === 'Bank Transfer' && (!sellerProfile?.accountNumber || !(sellerProfile?.ifsc || sellerProfile?.ifscCode)))
                   }
                 >
                   {isSubmitting ? 'Submitting...' : 'Submit Request'}

@@ -264,9 +264,9 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
         freeWeightGrams: rewardMode === "weight" ? w : undefined,
         freeDiscountPercent: p,
         buyProductIds: buyProducts.map((x) => x.id),
-        getProductIds: getProducts.map((x) => x.id),
+        getProductIds: sameProductOnly ? [] : getProducts.map((x) => x.id),
         buyCategoryIds: buyCategories.map((x) => x.id),
-        getCategoryIds: getCategories.map((x) => x.id),
+        getCategoryIds: sameProductOnly ? [] : getCategories.map((x) => x.id),
         sameProductOnly,
         priority: priority === "" ? undefined : Number(priority),
         minimumPurchase: minimumPurchase === "" ? "" : Number(minimumPurchase),
@@ -378,6 +378,14 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
         </div>
       )}
 
+      <label className="flex items-start gap-2 text-sm text-neutral-700">
+        <input type="checkbox" className="mt-0.5" checked={sameProductOnly} onChange={(e) => setSameProductOnly(e.target.checked)} />
+        <span>
+          Same product only
+          <span className="block text-xs text-neutral-500">Free item/weight comes from the same product as the bought item (hides Get product & category selection).</span>
+        </span>
+      </label>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ProductPicker
           label="Buy products"
@@ -387,23 +395,19 @@ export default function BogoOfferForm({ mode, initial, searchProducts, loadCateg
           search={searchProducts}
         />
         <CategoryPicker label="Buy categories" hint="Products in these categories count as buy items." value={buyCategories} onChange={setBuyCategories} options={categories} />
-        <ProductPicker
-          label="Get (free) products"
-          hint="Leave empty (and no categories) to give the free item from the buy items."
-          value={getProducts}
-          onChange={setGetProducts}
-          search={searchProducts}
-        />
-        <CategoryPicker label="Get (free) categories" hint="Products in these categories can be the free item." value={getCategories} onChange={setGetCategories} options={categories} />
+        {!sameProductOnly && (
+          <>
+            <ProductPicker
+              label="Get (free) products"
+              hint="Leave empty (and no categories) to give the free item from the buy items."
+              value={getProducts}
+              onChange={setGetProducts}
+              search={searchProducts}
+            />
+            <CategoryPicker label="Get (free) categories" hint="Products in these categories can be the free item." value={getCategories} onChange={setGetCategories} options={categories} />
+          </>
+        )}
       </div>
-
-      <label className="flex items-start gap-2 text-sm text-neutral-700">
-        <input type="checkbox" className="mt-0.5" checked={sameProductOnly} onChange={(e) => setSameProductOnly(e.target.checked)} />
-        <span>
-          Same product only
-          <span className="block text-xs text-neutral-500">Free units must be the same product as the bought units (e.g. buy 1 shampoo, get the same shampoo free).</span>
-        </span>
-      </label>
 
       {/* Minimum purchase / Maximum discount are not shown (kept unchanged when an existing offer is edited). */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
