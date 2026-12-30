@@ -41,14 +41,24 @@ export const syncCustomerProfileName = async (userId: string, rawFullName?: stri
 // Add a new address
 export const addAddress = async (req: Request, res: Response) => {
     try {
-        const { name, fullName, phone, flat, street, city, state, pincode, landmark, type, isDefault, latitude, longitude } = req.body;
+        const { name, fullName, phone, flat, street, address, city, state, pincode, landmark, type, isDefault, latitude, longitude } = req.body;
         const userId = req.user!.userId;
 
         const finalName = (fullName || name || "").trim();
         const cleanPhone = (phone || "").toString().trim().replace(/\D/g, "");
-        const cleanFlat = (flat || "").trim();
-        const cleanStreet = (street || "").trim();
         const cleanCity = (city || "").trim();
+        const rawAddress = (address || "").trim();
+        const addrCommaIdx = rawAddress.indexOf(",");
+        const fallbackFlat = rawAddress
+            ? (addrCommaIdx > 0 ? rawAddress.slice(0, addrCommaIdx).trim() : rawAddress)
+            : "";
+        const fallbackStreet = rawAddress
+            ? (addrCommaIdx > 0 && rawAddress.slice(addrCommaIdx + 1).trim()
+                ? rawAddress.slice(addrCommaIdx + 1).trim()
+                : cleanCity || rawAddress)
+            : "";
+        const cleanFlat = (flat || fallbackFlat).trim();
+        const cleanStreet = (street || fallbackStreet).trim();
         const cleanPincode = (pincode || "").toString().trim().replace(/\D/g, "");
 
         const missingFields: string[] = [];

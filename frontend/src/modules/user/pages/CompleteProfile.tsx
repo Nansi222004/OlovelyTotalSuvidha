@@ -205,10 +205,18 @@ export default function CompleteProfile() {
       }
 
       const phone = user?.phone || profileRes.data?.phone || "";
+      const commaIdx = trimmedAddress.indexOf(",");
+      const flatPart = commaIdx > 0 ? trimmedAddress.slice(0, commaIdx).trim() : trimmedAddress;
+      const streetPart =
+        commaIdx > 0 && trimmedAddress.slice(commaIdx + 1).trim()
+          ? trimmedAddress.slice(commaIdx + 1).trim()
+          : trimmedCity || trimmedAddress;
       const addrRes = await addAddress({
         fullName: trimmedName,
         phone,
         address: trimmedAddress,
+        flat: flatPart,
+        street: streetPart,
         landmark: landmark.trim() || undefined,
         city: trimmedCity,
         state: trimmedState || undefined,
