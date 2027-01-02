@@ -558,6 +558,13 @@ export default function AdminDashboard() {
           accentColor="#eab308"
           to="/admin/product/list?stock=low_stock"
         />
+        <DashboardCard
+          icon={productIcon}
+          title={t("admin.totalProductStock", "Total Product Stock")}
+          value={(stats.totalProductStock ?? 0).toLocaleString("en-IN")}
+          accentColor="#14b8a6"
+          to="/admin/product/list"
+        />
       </div>
 
       {/* Financial Overview Cards */}

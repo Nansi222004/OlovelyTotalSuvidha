@@ -29,6 +29,7 @@ export interface DashboardStats {
   cancelledOrders: number;
   soldOutProducts: number;
   lowStockProducts: number;
+  totalProductStock: number;
   totalRevenue: number;
   avgCompletedOrderValue: number;
 }
@@ -84,7 +85,9 @@ export const getDashboardStats = async (): Promise<DashboardStats> => {
         { $match: { status: "Delivered", paymentStatus: "Paid" } },
         { $group: { _id: null, avg: { $avg: { $ifNull: ["$total", 0] } } } },
       ]),
-      Product.find({ status: "Active" }).select("stock variations").lean(),
+      Product.find({ status: "Active" })
+        .select("stock unlimitedStock variations.stock variations.unlimitedStock")
+        .lean(),
     ]);
 
     const totalCategory = parentCategoryCount || 0;
@@ -92,6 +95,7 @@ export const getDashboardStats = async (): Promise<DashboardStats> => {
 
     let soldOutProducts = 0;
     let lowStockProducts = 0;
+    let totalProductStock = 0;
 
     (activeProducts || []).forEach((product: any) => {
       let isSoldOut = true;
@@ -99,14 +103,18 @@ export const getDashboardStats = async (): Promise<DashboardStats> => {
 
       if (product.variations && product.variations.length > 0) {
         product.variations.forEach((v: any) => {
-          const stock = v.stock || 0;
-          if (stock > 0) isSoldOut = false;
-          if (stock > 0 && stock < 10) isLowStock = true;
+          const stock = Math.max(0, Number(v.stock) || 0);
+          const isUnlimited = Boolean(v.unlimitedStock || product.unlimitedStock || stock >= 999999);
+          if (isUnlimited || stock > 0) isSoldOut = false;
+          if (!isUnlimited && stock > 0 && stock < 10) isLowStock = true;
+          if (!isUnlimited) totalProductStock += stock;
         });
       } else {
-        const stock = product.stock || 0;
-        if (stock > 0) isSoldOut = false;
-        if (stock > 0 && stock < 10) isLowStock = true;
+        const stock = Math.max(0, Number(product.stock) || 0);
+        const isUnlimited = Boolean(product.unlimitedStock || stock >= 999999);
+        if (isUnlimited || stock > 0) isSoldOut = false;
+        if (!isUnlimited && stock > 0 && stock < 10) isLowStock = true;
+        if (!isUnlimited) totalProductStock += stock;
       }
 
       if (isSoldOut) soldOutProducts++;
@@ -134,6 +142,7 @@ export const getDashboardStats = async (): Promise<DashboardStats> => {
       cancelledOrders: cancelledOrders || 0,
       soldOutProducts,
       lowStockProducts,
+      totalProductStock,
       totalRevenue: totalRevenue || 0,
       avgCompletedOrderValue: Math.round((avgCompletedOrderValue || 0) * 100) / 100,
     };

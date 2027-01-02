@@ -1091,11 +1091,54 @@ function App() {
                             }
                           />
 
-                          {/* Main App Routes */}
+                          {/* Public Customer Policy / Info Pages (Play Store & Guest Accessible) */}
+                          <Route
+                            path="/about-us"
+                            element={
+                              <AppLayout>
+                                <Suspense fallback={<PageLoader />}>
+                                  <AboutUs />
+                                </Suspense>
+                              </AppLayout>
+                            }
+                          />
+                          <Route
+                            path="/privacy-policy"
+                            element={
+                              <AppLayout>
+                                <Suspense fallback={<PageLoader />}>
+                                  <CustomerPolicy />
+                                </Suspense>
+                              </AppLayout>
+                            }
+                          />
+                          <Route
+                            path="/customer-policy"
+                            element={
+                              <AppLayout>
+                                <Suspense fallback={<PageLoader />}>
+                                  <CustomerPolicy />
+                                </Suspense>
+                              </AppLayout>
+                            }
+                          />
+                          <Route
+                            path="/faq"
+                            element={
+                              <AppLayout>
+                                <Suspense fallback={<PageLoader />}>
+                                  <FAQ />
+                                </Suspense>
+                              </AppLayout>
+                            }
+                          />
+
+                          {/* Main App Routes (Require Customer Login + Completed Profile) */}
                           <Route
                             path="/*"
                             element={
-                              <AppLayout>
+                              <ProtectedRoute requiredUserType="Customer" requireProfileComplete redirectTo="/login">
+                                <AppLayout>
                                 <Suspense fallback={<PageLoader />}>
                                   <Routes>
                                     <Route
@@ -1287,6 +1330,7 @@ function App() {
                                   </Routes>
                                 </Suspense>
                               </AppLayout>
+                              </ProtectedRoute>
                             }
                           />
                           </Routes>

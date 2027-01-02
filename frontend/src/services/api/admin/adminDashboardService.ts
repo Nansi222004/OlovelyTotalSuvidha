@@ -14,6 +14,7 @@ export interface DashboardStats {
   cancelledOrders: number;
   soldOutProducts: number;
   lowStockProducts: number;
+  totalProductStock?: number;
   totalRevenue: number;
   avgCompletedOrderValue: number;
 }

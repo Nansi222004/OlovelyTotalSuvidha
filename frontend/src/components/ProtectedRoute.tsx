@@ -10,6 +10,7 @@ interface ProtectedRouteProps {
   requiredUserType?: "Admin" | "Seller" | "Customer" | "Delivery";
   redirectTo?: string;
   allowUnapproved?: boolean;
+  requireProfileComplete?: boolean;
 }
 
 const inferUserType = (u: any): string | undefined => {
@@ -28,6 +29,7 @@ export default function ProtectedRoute({
   requiredUserType,
   redirectTo = "/login",
   allowUnapproved = false,
+  requireProfileComplete = false,
 }: ProtectedRouteProps) {
   const { isAuthReady, isAuthenticated, user, token } = useAuth();
   const location = useLocation();
@@ -79,13 +81,20 @@ export default function ProtectedRoute({
     }
   }
 
-  // Check customer language preference onboarding requirement
+  // Check customer language preference & profile completion onboarding requirements
   if (user) {
     const userType = (user as any).userType || inferUserType(user);
     if (userType === "Customer" && location.pathname !== "/language-selection") {
       const preferredLanguage = (user as any).preferredLanguage;
       if (!preferredLanguage || typeof preferredLanguage !== "string" || !preferredLanguage.trim()) {
         return <Navigate to="/language-selection" state={{ from: location }} replace />;
+      }
+      if (
+        requireProfileComplete &&
+        (user as { profileCompleted?: boolean }).profileCompleted === false &&
+        location.pathname !== "/complete-profile"
+      ) {
+        return <Navigate to="/complete-profile" state={{ from: location }} replace />;
       }
     }
   }
