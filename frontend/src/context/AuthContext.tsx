@@ -243,9 +243,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const status = err.response?.status;
             const code = err.response?.data?.code;
             if (shouldTerminateCustomerSession(status, code)) {
-              clearCustomerSession({
-                sessionExpiredMessage: "Your account is no longer available. Please log in again.",
-              });
+              clearCustomerSession(
+                code === "CUSTOMER_DELETED"
+                  ? { sessionExpiredMessage: "Please log in to continue." }
+                  : undefined
+              );
               setToken(null);
               setUser(null);
               setIsAuthenticated(false);
