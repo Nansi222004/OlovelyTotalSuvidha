@@ -48,6 +48,17 @@ export const updateAppSettings = asyncHandler(
     const updateData = req.body;
     updateData.updatedBy = (req as any).user?.userId;
 
+    if (Object.prototype.hasOwnProperty.call(updateData, "globalCommissionRate")) {
+      const rate = Number(updateData.globalCommissionRate);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "Global Commission Rate must be a number between 0 and 100.",
+        });
+      }
+      updateData.globalCommissionRate = rate;
+    }
+
     let settings = await AppSettings.findOne();
 
     if (Object.prototype.hasOwnProperty.call(updateData, "platformQuickCommerceFulfillment")) {

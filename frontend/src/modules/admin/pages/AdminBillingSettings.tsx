@@ -202,6 +202,7 @@ export default function AdminBillingSettings() {
 
     // Form State
     const [platformFee, setPlatformFee] = useState<number>(0);
+    const [globalCommissionRate, setGlobalCommissionRate] = useState<number>(10);
     const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number>(0);
     const [minimumOrderValue, setMinimumOrderValue] = useState<number>(0);
     const [deliveryCharges, setDeliveryCharges] = useState<number>(0);
@@ -258,6 +259,7 @@ export default function AdminBillingSettings() {
 
                 // Initialize State
                 setPlatformFee(data.platformFee || 0);
+                setGlobalCommissionRate(data.globalCommissionRate ?? 10);
                 setFreeDeliveryThreshold(data.freeDeliveryThreshold || 0);
                 setMinimumOrderValue(data.minimumOrderValue || 0);
                 setDeliveryCharges(data.deliveryCharges || 0);
@@ -337,11 +339,16 @@ export default function AdminBillingSettings() {
             showToast(chargeError, 'error');
             return;
         }
+        if (!Number.isFinite(globalCommissionRate) || globalCommissionRate < 0 || globalCommissionRate > 100) {
+            showToast('Global Commission Rate must be between 0% and 100%.', 'error');
+            return;
+        }
         try {
             setSaving(true);
 
             const updatePayload: any = {
                 platformFee,
+                globalCommissionRate,
                 freeDeliveryThreshold,
                 minimumOrderValue,
                 deliveryCharges,
@@ -480,6 +487,29 @@ export default function AdminBillingSettings() {
                                 />
                             </div>
                             <p className="mt-1 text-xs text-gray-500">Added to every order as handling charge.</p>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                Global Commission Rate (%)
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    value={globalCommissionRate}
+                                    onChange={(e) => {
+                                        const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                        setGlobalCommissionRate(Number.isFinite(val) ? val : 0);
+                                    }}
+                                    className="w-full pl-4 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                    placeholder="e.g. 10"
+                                />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">%</span>
+                            </div>
+                            <p className="mt-1 text-xs text-gray-500">Fallback commission used when a seller has no seller-specific or category-specific commission &gt; 0.</p>
                         </div>
 
                         <div>
